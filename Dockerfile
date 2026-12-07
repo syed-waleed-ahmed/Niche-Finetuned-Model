@@ -65,7 +65,12 @@ ENV PYTHONUNBUFFERED=1 \
 
 # Apply Debian security updates the base image does not have yet (the release gate
 # fails on fixable HIGH CVEs). libgomp1: OpenMP runtime for llama.cpp's CPU backend.
-RUN apt-get update \
+# CI and Release pass today's UTC date as SECURITY_UPDATES_DATE. The value is part of
+# this layer's cache key, so the build cache cannot keep serving an old upgrade while
+# the base image digest stays the same (it served OpenSSL 3.5.9 after 3.5.10 shipped).
+ARG SECURITY_UPDATES_DATE=unset
+RUN echo "Debian security updates as of ${SECURITY_UPDATES_DATE}" \
+    && apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*

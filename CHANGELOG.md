@@ -15,13 +15,30 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.3.1] - 2026-12-07
+
+Security fixes for the serving image and dependency updates. Merged in #72 to #79.
+
+### Security
+
+- filelock 4.3.0 in the serving lock (#78). 30 advisories were published on
+  2026-12-07 against 4.2.10, and all of them are fixed in 4.3.0.
+- The Worker toolchain overrides `ws` to 8.23.1 (#77), for GHSA-37g9-w4hg-h9qr.
+  `ws` comes in only through wrangler's local dev server and is not shipped in the
+  deployed Worker.
+
 ### Fixed
 
 - The image build no longer reuses a cached Debian security upgrade for more than a
-  day. The GitHub Actions build cache had kept OpenSSL 3.5.9 in the image after
+  day (#79). The GitHub Actions build cache had kept OpenSSL 3.5.9 in the image after
   Debian shipped 3.5.10, so the Trivy gate failed on two fixable HIGH CVEs
   (CVE-2026-107494, CVE-2026-124709). CI and Release now pass the date as the
   `SECURITY_UPDATES_DATE` build argument.
+
+### Changed
+
+- Dependency updates for Python, the web UI, the Worker, GitHub Actions and the VM's
+  `cloudflared` image (#72 to #76).
 
 ## [2.3.0] - 2026-11-26
 
@@ -441,7 +458,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.1...HEAD
+[2.3.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.1.0...v2.2.0
 [2.1.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.0.0...v2.1.0

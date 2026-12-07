@@ -15,6 +15,14 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- The image build no longer reuses a cached Debian security upgrade for more than a
+  day. The GitHub Actions build cache had kept OpenSSL 3.5.9 in the image after
+  Debian shipped 3.5.10, so the Trivy gate failed on two fixable HIGH CVEs
+  (CVE-2026-107494, CVE-2026-124709). CI and Release now pass the date as the
+  `SECURITY_UPDATES_DATE` build argument.
+
 ## [2.3.0] - 2026-11-26
 
 The served model is now a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct, measured item by item

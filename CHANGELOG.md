@@ -15,6 +15,28 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.3.2] - 2026-12-10
+
+Dependency updates, and documentation that gives the evaluation figures under the
+current scorer. Merged in #81 to #86.
+
+### Changed
+
+- Serving lock: `idna` 3.21, `mmh3` 5.3.2 and `opentelemetry-api` 1.46.1 (#85).
+- Web UI dev tooling: `vite` 8.4.1, `@vitejs/plugin-react` 6.3.1 and
+  `@testing-library/user-event` 14.6.14 (#82). Worker toolchain: `wrangler` 4.171.0
+  and `@cloudflare/workers-types` 5.20261203.1 (#83).
+- GitHub Actions: `actions/setup-node` 7.2.0 (#84). The VM's `cloudflared` image:
+  2026.12.0 (#81).
+
+### Fixed
+
+- The README and the model card give the fine-tuning gain under both scorers: +0.114
+  with the scorer of the training run and +0.102 with the current one, which pairs code
+  fences since #47. The retrieval deltas use the current scorer, the CI gate numbers are
+  labelled as such, and the model card says the `code_valid` interval reaches zero
+  under the current scorer (#86).
+
 ## [2.3.1] - 2026-12-07
 
 Security fixes for the serving image and dependency updates. Merged in #72 to #79.
@@ -458,7 +480,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.2...HEAD
+[2.3.2]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.2.0...v2.3.0
 [2.2.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.1.0...v2.2.0

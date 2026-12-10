@@ -351,7 +351,8 @@ Qwen2.5-Coder-1.5B-Instruct on the same 108 items, on the same Kaggle T4
 (`transformers`, fp16), in the training run for `v2026.11.14-72d6b37`. Both
 per-item reports are committed in `eval/reference/`, and
 `scripts/paired_bootstrap.py` computes the difference per item with a 95%
-interval from 10,000 resamples:
+interval from 10,000 resamples. The per-item scores in those reports come from the
+scorer of the training run:
 
 | Metric | Fine-tune | Base | Difference (95% interval) | Items better / worse |
 | --- | --- | --- | --- | --- |
@@ -360,8 +361,16 @@ interval from 10,000 resamples:
 | `code_valid` | 0.8558 | 0.7212 | +0.135 (0.039 to 0.231) | 21 / 7 |
 | `rouge_l` | 0.4548 | 0.3450 | +0.110 (0.091 to 0.129) | 94 / 14 |
 
-Every interval excludes zero, so on these metrics the fine-tune is better
-than its base on this set. The intervals cover the sampling of items only:
+The current scorer pairs code fences since #47 (`a5b3f64`), which raises the base
+model's code validity on these answers from 0.7212 to 0.7596 and leaves the
+fine-tune's scores unchanged. Re-scored with it, the base model's composite is 0.5700
+against 0.6716, a difference of +0.102 (0.057 to 0.147), 82 items better and 26 worse.
+
+Every interval in the table excludes zero, so on these metrics the fine-tune is
+better than its base on this set. Under the current scorer the composite, keyword
+recall and ROUGE-L intervals still exclude zero, but the `code_valid` difference
+(+0.096, 0.000 to 0.192) reaches zero, so that one gain is no longer clear on its
+own. The intervals cover the sampling of items only:
 there is one training run with one seed, so the variation between runs is
 unknown, and the caveats below apply to every row.
 

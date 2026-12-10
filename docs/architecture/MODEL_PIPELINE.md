@@ -23,6 +23,11 @@ Both gates, each scoring both models in the same run:
 | Code validity | 0.8846 | 0.8462 | 0.8558 | 0.7212 |
 | ROUGE-L | 0.4488 | 0.3866 | 0.4548 | 0.3450 |
 
+The Gate 1 columns use the scorer of the training run. The current scorer, which
+pairs code fences since #47, gives the same figures for both Gate 2 columns and the
+Gate 1 fine-tune, and scores the base Qwen model 0.5700 composite and 0.7596 code
+validity, so the fine-tune's Gate 1 gain is +0.102 rather than +0.114.
+
 The fine-tune's Gate 2 scores in `eval/baseline.json` are now the bar the next release
 must clear.
 

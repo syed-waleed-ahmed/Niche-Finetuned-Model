@@ -98,7 +98,9 @@ commit `72d6b37` (#44):
   to exceed the base model's by at least `min_improvement` (0.005; the eval uses
   greedy decoding, so a tie counts as no improvement). Scored with `transformers` in
   fp16 on the GPU, in the same run, it reached 0.6716 against 0.5576 for the base
-  Qwen2.5-Coder-1.5B-Instruct.
+  Qwen2.5-Coder-1.5B-Instruct, with the scorer of the training run. The current
+  scorer, which pairs code fences since #47, scores the base model 0.5700 and leaves
+  the fine-tune at 0.6716.
 - **Gate 2 (CI, `.github/workflows/eval.yml`):** the quantized GGUF, run on llama.cpp
   as in production, must not score more than 0.02 below the model currently on
   `main`. It scored 0.6663 against 0.5463 for the previous release,
@@ -286,14 +288,16 @@ deployment (0.3155, 3 items), rate limiting (0.4375, 2 items) and request state
 (0.4629, 2 items). Categories with one to three items give noisy estimates.
 
 Gate 1 on the Kaggle GPU scores the unquantized models with `transformers` in fp16,
-in the same run:
+in the same run. The first two columns use the scorer of the training run; the third
+re-scores the base model's answers with the current scorer (#47), which leaves the
+fine-tune's scores unchanged:
 
-| Metric | Fine-tuned | Base Qwen2.5-Coder-1.5B-Instruct |
-| --- | --- | --- |
-| `score` (composite) | 0.6716 | 0.5576 |
-| `keyword_recall` | 0.7114 | 0.6219 |
-| `code_valid` | 0.8558 | 0.7212 |
-| `rouge_l` | 0.4548 | 0.3450 |
+| Metric | Fine-tuned | Base Qwen2.5-Coder-1.5B-Instruct | Base, current scorer |
+| --- | --- | --- | --- |
+| `score` (composite) | 0.6716 | 0.5576 | 0.5700 |
+| `keyword_recall` | 0.7114 | 0.6219 | 0.6219 |
+| `code_valid` | 0.8558 | 0.7212 | 0.7596 |
+| `rouge_l` | 0.4548 | 0.3450 | 0.3450 |
 
 **Speed in production.** On Cloud Run (2 vCPU) the model generates about 7.6 tokens/s
 (Grafana, mean over an hour). Two live answers took 14.2 s (104 tokens) and 26.3 s
@@ -325,22 +329,26 @@ Setup: 108 held-out items; backend `llamacpp`; model
 `TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF` (Q4_K_M); no adapter; greedy decoding;
 256 new tokens at most; `model_version` `base-tinyllama-q4km`; laptop CPU. The
 first column was `eval/baseline.json` until release #33 replaced it (it is in the
-git history); the second is `eval/baseline-rag.json`.
+git history); the second is `eval/baseline-rag.json`. Both are re-scored with the
+current scorer (#47); the base model's scores are unchanged by it, and the retrieval
+run's recorded composite and code validity, from the scorer of the time, are given
+in brackets.
 
 | Metric | Base model | Base model + retrieval (`eval/baseline-rag.json`) |
 | --- | --- | --- |
-| `score` (composite) | 0.4101 | 0.4001 |
+| `score` (composite) | 0.4101 | 0.4032 (recorded: 0.4001) |
 | `keyword_recall` | 0.4182 | 0.4985 |
-| `code_valid` | 0.5385 | 0.4006 |
+| `code_valid` | 0.5385 | 0.4103 (recorded: 0.4006) |
 | `code_runs` | not measured | not measured |
 | `rouge_l` | 0.2827 | 0.3026 |
 | `latency_p50_s` | 7.34 | 11.629 |
 | `latency_p95_s` | 11.605 | 23.178 |
 
-Retrieval raised keyword recall by 0.0803 and ROUGE-L by 0.0199 but lowered code
-validity by 0.1379, so the composite fell by 0.0100, and median latency rose by
-about 58%. Retrieval is therefore opt-in per request. Retrieval has not been
-measured with a fine-tuned model yet.
+With the current scorer, retrieval raised keyword recall by 0.0803 and ROUGE-L by
+0.0199 but lowered code validity by 0.1282, so the composite fell by 0.0069 (with the
+scorer of the time: 0.1379 and 0.0100), and median latency rose by about 58%.
+Retrieval is therefore opt-in per request. Retrieval has not been measured with a
+fine-tuned model yet.
 
 ### The fine-tune against its own base model, paired
 

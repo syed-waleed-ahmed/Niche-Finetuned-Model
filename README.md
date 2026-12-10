@@ -108,7 +108,7 @@ For development and training (torch, peft):
 
 ```bash
 pip install -e ".[dev,train,postgres]"
-pytest                                 # 130+ tests; no model, network, or DB needed
+pytest                                 # 180+ tests; no model, network, or DB needed
 fastapi-assistant data validate        # dataset quality + train/eval leakage
 fastapi-assistant train                # GPU recommended; see kaggle/ for free GPUs
 ```
@@ -224,16 +224,19 @@ still often wrong: live, it has described a header as a query parameter and
 over-complicated a 201 response, and code that parses can still be wrong (the
 [model card](MODEL_CARD.md#limitations-and-risks) has more). On the Kaggle GPU
 (`transformers`, fp16) the fine-tune scored 0.672 against 0.558 for the base
-Qwen2.5-Coder-1.5B-Instruct. The previous release scored 0.546 against 0.402 for the
-base TinyLlama (#33).
+Qwen2.5-Coder-1.5B-Instruct (+0.114), with the scorer of the training run. The
+current scorer, which pairs code fences since #47, scores the same base answers 0.570
+and leaves the fine-tune at 0.672, so the gain is +0.102. In the CI eval gate
+(llama.cpp), the previous release scored 0.546 against 0.402 for the base TinyLlama
+(#33).
 
 Retrieval was measured on the base TinyLlama only, on a laptop CPU
-(`eval/baseline-rag.json`): keyword recall rose (+0.080) because the docs name the
-right APIs, but code validity fell (-0.137) because that 1.1B model copied code
-fragments it could not adapt, so the composite was flat (-0.010) and latency grew by
-about 60%. Production therefore keeps retrieval opt-in (`use_retrieval: true`). The
-fine-tune trains on context examples in the same layout; whether retrieval helps it
-has not been measured yet.
+(`eval/baseline-rag.json`, re-scored with the current scorer): keyword recall rose
+(+0.080) because the docs name the right APIs, but code validity fell (-0.128)
+because that 1.1B model copied code fragments it could not adapt, so the composite
+was flat (-0.007) and latency grew by about 60%. Production therefore keeps retrieval
+opt-in (`use_retrieval: true`). The fine-tune trains on context examples in the same
+layout; whether retrieval helps it has not been measured yet.
 
 ## Model lifecycle
 
@@ -337,7 +340,7 @@ kaggle/, scripts/                    GPU training pipeline, GGUF export
 tests/, tests/load/                  pytest suite, k6 load/smoke scenarios
 requirements/serve.txt               hash-pinned lock for the production image (make lock)
 Dockerfile, docker-compose.yml       production image; local stack with Postgres + pgvector
-.github/workflows/                   ci, release, security, eval, train, uptime, codeql
+.github/workflows/                   ci, release, security, eval, train, uptime, codeql, docs
 ```
 
 ## Documentation

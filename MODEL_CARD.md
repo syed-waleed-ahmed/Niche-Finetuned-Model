@@ -366,8 +366,11 @@ model's code validity on these answers from 0.7212 to 0.7596 and leaves the
 fine-tune's scores unchanged. Re-scored with it, the base model's composite is 0.5700
 against 0.6716, a difference of +0.102 (0.057 to 0.147), 82 items better and 26 worse.
 
-Every interval excludes zero, so on these metrics the fine-tune is better
-than its base on this set. The intervals cover the sampling of items only:
+Every interval in the table excludes zero, so on these metrics the fine-tune is
+better than its base on this set. Under the current scorer the composite, keyword
+recall and ROUGE-L intervals still exclude zero, but the `code_valid` difference
+(+0.096, 0.000 to 0.192) reaches zero, so that one gain is no longer clear on its
+own. The intervals cover the sampling of items only:
 there is one training run with one seed, so the variation between runs is
 unknown, and the caveats below apply to every row.
 

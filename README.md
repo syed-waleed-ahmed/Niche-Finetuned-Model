@@ -8,6 +8,7 @@ rate limiting, caching and origin failover, and a model-release pipeline with
 score no more than 0.02 below the model it replaces.
 
 [![CI](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/ci.yml)
+[![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Niche-Finetuned-Model/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Niche-Finetuned-Model)
 [![Release](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/release.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/release.yml)
 [![Security](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/security.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/security.yml)
 [![CodeQL](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/codeql.yml)

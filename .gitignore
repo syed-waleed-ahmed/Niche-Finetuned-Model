@@ -57,3 +57,23 @@ web/public/THIRD_PARTY_NOTICES.txt
 # `mkdocs build` output and a local virtual environment for the docs toolchain.
 site/
 .docs-venv/
+
+# Secrets, keys and machine-local settings: never commit them (.env.example documents the variables)
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+
+# OS, editor and log files
+desktop.ini
+
+# Python environments and caches
+.coverage.*
+coverage.xml
+
+# Node dependencies and build output
+node_modules/
+*.tsbuildinfo
+coverage/

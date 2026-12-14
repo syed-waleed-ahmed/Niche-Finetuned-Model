@@ -1,11 +1,13 @@
 # Implementation status
 
-Last updated: 2026-11-15, after the Qwen model release (#53) was deployed.
+Last updated: 2026-12-14, for version 2.3.2. The Qwen model release (#53) was
+deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,
-and the first fine-tuned model replaced the base model (#33). The pull requests from
-#37 to #53 are unreleased; among them, #44 and #53 replaced the TinyLlama fine-tune
-with a fine-tune of Qwen2.5-Coder-1.5B-Instruct.
+and the first fine-tuned model replaced the base model (#33). Version 2.3.0 (tag
+`v2.3.0`) covers #37 to #70; among them, #44 and #53 replaced the TinyLlama fine-tune
+with a fine-tune of Qwen2.5-Coder-1.5B-Instruct. Versions 2.3.1 and 2.3.2 (#72 to #86)
+are security and dependency updates and a documentation fix.
 
 | PR | Change |
 |---|---|

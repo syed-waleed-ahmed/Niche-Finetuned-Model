@@ -237,5 +237,5 @@ so the gate compares future candidates against the restored model.
   `train` extra replaced the image's CUDA `torch` and broke its `torchvision`; then the
   image's `torchao` made `peft` refuse to apply LoRA. The pipeline now pins the
   preinstalled `torch`, `torchvision` and `torchaudio`, uninstalls `torchao`, and the
-  `torch` floor is back to `>=2.2.0` (#16). The rest of the pipeline is untested end
-  to end on Kaggle until a run completes.
+  `torch` floor is back to `>=2.2.0` (#16). Train run 43622001406 has since completed
+  the whole pipeline on Kaggle (section 1).

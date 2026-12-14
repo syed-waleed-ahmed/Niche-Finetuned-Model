@@ -25,7 +25,8 @@ deploys both Cloud Run and the Worker from `main`.
 | Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | Audit section 5; `deploy/gcp/bootstrap.sh` |
 | Upstash Redis (shared rate limit and cache) | Live since 2026-11-14 (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | F-03; implementation status |
 | Neon Postgres (per-user keys, usage, feedback) | Live since 2026-11-14 (database `fastapi_assistant`, free plan) | Implementation status |
-| Sentry, Grafana Cloud | Not connected | Implementation status |
+| Grafana Cloud | Live since 2026-11-14: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md) section 1 |
+| Sentry | Not connected (`sentry-dsn` holds the `disabled` placeholder) | Implementation status |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. Both jobs succeeded in Release run 43460008003 (the merge of #15). | F-10 (resolved); `release.yml` |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |

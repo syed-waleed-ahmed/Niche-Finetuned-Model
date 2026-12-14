@@ -41,7 +41,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 |---|---|---|---|
 | `ORIGINS` | var | (required) | Comma-separated origin base URLs, primary first |
 | `ORIGIN_SHARED_SECRET` | secret | (required) | Sent as `X-Origin-Secret`; must match the origins |
-| `UPSTASH_REDIS_REST_URL` | secret | unset | Upstash REST URL; unset disables rate limit + cache |
+| `UPSTASH_REDIS_REST_URL` | secret | unset | Upstash REST URL; unset disables the cache and the shared rate limit (the per-isolate fallback applies) |
 | `UPSTASH_REDIS_REST_TOKEN` | secret | unset | Upstash REST token |
 | `RATE_LIMIT_PER_MINUTE` | var | `20` | Requests/minute per API key |
 | `RATE_LIMIT_PER_MINUTE_ANON` | var | `10` | Requests/minute per IP (anonymous and public paths) |
@@ -51,8 +51,13 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 | `REQUIRE_API_KEY` | var | `true` | Reject keyless calls to protected paths at the edge |
 | `KEY_VERIFIED_TTL_SECONDS` | var | `300` | Lifetime of the "origin accepted this key" marker |
 
-Redis errors or timeouts (2 s) fail open: the request is proxied without rate limiting
-or caching (`X-Cache: BYPASS`) and the error is logged.
+Redis errors or timeouts (2 s) skip the cache (`X-Cache: BYPASS`) and the error is
+logged. Rate limiting falls back to the same fixed one-minute window counted in the
+isolate's memory (`LocalRateLimiter`, at most 10,000 identities), so it is never off;
+the request log records `rl_scope` as `redis` or `local`. The fallback is weaker than
+the shared counter: each isolate counts separately, so the effective limit is a
+multiple of the configured one, and counts reset when an isolate is recycled. The
+same fallback applies when Upstash is not configured.
 
 ## Cache-safety rule
 

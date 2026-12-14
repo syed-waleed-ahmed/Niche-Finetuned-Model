@@ -13,10 +13,10 @@ React web UI. The README links the live demo. Python 3.10 to 3.12 is supported; 
 
 ## Environment
 
-Python 3.11 virtualenv in `.venv/`, made with uv:
+Python 3.12 virtualenv in `.venv/`, made with uv:
 
 ```bash
-uv venv --seed --python 3.11 .venv
+uv venv --seed --python 3.12 .venv
 uv pip install --python .venv/Scripts/python.exe -e ".[dev,train,postgres]" --torch-backend auto
 ```
 

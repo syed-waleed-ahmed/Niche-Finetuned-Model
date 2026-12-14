@@ -20,6 +20,14 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map
   and the conventions and pitfalls that are easy to miss.
 
+### Changed
+
+- The local development setup in `CLAUDE.md` uses Python 3.12, which CI tests alongside
+  3.10 and 3.11; the production image stays on 3.11.
+- `.gitignore` also covers private keys and certificates, Claude Code's machine-local
+  settings, editor and OS files, logs, and the caches and build output of the project's
+  toolchain.
+
 ### Fixed
 
 - Living docs that had fallen behind the code and the deployment. The Worker README

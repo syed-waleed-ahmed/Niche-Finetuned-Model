@@ -15,6 +15,28 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Added
+
+- `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map
+  and the conventions and pitfalls that are easy to miss.
+
+### Fixed
+
+- Living docs that had fallen behind the code and the deployment. The Worker README
+  describes the in-isolate fallback rate limiter (ADR-008) instead of failing open;
+  the architecture goal matches the eval gates (a fine-tune must beat its base
+  model, and a release may score at most 0.02 below the model it replaces);
+  throughput figures use the 7.6 tokens/s measured for the deployed Qwen model;
+  the implementation status names releases 2.3.0 to 2.3.2; Grafana Cloud is shown
+  as live and Sentry as not connected; and the model pipeline no longer calls the
+  Kaggle run untested.
+
+### Security
+
+- `actions/checkout` no longer leaves the job token in the local git config
+  (`persist-credentials: false`), except in the training workflow's release job,
+  which pushes the release branch.
+
 ## [2.3.2] - 2026-12-10
 
 Dependency updates, and documentation that gives the evaluation figures under the

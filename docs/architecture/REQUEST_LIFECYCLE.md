@@ -214,7 +214,7 @@ These budgets interact. For a non-streaming request the origin sends headers onl
 after generation finishes, so queue wait plus generation must fit inside the edge's
 timeout. The deployed values keep that invariant: 60 s of queue plus 60 s of
 generation is 120 s, under the edge's 150 s, so the origin always answers first. A
-long answer is cut at 60 s of generation (about 500 tokens at the measured 8 to 10
+long answer is cut at 60 s of generation (about 450 tokens at the measured 7.6
 tokens/s) and returned with `finish_reason` `length`, rather than lost behind a 504.
 
 A disconnect that reaches the app stops the generation, streaming or not.

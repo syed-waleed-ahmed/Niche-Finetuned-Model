@@ -272,8 +272,8 @@ The names come from `src/fastapi_assistant/metrics.py`.
 | `assistant_queue_depth` | gauge | 0 | At 3 (`MAX_QUEUE`), the next request on that instance is rejected with 429 |
 | `assistant_queue_wait_seconds` | histogram | Near 0 when idle; otherwise about queue position times generation time | A p95 above 20 s for 15 minutes (the `AssistantLongQueueWait` rule). `QUEUE_TIMEOUT_S=60` turns a 60 s wait into a 503; the edge waits 150 s (`ORIGIN_TIMEOUT_MS`), so it does not give up first. |
 | `assistant_time_to_first_token_seconds` | histogram, `endpoint` | Streaming only. Measured once at 0.3 to 1.1 s on a warm instance. Excludes queue wait. | Several seconds or more: CPU contention or long prompts (retrieval adds prompt tokens) |
-| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Scales with tokens: about 8 to 10 tokens per second for one request | p95 above 60 s (the `AssistantSlowGenerations` rule) |
-| `assistant_generation_tokens_per_second` | histogram | About 8 to 10 measured on Cloud Run | Mean below 4 (the `AssistantThroughputDrop` rule) |
+| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Scales with tokens: about 7.6 tokens per second for one request | p95 above 60 s (the `AssistantSlowGenerations` rule) |
+| `assistant_generation_tokens_per_second` | histogram | About 7.6 measured on Cloud Run | Mean below 4 (the `AssistantThroughputDrop` rule) |
 | `assistant_generation_finish_total` | counter, `reason` | Mostly `stop` and `length` | Any `timeout` (hit `GENERATION_TIMEOUT_S`, 60 s on Cloud Run); many `cancelled` (clients disconnecting before their answer is complete) |
 | `assistant_generation_errors_total` | counter | 0 | Any increase. Find the matching `Generation failed` log line. |
 | `assistant_admission_rejections_total` | counter, `reason` = `queue_full` or `queue_timeout` | 0 | Any sustained rate (the `AssistantSaturated` rule) |

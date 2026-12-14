@@ -179,11 +179,12 @@ generation.
 
 ## 6. Measured performance and capacity
 
-From the audit's live baseline (single requests, Cloud Run, 2 vCPU, Q4_K_M):
+From the audit's live baseline (single requests, Cloud Run, 2 vCPU, Q4_K_M, measured
+on TinyLlama; only the decode rate has a figure for the deployed Qwen model):
 
 | Measurement | Value |
 | --- | --- |
-| Decode throughput, one request | about 8 to 10 tokens/s |
+| Decode throughput, one request | about 8 to 10 tokens/s on TinyLlama; about 7.6 tokens/s on the deployed Qwen model |
 | Streaming time to first token | 0.3 s (native SSE) to 1.1 s (OpenAI SDK) |
 | `POST /generate`, 64 tokens | 8.6 s first call, 6.3 s repeat |
 

@@ -23,15 +23,17 @@ designed, is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
   (native and OpenAI-compatible).
 - Run at zero cost on free tiers, while keeping the architecture that scales by
   adding capacity rather than by redesign.
-- Make model quality a release gate: no model ships unless it beats the one it
-  replaces on a held-out evaluation.
+- Make model quality a release gate: a fine-tune must beat its own base model on a
+  held-out evaluation, and a release may score no more than 0.02 below the model it
+  replaces.
 - Degrade gracefully: overload produces fast, explicit back-pressure (429 +
   `Retry-After`), not timeouts; a failed origin is routed around.
 
 **Non-goals**
 
 - High-throughput multi-tenant inference on free hardware. One CPU replica
-  produces roughly 8-15 tokens/s (8-10 measured on a 2-vCPU Cloud Run instance; see
+  produces roughly 7-15 tokens/s (about 7.6 measured for the deployed Qwen model on a
+  2-vCPU Cloud Run instance; see
   [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)); capacity grows with replicas or a GPU server
   (section 8), not inside this process.
 - General-purpose chat. The service answers FastAPI questions with one system

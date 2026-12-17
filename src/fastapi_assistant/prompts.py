@@ -9,8 +9,8 @@ alignment is preserved instead of inventing a bespoke prompt format.
 
 from __future__ import annotations
 
-from collections.abc import Mapping, Sequence
-from typing import TYPE_CHECKING
+from collections.abc import Iterable, Mapping, Sequence
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:  # avoid importing transformers at module load
     from transformers import PreTrainedTokenizerBase
@@ -120,4 +120,5 @@ def encode_chat(
     # Collapse a possible batch dimension ([[...]] -> [...]) for a single conversation.
     if ids and isinstance(ids[0], (list, tuple)):
         ids = ids[0]
-    return list(ids)
+    # mypy 2.5 cannot narrow the union above; at runtime ids is a flat id list.
+    return list(cast("Iterable[int]", ids))

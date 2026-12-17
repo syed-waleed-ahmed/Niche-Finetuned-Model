@@ -15,21 +15,42 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.3.3] - 2026-12-17
+
+Dependency updates, a type-check fix for mypy 2.5, coverage reporting, an agent guide
+and documentation fixes. Merged in #88 to #98.
+
 ### Added
 
 - `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map
-  and the conventions and pitfalls that are easy to miss.
+  and the conventions and pitfalls that are easy to miss (#90).
+- CI reports test coverage to Codecov, and the README has a coverage badge. The upload
+  is tokenless and cannot fail the build (#89).
 
 ### Changed
 
 - The local development setup in `CLAUDE.md` uses Python 3.12, which CI tests alongside
-  3.10 and 3.11; the production image stays on 3.11.
+  3.10 and 3.11; the production image stays on 3.11 (#91).
 - `.gitignore` also covers private keys and certificates, Claude Code's machine-local
   settings, editor and OS files, logs, and the caches and build output of the project's
-  toolchain.
+  toolchain (#91).
+- Serving lock: `protobuf` 7.37.0, `psycopg` and `psycopg-binary` 3.3.10, `psycopg-pool`
+  3.3.4, `sentry-sdk` 3.1.0, `hf-xet` 1.8.2, `idna` 3.22 and `uvloop` 0.24.0 (#96), and
+  `flatbuffers` 26.12.11, which `onnxruntime` pulls in (#97).
+- Web UI dev tooling: `vite` 8.4.3, `jsdom` 31.3.0 and `@testing-library/user-event`
+  14.6.15 (#94). Worker toolchain: `wrangler` 4.173.1 and `@cloudflare/workers-types`
+  5.20261211.1 (#93).
+- GitHub Actions: `github/codeql-action` 4.39.6 (#95). The VM's Grafana Alloy image:
+  v1.23.0 (#92).
 
 ### Fixed
 
+- `encode_chat` passes the type check under mypy 2.5.0, which CI picks up through
+  `mypy>=2.4.0` and which failed the Python 3.11 job on every open pull request. The fix
+  is a `cast` and changes no runtime behaviour (#98).
+- The model card, the implementation status and the model pipeline name the scorer
+  behind each evaluation figure, and give current-scorer figures beside the recorded
+  ones (#88).
 - Living docs that had fallen behind the code and the deployment. The Worker README
   describes the in-isolate fallback rate limiter (ADR-008) instead of failing open;
   the architecture goal matches the eval gates (a fine-tune must beat its base
@@ -37,13 +58,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   throughput figures use the 7.6 tokens/s measured for the deployed Qwen model;
   the implementation status names releases 2.3.0 to 2.3.2; Grafana Cloud is shown
   as live and Sentry as not connected; and the model pipeline no longer calls the
-  Kaggle run untested.
+  Kaggle run untested (#90).
 
 ### Security
 
 - `actions/checkout` no longer leaves the job token in the local git config
   (`persist-credentials: false`), except in the training workflow's release job,
-  which pushes the release branch.
+  which pushes the release branch (#90).
 
 ## [2.3.2] - 2026-12-10
 
@@ -510,7 +531,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.2...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.3...HEAD
+[2.3.3]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.0...v2.3.1
 [2.3.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.2.0...v2.3.0

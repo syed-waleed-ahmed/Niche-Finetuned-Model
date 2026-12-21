@@ -1,16 +1,18 @@
 # Implementation status
 
-Last updated: 2026-12-14, for version 2.3.2. The Qwen model release (#53) was
+Last updated: 2026-12-21, for version 2.4.0. The Qwen model release (#53) was
 deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,
 and the first fine-tuned model replaced the base model (#33). Version 2.3.0 (tag
 `v2.3.0`) covers #37 to #70; among them, #44 and #53 replaced the TinyLlama fine-tune
-with a fine-tune of Qwen2.5-Coder-1.5B-Instruct. Versions 2.3.1 and 2.3.2 (#72 to #86)
-are security and dependency updates and a documentation fix.
+with a fine-tune of Qwen2.5-Coder-1.5B-Instruct. Versions 2.3.1 to 2.3.3 (#72 to #99)
+are security and dependency updates, a type-check fix and documentation fixes.
+Version 2.4.0 (#100) redesigns the web UI.
 
 | PR | Change |
 |---|---|
+| #100 | Web UI redesign: one petrol accent, Red Hat Text and Red Hat Mono bundled, answers set like a documentation page, path-operation labels on code blocks, a streaming caret |
 | #53 | Release the Qwen fine-tune, `v2026.11.14-72d6b37`: `model-release.json` and `eval/baseline.json`. Gate 2 scored it 0.6663 against the previous release's 0.5463 |
 | #52 | Issues #40 to #43: GitHub's own actions pinned to commit SHAs; the eval report compares each category with the baseline; the web UI keeps the conversation across a page reload and downloads it as Markdown |
 | #44 | Train on Qwen2.5-Coder-1.5B-Instruct (LoRA also on the MLP projections, Kaggle batch 4 x 4) with 151 new training rows (351 to 502); stop sequences for both chat templates; the image falls back to the official Qwen GGUF |
@@ -50,7 +52,7 @@ are security and dependency updates and a documentation fix.
 
 | Component | State |
 |---|---|
-| Edge Worker and web UI | Live at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev (the redesigned UI from #32), deployed by the Release workflow from `main` (`deploy-edge`), followed by a k6 smoke test through the edge (`smoke-edge`) |
+| Edge Worker and web UI | Live at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev (the UI as redesigned in #100), deployed by the Release workflow from `main` (`deploy-edge`), followed by a k6 smoke test through the edge (`smoke-edge`) |
 | Documentation website | Live at https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/, deployed by the Docs workflow from `main` |
 | Origin | Cloud Run `fastapi-assistant` in us-central1, deployed by the Release workflow from `main`, `maxScale: 1` (`CLOUD_RUN_MAX_INSTANCES=1`, to bound the cost of keyless traffic), scale to zero |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (`finetuned: true`): a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (986,048,160 bytes), pinned to its Hub tag and SHA-256. Live since 2026-11-15, deployed by Release run 43696171917 after #53; `/health` reports `"model_version":"v2026.11.14-72d6b37"` and `"uses_adapter":true`. In the production eval it scores 0.6663 against 0.5463 for the previous release, `v2026.11.13-2b04940` (a TinyLlama-1.1B-Chat fine-tune, deployed from #33). On Cloud Run it generates about 7.6 tokens/s. Its answers are better but still often wrong ([MODEL_CARD.md](../MODEL_CARD.md)) |

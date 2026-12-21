@@ -15,6 +15,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.4.0] - 2026-12-21
+
+A redesigned web UI: the answer reads like a section of the FastAPI documentation. Merged in #100.
+
 ### Changed
 
 - Web UI redesign. One petrol accent, and code blocks in the same deep petrol in both
@@ -32,21 +36,19 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [2.3.3] - 2026-12-17
 
-Dependency updates, a type-check fix for mypy 2.5, coverage reporting, an agent guide
+Dependency updates, a type-check fix for mypy 2.5, coverage reporting
 and documentation fixes. Merged in #88 to #98.
 
 ### Added
 
-- `CLAUDE.md`, a guide for AI coding agents: setup, commands, an architecture map
-  and the conventions and pitfalls that are easy to miss (#90).
 - CI reports test coverage to Codecov, and the README has a coverage badge. The upload
   is tokenless and cannot fail the build (#89).
 
 ### Changed
 
-- The local development setup in `CLAUDE.md` uses Python 3.12, which CI tests alongside
+- The local development setup uses Python 3.12, which CI tests alongside
   3.10 and 3.11; the production image stays on 3.11 (#91).
-- `.gitignore` also covers private keys and certificates, Claude Code's machine-local
+- `.gitignore` also covers private keys and certificates, machine-local tool
   settings, editor and OS files, logs, and the caches and build output of the project's
   toolchain (#91).
 - Serving lock: `protobuf` 7.37.0, `psycopg` and `psycopg-binary` 3.3.10, `psycopg-pool`
@@ -546,7 +548,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.0...HEAD
+[2.4.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.3...v2.4.0
 [2.3.3]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.2...v2.3.3
 [2.3.2]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.1...v2.3.2
 [2.3.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.3.0...v2.3.1

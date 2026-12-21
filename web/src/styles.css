@@ -1526,6 +1526,9 @@ button:disabled {
 }
 
 .panel {
+  /* Same reason as .messages: the copy buttons' visually hidden status text would
+     otherwise escape this scroller, stretch the page and scroll the header away. */
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;

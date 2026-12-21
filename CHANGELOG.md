@@ -15,6 +15,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- On a wide screen, opening the side panel's Code tab no longer stretches the page:
+  the copy buttons' hidden status text escaped the panel's scrolling, so the whole
+  page scrolled and pushed the header and the composer out of place.
+
 ## [2.4.0] - 2026-12-21
 
 A redesigned web UI: the answer reads like a section of the FastAPI documentation. Merged in #100.

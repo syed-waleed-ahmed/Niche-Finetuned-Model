@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent } from "react";
 
 import { LIMITS } from "../state/settings";
-import { ArrowUpIcon, StopIcon } from "./Icons";
+import { StopIcon } from "./Icons";
 
 interface Props {
   draft: string;
@@ -71,7 +71,6 @@ export function Composer({ draft, onDraft, onSend, onStop, busy, disabled, hint 
             </button>
           ) : (
             <button type="submit" className="btn btn--primary composer__button" disabled={!canSend}>
-              <ArrowUpIcon size={16} />
               Send
             </button>
           )}

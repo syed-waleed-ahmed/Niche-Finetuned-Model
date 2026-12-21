@@ -113,26 +113,10 @@ export function CommentIcon(props: IconProps) {
   );
 }
 
-export function ArrowUpIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M12 19V5M5 12l7-7 7 7" />
-    </Svg>
-  );
-}
-
 export function StopIcon(props: IconProps) {
   return (
     <Svg {...props}>
       <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" />
-    </Svg>
-  );
-}
-
-export function ArrowRightIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5 12h14M13 6l6 6-6 6" />
     </Svg>
   );
 }

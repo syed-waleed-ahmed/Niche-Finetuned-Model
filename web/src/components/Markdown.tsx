@@ -60,6 +60,50 @@ function languageOf(children: ReactNode): string | null {
   return match?.[1] ?? null;
 }
 
+export interface PathOperation {
+  method: string;
+  path: string;
+}
+
+// A FastAPI path operation decorator on its own line: `@app.post("/items/", ...)`,
+// `@router.get(path="/{id}")`. The first argument is the path.
+const PATH_OPERATION =
+  /^[ \t]*@[A-Za-z_][\w.]*\.(get|post|put|patch|delete|head|options|trace|websocket)\(\s*(?:path\s*=\s*)?(["'])([^"'\n]*)\2/gm;
+
+/** The path operations a code block declares, in order and without repeats. */
+export function pathOperations(code: string): PathOperation[] {
+  const seen = new Set<string>();
+  const operations: PathOperation[] = [];
+  for (const match of code.matchAll(PATH_OPERATION)) {
+    const verb = match[1] ?? "";
+    const method = verb === "websocket" ? "WS" : verb.toUpperCase();
+    const path = match[3] ?? "";
+    const key = `${method} ${path}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    operations.push({ method, path });
+  }
+  return operations;
+}
+
+/** How many operations the code block bar lists before it summarises the rest. */
+const SHOWN_OPERATIONS = 3;
+
+function Operations({ operations }: { operations: PathOperation[] }) {
+  if (!operations.length) return null;
+  const rest = operations.length - SHOWN_OPERATIONS;
+  return (
+    <ul className="codeblock__routes" aria-label="Path operations in this code">
+      {operations.slice(0, SHOWN_OPERATIONS).map(({ method, path }) => (
+        <li key={`${method} ${path}`} className="route">
+          <span className="route__method">{method}</span> <span className="route__path">{path}</span>
+        </li>
+      ))}
+      {rest > 0 ? <li className="route route--more">{rest} more</li> : null}
+    </ul>
+  );
+}
+
 const components: Components = {
   pre({ children }) {
     const code = textOf(children).replace(/\n$/, "");
@@ -68,6 +112,7 @@ const components: Components = {
       <div className="codeblock">
         <div className="codeblock__bar">
           <span className="codeblock__lang">{lang ?? "code"}</span>
+          <Operations operations={pathOperations(code)} />
           <CopyButton text={code} ariaLabel="Copy code" className="codeblock__copy" />
         </div>
         <pre>{children}</pre>

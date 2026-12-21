@@ -15,6 +15,21 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Changed
+
+- Web UI redesign. One petrol accent, and code blocks in the same deep petrol in both
+  themes; Red Hat Text for the interface and answers and Red Hat Mono for code only,
+  both bundled and served from the site, as the Content-Security-Policy requires. Each
+  question heads its answer like a section of a documentation page, without chat
+  bubbles or avatars. A code block's header names the path operations its code
+  declares (`POST /items/`), and while an answer streams, an amber caret marks where
+  the next token will appear. The welcome screen pairs each example question with the
+  FastAPI documentation page that covers it. Error banners show the API's error type;
+  the side panel's headings are plain section titles. Contrast stays at WCAG AA or
+  better in both themes.
+- The README's web UI screenshot and the repository's social preview image show the
+  new look.
+
 ## [2.3.3] - 2026-12-17
 
 Dependency updates, a type-check fix for mypy 2.5, coverage reporting, an agent guide

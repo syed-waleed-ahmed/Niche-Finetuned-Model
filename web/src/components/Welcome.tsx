@@ -3,16 +3,16 @@ import { DOCS_URL, GITHUB_URL } from "../links";
 import type { AccessMode } from "../api/types";
 import { KeyRequiredCard, PublicNotice } from "./AccessNotice";
 import { ExternalLink } from "./ExternalLink";
-import { ArrowRightIcon, Logo } from "./Icons";
 
-export const EXAMPLE_QUESTIONS = [
-  "How do I return a 201 status code from a POST endpoint?",
-  "What does Depends do and when should I use it?",
-  "How do I validate a request body with a Pydantic model?",
-  "How do I add a background task to a route?",
-  "How do I serve static files?",
-  "How do I write a test for an async endpoint with TestClient?",
-];
+/** Example questions, each with the title of the FastAPI documentation page that covers it. */
+export const EXAMPLES = [
+  { question: "How do I return a 201 status code from a POST endpoint?", topic: "Response Status Code" },
+  { question: "What does Depends do and when should I use it?", topic: "Dependencies" },
+  { question: "How do I validate a request body with a Pydantic model?", topic: "Request Body" },
+  { question: "How do I add a background task to a route?", topic: "Background Tasks" },
+  { question: "How do I serve static files?", topic: "Static Files" },
+  { question: "How do I write a test for an async endpoint with TestClient?", topic: "Async Tests" },
+] as const;
 
 interface Props {
   health: HealthState;
@@ -27,7 +27,6 @@ interface Props {
 export function Welcome({ health, access, needsKey, apiDocsUrl, onPick, onAddKey }: Props) {
   return (
     <section className="welcome" aria-labelledby="welcome-title">
-      <Logo className="welcome__logo" size={44} />
       <h2 className="welcome__title" id="welcome-title">
         Ask anything about FastAPI
       </h2>
@@ -35,41 +34,46 @@ export function Welcome({ health, access, needsKey, apiDocsUrl, onPick, onAddKey
         A small language model specialised in FastAPI. It streams its answers and, with
         documentation retrieval on, cites the passages they are grounded on.
       </p>
-      <ServiceStatus state={health} />
-
-      {access === "public" ? <PublicNotice /> : null}
+      <div className="welcome__state">
+        <ServiceStatus state={health} />
+        {access === "public" ? <PublicNotice /> : null}
+      </div>
       {needsKey ? <KeyRequiredCard onAddKey={onAddKey} /> : null}
 
       <div className="welcome__examples">
-        <h3 className="eyebrow" id="examples-title">
+        <h3 className="welcome__subtitle" id="examples-title">
           Try an example
         </h3>
-        <ul className="chips" aria-labelledby="examples-title">
-          {EXAMPLE_QUESTIONS.map((q) => (
-            <li key={q}>
-              <button type="button" className="chip" onClick={() => onPick(q)}>
-                <span className="chip__text">{q}</span>
-                <ArrowRightIcon size={14} />
+        <ul className="examples" aria-labelledby="examples-title">
+          {EXAMPLES.map(({ question, topic }, i) => (
+            <li key={question}>
+              <button
+                type="button"
+                className="example"
+                onClick={() => onPick(question)}
+                aria-describedby={`example-topic-${i}`}
+              >
+                <span className="example__question">{question}</span>
+                {/* Out of the button's name (the question), read as its description. */}
+                <span className="example__topic" id={`example-topic-${i}`} aria-hidden="true">
+                  {topic}
+                </span>
               </button>
             </li>
           ))}
         </ul>
       </div>
 
-      <nav className="welcome__links" aria-label="Learn more">
-        <ExternalLink href={DOCS_URL} icon>
-          Docs
-        </ExternalLink>
-        <ExternalLink href={GITHUB_URL} icon>
-          GitHub
-        </ExternalLink>
-        <ExternalLink href={apiDocsUrl} icon>
-          API docs
-        </ExternalLink>
-      </nav>
-      <p className="welcome__caveat">
-        Small models make mistakes. Check answers against the FastAPI documentation.
-      </p>
+      <div className="welcome__foot">
+        <nav className="welcome__links" aria-label="Learn more">
+          <ExternalLink href={DOCS_URL}>Docs</ExternalLink>
+          <ExternalLink href={GITHUB_URL}>GitHub</ExternalLink>
+          <ExternalLink href={apiDocsUrl}>API docs</ExternalLink>
+        </nav>
+        <p className="welcome__caveat">
+          Small models make mistakes. Check answers against the FastAPI documentation.
+        </p>
+      </div>
     </section>
   );
 }
@@ -100,12 +104,7 @@ export function ServiceStatus({ state }: { state: HealthState }) {
       <span className="visually-hidden">Service status: </span>
       {parts.map((part, i) => (
         <span key={part} className="service__part">
-          {i > 0 ? (
-            <>
-              <span className="service__sep" aria-hidden="true" />
-              <span className="visually-hidden">, </span>
-            </>
-          ) : null}
+          {i > 0 ? <span className="visually-hidden">, </span> : null}
           {part}
         </span>
       ))}

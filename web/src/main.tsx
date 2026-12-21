@@ -1,6 +1,12 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 
+// Self-hosted variable fonts: Vite bundles the files into /assets, which the CSP's
+// font-src 'self' allows. Each face downloads only when a glyph in its range is used.
+import "@fontsource-variable/red-hat-text/wght.css";
+import "@fontsource-variable/red-hat-text/wght-italic.css";
+import "@fontsource-variable/red-hat-mono/wght.css";
+
 import { App } from "./App";
 import { applyTheme, loadTheme } from "./state/theme";
 import "./styles.css";

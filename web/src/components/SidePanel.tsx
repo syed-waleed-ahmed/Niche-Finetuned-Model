@@ -176,7 +176,7 @@ function SettingsPanel({
       ) : null}
 
       <section className="section">
-        <h3 className="eyebrow">Access</h3>
+        <h3 className="section__title">Access</h3>
         <div className="field">
           <label htmlFor="api-key">
             API key{" "}
@@ -227,7 +227,7 @@ function SettingsPanel({
       </section>
 
       <section className="section">
-        <h3 className="eyebrow">Endpoint</h3>
+        <h3 className="section__title">Endpoint</h3>
         <div className="field">
           <span className="field__label" id="mode-label">
             Mode
@@ -286,7 +286,7 @@ function SettingsPanel({
       </section>
 
       <section className="section">
-        <h3 className="eyebrow">Generation</h3>
+        <h3 className="section__title">Generation</h3>
         <RangeField
           id="temperature"
           label="Temperature"
@@ -321,7 +321,7 @@ function SettingsPanel({
       </section>
 
       <section className="section">
-        <h3 className="eyebrow">Appearance</h3>
+        <h3 className="section__title">Appearance</h3>
         <fieldset className="field field--plain">
           <legend className="field__label">Theme</legend>
           <div className="segmented segmented--radio">
@@ -405,10 +405,10 @@ function StatusPanel({ health, access, lastMeta, turnCount, onClear, onDownload,
   return (
     <>
       <section className="section">
-        <h3 className="eyebrow">Service</h3>
+        <h3 className="section__title">Service</h3>
         <dl className="kv">
           <dt>Endpoint</dt>
-          <dd>{displayBaseUrl}</dd>
+          <dd className="mono">{displayBaseUrl}</dd>
           <dt>Status</dt>
           <dd>{health.error ?? h?.status ?? "checking"}</dd>
           {h ? (
@@ -418,7 +418,7 @@ function StatusPanel({ health, access, lastMeta, turnCount, onClear, onDownload,
               <dt>Backend</dt>
               <dd>{h.backend || "-"}</dd>
               <dt>Model version</dt>
-              <dd>{h.model_version || "-"}</dd>
+              <dd className="mono">{h.model_version || "-"}</dd>
               <dt>Fine-tuned weights</dt>
               <dd>{h.uses_adapter ? "yes" : "no (base model)"}</dd>
               <dt>Load state</dt>
@@ -436,12 +436,12 @@ function StatusPanel({ health, access, lastMeta, turnCount, onClear, onDownload,
       </section>
 
       <section className="section">
-        <h3 className="eyebrow">Last response</h3>
+        <h3 className="section__title">Last response</h3>
         {lastMeta ? <MetaTable meta={lastMeta} /> : <p className="muted">No request sent yet.</p>}
       </section>
 
       <section className="section">
-        <h3 className="eyebrow">Conversation</h3>
+        <h3 className="section__title">Conversation</h3>
         <p className="muted">
           {turnCount === 0
             ? "Empty."
@@ -477,13 +477,13 @@ function MetaTable({ meta }: { meta: ResponseMeta }) {
     <dl className="kv">
       <dt>HTTP status</dt>
       <dd>{meta.status}</dd>
-      <dt>X-Request-ID</dt>
-      <dd>{meta.requestId ?? "-"}</dd>
-      <dt>X-Cache</dt>
+      <dt className="mono">X-Request-ID</dt>
+      <dd className="mono">{meta.requestId ?? "-"}</dd>
+      <dt className="mono">X-Cache</dt>
       <dd>{meta.cache ?? "- (no edge)"}</dd>
-      <dt>X-Served-By</dt>
+      <dt className="mono">X-Served-By</dt>
       <dd>{meta.servedBy ?? "-"}</dd>
-      <dt>X-Process-Time-Ms</dt>
+      <dt className="mono">X-Process-Time-Ms</dt>
       <dd>{meta.processTimeMs ?? "-"}</dd>
       <dt>Rate limit</dt>
       <dd>
@@ -493,7 +493,7 @@ function MetaTable({ meta }: { meta: ResponseMeta }) {
       </dd>
       {meta.retryAfterS !== null ? (
         <>
-          <dt>Retry-After</dt>
+          <dt className="mono">Retry-After</dt>
           <dd>{meta.retryAfterS}s</dd>
         </>
       ) : null}

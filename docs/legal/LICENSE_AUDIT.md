@@ -177,9 +177,12 @@ Direct production dependencies:
 | rehype-highlight | 7.0.2 | MIT |
 | remark-gfm | 4.0.1 | MIT |
 | highlight.js | 11.12.0 | BSD-3-Clause |
+| @fontsource-variable/red-hat-text | 5.3.1 | OFL-1.1 |
+| @fontsource-variable/red-hat-mono | 5.3.1 | OFL-1.1 |
 
-The full production tree in `web/package-lock.json` has 110 packages: 107 MIT, 2
-BSD-3-Clause (`highlight.js` 11.12.0, and 11.11.2 nested under `lowlight`), and 1 ISC
+The full production tree in `web/package-lock.json` has 112 packages: 107 MIT, 2
+BSD-3-Clause (`highlight.js` 11.12.0, and 11.11.2 nested under `lowlight`), 2 OFL-1.1
+(the two Red Hat font packages, added on 2026-12-21) and 1 ISC
 (`@ungap/structured-clone` 1.4.0). No package lacks a license field. The installed
 `node_modules` gave the same distribution (109 packages); it is slightly behind the
 lockfile (`highlight.js` 11.11.2 at the top level), which does not change any license.
@@ -231,7 +234,7 @@ typescript 7.0.2 (Apache-2.0).
 
 - **Web UI bundle: resolved.** `web/scripts/notices.mjs` runs before every
   `npm run build` and writes `THIRD_PARTY_NOTICES.txt` (the license file of each of the
-  110 production packages) into `web/dist`, served next to the app.
+  112 production packages) into `web/dist`, served next to the app.
 - **FastAPI documentation, embedding model and llama.cpp in the image: resolved.**
   `THIRD_PARTY_NOTICES.md` at the repository root carries the upstream license texts
   (llama.cpp and FastAPI fetched verbatim from their repositories; the standard MIT
@@ -240,6 +243,16 @@ typescript 7.0.2 (Apache-2.0).
 - **Project code:** MIT, "Copyright (c) 2026 Syed Waleed Ahmed". The `Dockerfile`
   copies `LICENSE` into the build stage, where setuptools includes it in the project
   wheel by default.
+
+### OFL-1.1 (Red Hat Text and Red Hat Mono, in the web UI bundle)
+
+- **Resolved.** Vite copies the fonts' woff2 files from
+  `@fontsource-variable/red-hat-text` and `@fontsource-variable/red-hat-mono` into
+  `web/dist/assets`. The OFL allows bundling them with software as long as the
+  copyright notice and the license travel with them and the fonts are not sold on
+  their own. Each package's `LICENSE` (the copyright line of The Red Hat Project
+  Authors and the full OFL text) is one of the files `web/scripts/notices.mjs` writes
+  into `THIRD_PARTY_NOTICES.txt`. The copyright lines declare no Reserved Font Name.
 
 ### LGPL-3.0 (psycopg, psycopg-binary, psycopg-pool)
 

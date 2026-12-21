@@ -2,7 +2,7 @@ import { Suspense, lazy, useId, useState } from "react";
 
 import type { AssistantTurn, Turn } from "../state/conversation";
 import { CopyButton } from "./CopyButton";
-import { CommentIcon, Logo, ThumbDownIcon, ThumbUpIcon } from "./Icons";
+import { CommentIcon, ThumbDownIcon, ThumbUpIcon } from "./Icons";
 
 // The Markdown renderer (react-markdown + highlight.js) is the largest part of the
 // bundle and is only needed once an answer arrives, so it loads on demand. Until
@@ -26,7 +26,7 @@ export function Message({ turn, onRate }: Props) {
   if (turn.role === "user") {
     return (
       <article className="turn turn--user" aria-label="Your question">
-        <div className="bubble">{turn.content}</div>
+        <p className="question">{turn.content}</p>
       </article>
     );
   }
@@ -37,31 +37,29 @@ function AssistantMessage({ turn, onRate }: { turn: AssistantTurn; onRate: Props
   const streaming = turn.status === "streaming" || turn.status === "pending";
   const settled = turn.status === "done" || turn.status === "stopped";
   const errorOnly = turn.status === "error" && !turn.content;
+  // While tokens arrive, the stylesheet draws the caret at the end of the last block
+  // of the answer, where the next token will appear.
+  const writing = turn.status === "streaming" && Boolean(turn.content);
   return (
     <article className="turn turn--assistant" aria-label="Assistant answer" aria-busy={streaming}>
-      <div className="turn__avatar">
-        <Logo size={26} />
-      </div>
       <div className="turn__body">
-        <div className="turn__name" aria-hidden="true">
-          Assistant
-        </div>
-        <div className={`answer ${errorOnly ? "answer--error" : ""}`}>
+        <div className={`answer ${errorOnly ? "answer--error" : ""} ${writing ? "answer--streaming" : ""}`}>
           {turn.content ? <Answer text={turn.content} /> : null}
           {turn.status === "pending" ? (
             <span className="thinking">
-              <span className="thinking__dots" aria-hidden="true">
-                <span />
-                <span />
-                <span />
-              </span>
+              <span className="caret caret--waiting" aria-hidden="true" />
               Waiting for the model
             </span>
           ) : null}
-          {turn.status === "streaming" ? <span className="caret" aria-hidden="true" /> : null}
+          {turn.status === "streaming" && !turn.content ? <span className="caret" aria-hidden="true" /> : null}
           {turn.status === "error" ? (
             <div className={`banner banner--danger ${turn.content ? "banner--after" : ""}`} role="alert">
               <span className="banner__text">{turn.error}</span>
+              {turn.errorType ? (
+                <code className="banner__code" title="Error type">
+                  {turn.errorType}
+                </code>
+              ) : null}
             </div>
           ) : null}
           {turn.status === "stopped" ? (
@@ -157,7 +155,7 @@ function MetaRow({ turn }: { turn: AssistantTurn }) {
       </div>
       <dl id={detailsId} className="kv kv--compact meta__details" hidden={!open}>
         <dt>Finish reason</dt>
-        <dd>{turn.finishReason ?? "-"}</dd>
+        <dd className="mono">{turn.finishReason ?? "-"}</dd>
         {firstToken !== null && turn.streamed ? (
           <>
             <dt>First token</dt>
@@ -165,13 +163,13 @@ function MetaRow({ turn }: { turn: AssistantTurn }) {
           </>
         ) : null}
         <dt>Endpoint</dt>
-        <dd>{turn.mode === "generate" ? "/generate" : "/v1/chat/completions"}</dd>
+        <dd className="mono">{turn.mode === "generate" ? "/generate" : "/v1/chat/completions"}</dd>
         <dt>Streamed</dt>
         <dd>{turn.streamed ? "yes" : "no"}</dd>
         {turn.requestId ? (
           <>
             <dt>Request id</dt>
-            <dd title="X-Request-ID">{turn.requestId}</dd>
+            <dd className="mono" title="X-Request-ID">{turn.requestId}</dd>
           </>
         ) : null}
       </dl>

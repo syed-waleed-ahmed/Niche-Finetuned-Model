@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-21, for version 2.4.0. The Qwen model release (#53) was
+Last updated: 2026-12-21, for version 2.4.1. The Qwen model release (#53) was
 deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,
@@ -8,10 +8,11 @@ and the first fine-tuned model replaced the base model (#33). Version 2.3.0 (tag
 `v2.3.0`) covers #37 to #70; among them, #44 and #53 replaced the TinyLlama fine-tune
 with a fine-tune of Qwen2.5-Coder-1.5B-Instruct. Versions 2.3.1 to 2.3.3 (#72 to #99)
 are security and dependency updates, a type-check fix and documentation fixes.
-Version 2.4.0 (#100) redesigns the web UI.
+Version 2.4.0 (#100) redesigns the web UI, and 2.4.1 (#102) fixes its side panel.
 
 | PR | Change |
 |---|---|
+| #102 | Web UI fix: opening the side panel's Code tab no longer stretches the page and scrolls the header away |
 | #100 | Web UI redesign: one petrol accent, Red Hat Text and Red Hat Mono bundled, answers set like a documentation page, path-operation labels on code blocks, a streaming caret |
 | #53 | Release the Qwen fine-tune, `v2026.11.14-72d6b37`: `model-release.json` and `eval/baseline.json`. Gate 2 scored it 0.6663 against the previous release's 0.5463 |
 | #52 | Issues #40 to #43: GitHub's own actions pinned to commit SHAs; the eval report compares each category with the baseline; the web UI keeps the conversation across a page reload and downloads it as Markdown |

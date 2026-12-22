@@ -75,6 +75,11 @@ class Settings(BaseSettings):
         default=None,
         description="Expected SHA-256 of the GGUF file; the load fails on a mismatch.",
     )
+    gguf_mirror_url: str | None = Field(
+        default=None,
+        pattern=r"^https://",
+        description="A copy of the GGUF, tried before the Hub. Needs GGUF_SHA256.",
+    )
     llamacpp_n_ctx: int = Field(default=2048, ge=256, le=32768)
     llamacpp_n_threads: int | None = Field(default=None, ge=1)
     llamacpp_chat_format: str | None = Field(
@@ -242,7 +247,7 @@ class Settings(BaseSettings):
                 )
         return value
 
-    @field_validator("database_url", "sentry_dsn", mode="before")
+    @field_validator("database_url", "sentry_dsn", "gguf_mirror_url", mode="before")
     @classmethod
     def _unset_placeholders(cls, value):
         """Treat placeholder values as "not configured".

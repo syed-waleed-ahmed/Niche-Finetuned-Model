@@ -153,6 +153,12 @@ routes traffic to it. The edge waits at most 150 s (`ORIGIN_TIMEOUT_MS`) for res
 headers, so a cold start slower than that shows up as a 504. Check 2 is the cheapest way to
 warm an instance before testing.
 
+The instance downloads the copy in the GitHub release `weights-<model version>`
+(`GGUF_MIRROR_URL`) and falls back to the Hub. The Hub limits downloads per IP address,
+and Cloud Run's are shared: in the night of 2026-12-22, before the copy existed, all six
+starts were first answered with 429 and a wait of 7 to 269 s, and the two longest waits
+(245 and 269 s) outlasted the startup probe's 240 s and failed the deploy.
+
 **Burst testing.** Do not send bursts to test capacity. The only capacity evidence is
 in [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md) (one-off
 probes).
@@ -240,7 +246,10 @@ Useful application messages:
 | Message | Meaning |
 |---|---|
 | `request` | One line per HTTP request, with status and duration. |
-| `Fetching <file> from <repo>@<revision>` | Cold-start download started. |
+| `Fetching the GGUF from the mirror <url>` | Cold-start download started. |
+| `The GGUF mirror failed, using the Hub instead` | The copy was missing, unreachable or did not match its SHA-256. |
+| `Fetching <file> from <repo>@<revision>` | Download from the Hub started. |
+| `Rate limited. Waiting N s before retry` | The Hub answered 429; see Cold starts in section 4. |
 | `Verified sha256 of <file> in N s` | Integrity check passed. |
 | `Model ready (backend=llamacpp, ...) in N s` | Instance can serve. |
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |

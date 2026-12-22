@@ -63,6 +63,7 @@ flowchart LR
 
     PG[("Neon Postgres + pgvector<br/>optional, live")]
     Hub[("Hugging Face Hub<br/>GGUF at a pinned revision")]
+    Mirror[("GitHub release<br/>copy of the GGUF")]
     GHA["GitHub Actions<br/>CI, Release, Security, Eval, Train"]
     GHCR[("GHCR<br/>multi-arch image")]
     Kaggle["Kaggle GPU kernel<br/>trains each model release"]
@@ -75,7 +76,9 @@ flowchart LR
     Worker -.->|"failover"| Backup
     Run --> Engine
     Run -->|"keys, usage, feedback"| PG
-    Run -->|"download GGUF, verify SHA-256"| Hub
+    Run -->|"download GGUF, verify SHA-256"| Mirror
+    Run -.->|"fallback"| Hub
+    GHA -->|"copy the pinned GGUF"| Mirror
     SM -->|"secrets as env vars"| Run
     AR -->|"amd64 image"| Run
     GHA -->|"build and push"| GHCR
@@ -126,7 +129,7 @@ flowchart LR
 | `engines/llamacpp_engine.py` | Production backend: GGUF on CPU, real tokenizer for `fit`, one generation at a time under a lock. |
 | `engines/transformers_engine.py` | torch + LoRA adapter; used for training-time evaluation and development. |
 | `engines/remote_engine.py` | Forwards to an OpenAI-compatible server (vLLM, TGI). Not used in production. |
-| `hub.py` | Resolves the GGUF or adapter from local disk or the Hugging Face Hub at a pinned revision; `verify_sha256` fails the load on a mismatch. |
+| `hub.py` | Resolves the GGUF or adapter from local disk, a checked copy (`GGUF_MIRROR_URL`) or the Hugging Face Hub at a pinned revision; `verify_sha256` fails the load on a mismatch. |
 | `retrieval.py`, `docs_corpus.py` | Documentation index (local NumPy index baked into the image, or pgvector). Retrieval is opt-in per request. |
 | `prompts.py` | The only definition of the prompt format, shared by training, evaluation and serving. Client system messages are dropped. |
 | `metrics.py` | Prometheus registry per app instance: request, generation, tokens/s, queue depth and wait, time to first token, admission and prompt rejections. |
@@ -156,7 +159,7 @@ flowchart LR
 | Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | One database, live since 2026-11-14 |
 | Origin | Cloud Run instance, 2 vCPU, 4 GiB | Read-only model weights, auth TTL cache, admission counters, metrics registry | Instances: `minScale 0`, `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) |
 | Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | One database, live since 2026-11-14; compute scales to zero |
-| Weights | Hugging Face Hub | GGUF at a pinned revision | Downloaded on cold start |
+| Weights | Hugging Face Hub, copy in a GitHub release | GGUF at a pinned revision | Downloaded on cold start |
 
 The origin is stateless apart from caches, so capacity grows by adding instances or
 origins. Inside one instance, one generation runs at a time: `MAX_CONCURRENCY=1` in

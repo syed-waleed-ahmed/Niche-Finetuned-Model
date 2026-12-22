@@ -56,7 +56,7 @@ flowchart LR
 | Internet to edge | HTTP requests with an API key | Path allowlist (unknown paths 404, `/metrics` blocked), key presence, 64 KiB body cap, per-key and per-IP rate limit, response header hygiene | `deploy/cloudflare-worker/src/` |
 | Internet to origin | Requests that bypass the edge | Cloud Run ingress is `all` with `allUsers` as invoker, so the origin secret is the barrier: 403 without it | `api.py` `request_context`, `deploy/cloudrun/service.yaml`, `release.yml` |
 | Edge to origin | Forwarded requests | Shared secret header; client-supplied `x-origin-secret`, `x-forwarded-for`, `x-request-id`, hop-by-hop and `cf-*` headers are stripped before forwarding | `src/proxy.ts` `buildForwardHeaders` |
-| Origin to model weights | GGUF download | Pinned Hub revision, SHA-256 verified before load, fail closed | `hub.py` |
+| Origin to model weights | GGUF download | Copy in a GitHub release or pinned Hub revision, SHA-256 verified before load, fail closed | `hub.py` |
 | Origin to Postgres | Key lookups, usage, feedback | Keys stored and queried only as SHA-256 hashes; TLS by connection string (`sslmode=require` in the runbook) | `storage/`, `auth.py` |
 | CI to cloud | Deploys, secrets | Workload Identity Federation restricted to this repository's `main`; no long-lived cloud keys | `deploy/gcp/bootstrap.sh`, `release.yml` |
 
@@ -153,7 +153,9 @@ can only read secrets (`roles/secretmanager.secretAccessor`).
 
 - `model-release.json` pins the GGUF by repository, file name, Hub commit and
   SHA-256.
-- `hub.resolve_gguf_path` downloads at that revision and calls `verify_sha256`,
+- `hub.resolve_gguf_path` first tries the copy at `GGUF_MIRROR_URL`, and uses it only if
+  its SHA-256 matches; without `GGUF_SHA256` the copy is ignored.
+- Otherwise it downloads at that revision from the Hub and calls `verify_sha256`,
   which raises on a mismatch. The load state becomes `failed`, `/ready` stays 503,
   and the Cloud Run startup probe never passes, so a substituted or corrupted file
   is never served.

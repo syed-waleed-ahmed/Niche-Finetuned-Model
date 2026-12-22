@@ -179,4 +179,4 @@ else
 fi
 unset api_key
 echo
-echo "Done. Tell Claude 'secrets done' (or re-run the Release workflow) to deploy."
+echo "Done. Run the Release workflow to deploy."

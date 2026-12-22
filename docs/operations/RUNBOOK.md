@@ -34,9 +34,10 @@ from `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable 
 together (audit finding F-10, resolved). A manual `wrangler deploy` (7.7) is an
 emergency fallback only.
 
-**Paging today.** Only two signals reach a person:
+**Paging today.** Three signals reach a person, all by email:
 
 - GitHub's notification for a failed Uptime run;
+- Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
 - the GCP budget alert emails (at 50% and 100% of the budget).
 
 ## 2. Session setup
@@ -245,11 +246,12 @@ Useful application messages:
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
 | `Generation failed` / `Streaming generation failed` | An engine error. The client got 500, or an SSE `error` event after a 200. |
 | `Retrieval failed; answering without context` | Retrieval degraded; the answer was still produced. |
-| `feedback rating=... comment_chars=...` | Feedback, logged because there is no database. Only the rating and the comment length are logged, never the comment text. |
+| `feedback rating=... comment_chars=...` | Feedback, logged only when no database is connected. Only the rating and the comment length are logged, never the comment text. |
 
 ## 6. Metrics
 
-Nothing scrapes `/metrics` today. Read it directly from Cloud Run:
+Grafana Cloud scrapes `/metrics` every minute, so use its dashboard for trends. For a
+reading right now, ask Cloud Run directly:
 
 ```bash
 curl -sS "$CLOUD_RUN_URL/metrics" -H "Authorization: Bearer $METRICS_TOKEN" | grep -E '^assistant_'

@@ -153,9 +153,9 @@ flowchart LR
 | --- | --- | --- | --- |
 | Static UI | Cloudflare Workers Static Assets | None | Cloudflare |
 | Edge Worker | Cloudflare isolates | Per isolate: `LocalRateLimiter` counters and `CircuitBreaker` state. Lost when the isolate is recycled. | Cloudflare |
-| Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | Not configured today |
+| Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | One database, live since 2026-11-14 |
 | Origin | Cloud Run instance, 2 vCPU, 4 GiB | Read-only model weights, auth TTL cache, admission counters, metrics registry | Instances: `minScale 0`, `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) |
-| Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | Not required |
+| Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | One database, live since 2026-11-14; compute scales to zero |
 | Weights | Hugging Face Hub | GGUF at a pinned revision | Downloaded on cold start |
 
 The origin is stateless apart from caches, so capacity grows by adding instances or

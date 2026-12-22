@@ -29,6 +29,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `deploy/vm` to cloudflared 2026.12.2, and the CodeQL, Pages and Google Cloud actions
   to their latest releases.
 
+### Fixed
+
+- The documentation describes the live deployment again: Upstash Redis, Neon Postgres
+  and Grafana Cloud have been connected since 2026-11-14, but the README's deployment
+  table, the runbook, the cost guide and the architecture and security documents still
+  called them optional or not configured in places.
+
 ## [2.4.1] - 2026-12-21
 
 A fix for the web UI's side panel. Merged in #102.

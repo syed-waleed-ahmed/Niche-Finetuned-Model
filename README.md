@@ -269,13 +269,13 @@ drafts more pairs from the official docs with Claude, for human review.
 | Layer | Service | In the live deployment |
 | --- | --- | --- |
 | Edge: auth, rate limit, failover, web UI | Cloudflare Workers | Live, deployed by CI |
-| Shared rate limits and answer cache | Upstash Redis | Optional; per-isolate limits apply without it |
+| Shared rate limits and answer cache | Upstash Redis | Live (optional: per-isolate limits apply without it) |
 | Primary origin | Google Cloud Run (scale to zero, `maxScale` cost cap) | Live, deployed by CI |
 | Backup origins | Oracle Cloud Always Free ARM VM (Cloudflare Tunnel), Hugging Face Space | Configuration provided, not deployed |
-| Per-user keys, usage, feedback, pgvector | Neon Postgres | Optional; a static key is used without it |
+| Per-user keys, usage, feedback, pgvector | Neon Postgres | Live for keys, usage and feedback (optional: a static key works without it) |
 | Training | Kaggle GPU notebooks | Configured |
 | Weights | Hugging Face Hub (immutable tags) | Pinned in `model-release.json` |
-| Observability | Grafana Cloud (metrics, logs, alerts), Sentry | Optional; Prometheus metrics and JSON logs are built in |
+| Observability | Grafana Cloud (metrics, dashboard, alerts), Sentry | Grafana Cloud live, Sentry not connected (both optional: Prometheus metrics and JSON logs are built in) |
 | CI/CD | GitHub Actions + GHCR: tests, Postgres integration, image build and smoke test, Trivy, CodeQL, gitleaks, pip-audit, eval gate, multi-arch release, deploys | Live |
 
 ### Capacity
@@ -288,7 +288,7 @@ Cloud Run):
 - each instance runs one generation at a time;
 - a 32-token answer took about 3 s with TinyLlama;
 - with `maxScale: 2`, a burst that forces a cold scale-out can see some requests
-  refused with 429 and a retry hint.
+  refused with 429 and a retry hint (the live demo is capped at one instance).
 
 No supported-user figure is claimed without a load test. Capacity grows by:
 

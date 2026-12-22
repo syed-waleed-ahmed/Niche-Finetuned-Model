@@ -12,12 +12,9 @@
     "deploy": "node ./node_modules/wrangler/bin/wrangler.js deploy"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "5.20261211.1",
-    "typescript": "7.0.2",
+    "@cloudflare/workers-types": "5.20261217.1",
+    "typescript": "7.1.2",
     "vitest": "5.1.2",
-    "wrangler": "4.173.1"
-  },
-  "overrides": {
-    "ws": "8.23.1"
+    "wrangler": "4.176.2"
   }
 }

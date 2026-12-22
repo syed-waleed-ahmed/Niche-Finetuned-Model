@@ -170,27 +170,11 @@ def main() -> int:
         os.environ["HF_TOKEN"] = token
         adapter_repo = f"{namespace}/fastapi-assistant-lora"
         gguf_repo = f"{namespace}/fastapi-assistant-gguf"
-        for folder, repo, kind in (
-            (adapter_dir, adapter_repo, "adapter"),
-            (gguf_dir, gguf_repo, "gguf"),
-        ):
+        for folder, repo, kind in ((adapter_dir, adapter_repo, "adapter"), (gguf_dir, gguf_repo, "gguf")):
             sh(
-                *cli,
-                "export",
-                "push",
-                "--folder",
-                str(folder),
-                "--repo",
-                repo,
-                "--tag",
-                version,
-                "--kind",
-                kind,
-                "--eval-report",
-                str(ft_report),
-                "--base-report",
-                str(base_report),
-                env=env,
+                *cli, "export", "push", "--folder", str(folder), "--repo", repo, "--tag", version,
+                "--kind", kind, "--eval-report", str(ft_report),
+                "--base-report", str(base_report), env=env,
             )
     else:
         print("HF_TOKEN or hf_namespace missing: artifacts left in /kaggle/working only.")
@@ -207,9 +191,7 @@ def main() -> int:
         eval_report=report,
     )
     manifest["finetuned"] = True
-    (WORK / "model-release.json").write_text(
-        json.dumps(manifest, indent=2) + "\n", encoding="utf-8"
-    )
+    (WORK / "model-release.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(manifest, indent=2))
     return 0
 

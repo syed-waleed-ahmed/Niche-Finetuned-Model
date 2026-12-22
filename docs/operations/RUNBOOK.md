@@ -153,6 +153,12 @@ routes traffic to it. The edge waits at most 150 s (`ORIGIN_TIMEOUT_MS`) for res
 headers, so a cold start slower than that shows up as a 504. Check 2 is the cheapest way to
 warm an instance before testing.
 
+Once the Hub accepts the request, the download and its check take 16 to 19 s (four
+starts in the night of 2026-12-22). Without `HF_READ_TOKEN` the Hub counts the download
+against Cloud Run's shared IP address: all six starts of that night were first answered
+with 429 and a wait of 7 to 269 s, and the two longest waits (245 and 269 s) outlasted
+the startup probe's 240 s and failed the deploy.
+
 **Burst testing.** Do not send bursts to test capacity. The only capacity evidence is
 in [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md) (one-off
 probes).
@@ -241,6 +247,7 @@ Useful application messages:
 |---|---|
 | `request` | One line per HTTP request, with status and duration. |
 | `Fetching <file> from <repo>@<revision>` | Cold-start download started. |
+| `Rate limited. Waiting N s before retry` | The Hub answered 429; see Cold starts in section 4. |
 | `Verified sha256 of <file> in N s` | Integrity check passed. |
 | `Model ready (backend=llamacpp, ...) in N s` | Instance can serve. |
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
@@ -361,7 +368,7 @@ readable while they exist.
 
 Destroying is permanent and removes the option to restore that value
 ([ROLLBACK.md](ROLLBACK.md) section 6). The secrets are `origin-shared-secret`,
-`api-key`, `metrics-token`, `database-url` and `sentry-dsn`.
+`api-key`, `metrics-token`, `database-url`, `sentry-dsn` and `hf-read-token`.
 
 ### 7.4 Issue and revoke database keys
 

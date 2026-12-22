@@ -194,6 +194,7 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+          HF_READ_TOKEN: ${{ secrets.HF_READ_TOKEN }}
         run: |
           sync() {
             local name=$1 value=$2
@@ -215,9 +216,10 @@ jobs:
           sync api-key "$API_KEY"
           sync metrics-token "$METRICS_TOKEN"
           # Optional: a "disabled" placeholder keeps the service spec valid, and the
-          # app treats it as unset (no Postgres / no Sentry).
+          # app treats it as unset (no Postgres, no Sentry, anonymous Hub downloads).
           sync database-url "${DATABASE_URL:-disabled}"
           sync sentry-dsn "${SENTRY_DSN:-disabled}"
+          sync hf-read-token "${HF_READ_TOKEN:-disabled}"
       - name: Render service.yaml from model-release.json
         run: |
           fastapi-assistant export env model-release.json >> "$GITHUB_ENV"

@@ -143,6 +143,7 @@ ready"). Load errors are logged server-side and never returned (`api.py` `ready`
 | `METRICS_TOKEN` | `scripts/setup_secrets.sh` (24 random bytes) | GitHub secret, Secret Manager, a private local file | Origin, metrics scraper |
 | Upstash URL and token | Upstash console (optional) | Worker secrets, GitHub secrets | Edge |
 | `DATABASE_URL`, `SENTRY_DSN` | Neon, Sentry (optional) | GitHub secrets, Secret Manager (`disabled` placeholder when absent) | Origin |
+| `HF_READ_TOKEN` | Hugging Face, read access only (optional) | GitHub secret, Secret Manager (`disabled` placeholder when absent) | Origin, for the weights' download |
 | `HF_TOKEN` | Hugging Face | Kaggle kernel secret | Training pipeline only |
 
 No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the

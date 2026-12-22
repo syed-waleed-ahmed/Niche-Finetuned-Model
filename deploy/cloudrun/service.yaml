@@ -83,6 +83,10 @@ spec:
               valueFrom: { secretKeyRef: { name: metrics-token, key: latest } }
             - name: SENTRY_DSN
               valueFrom: { secretKeyRef: { name: sentry-dsn, key: latest } }
+            # Without it the Hub counts the download against Cloud Run's shared IP
+            # address and may ask for a wait longer than the startup probe allows.
+            - name: HF_READ_TOKEN
+              valueFrom: { secretKeyRef: { name: hf-read-token, key: latest } }
           startupProbe:
             # /ready is 503 until the GGUF is downloaded and loaded.
             httpGet: { path: /ready, port: 8080 }

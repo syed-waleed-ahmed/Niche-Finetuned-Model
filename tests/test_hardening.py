@@ -280,6 +280,35 @@ def test_local_gguf_path_is_verified(tmp_path, make_settings):
         resolve_gguf_path(make_settings(gguf_path=f, gguf_sha256="a" * 64))
 
 
+@pytest.mark.parametrize("filename", ["model-Q4_K_M.gguf", "*Q4_K_M.gguf"])
+def test_gguf_download_uses_the_read_token(monkeypatch, make_settings, filename):
+    import huggingface_hub
+
+    from fastapi_assistant.hub import resolve_gguf_path
+
+    tokens = []
+
+    class FakeApi:
+        def __init__(self, token=None):
+            tokens.append(token)
+
+        def list_repo_files(self, repo_id, revision=None):
+            return ["README.md", "model-Q4_K_M.gguf"]
+
+    def fake_download(repo_id, filename, revision=None, token=None):
+        tokens.append(token)
+        return f"/cache/{filename}"
+
+    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
+    settings = make_settings(
+        gguf_repo_id="owner/repo", gguf_filename=filename, hf_read_token="hf_read"
+    )
+    assert resolve_gguf_path(settings).name == "model-Q4_K_M.gguf"
+    assert set(tokens) == {"hf_read"}
+    assert "hf_read" not in repr(settings)
+
+
 @pytest.mark.parametrize("bad", ["abc", "z" * 64, "a" * 63])
 def test_gguf_sha256_setting_is_validated(make_settings, bad):
     with pytest.raises(ValueError):

@@ -62,6 +62,7 @@ def resolve_adapter_dir(settings: Settings) -> Path | None:
             repo_id=settings.adapter_repo_id,
             revision=settings.adapter_revision,
             allow_patterns=ADAPTER_FILES,
+            token=settings.hf_read_token,
         )
         return Path(path)
     if settings.has_trained_adapter:
@@ -120,7 +121,9 @@ def _locate_gguf(settings: Settings) -> Path:
 
     filename = settings.gguf_filename
     if any(ch in filename for ch in "*?["):
-        files = HfApi().list_repo_files(settings.gguf_repo_id, revision=settings.gguf_revision)
+        files = HfApi(token=settings.hf_read_token).list_repo_files(
+            settings.gguf_repo_id, revision=settings.gguf_revision
+        )
         matches = sorted(f for f in files if fnmatch.fnmatch(f, filename))
         if not matches:
             raise FileNotFoundError(
@@ -133,5 +136,6 @@ def _locate_gguf(settings: Settings) -> Path:
             repo_id=settings.gguf_repo_id,
             filename=filename,
             revision=settings.gguf_revision,
+            token=settings.hf_read_token,
         )
     )

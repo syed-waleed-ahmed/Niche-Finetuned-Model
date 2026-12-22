@@ -307,6 +307,7 @@ documents every one. The most important:
 | --- | --- | --- |
 | `ENGINE_BACKEND` | `transformers` | `llamacpp` (production), `transformers`, or `remote`. |
 | `GGUF_REPO_ID` / `GGUF_FILENAME` / `GGUF_REVISION` | - | Weights for llama.cpp (set from `model-release.json`). |
+| `HF_READ_TOKEN` | unset | Read-only Hugging Face token for the weights' download; without one the Hub's limit per IP address applies. |
 | `GGUF_SHA256` | unset | Expected checksum of the GGUF; the load fails closed on a mismatch. |
 | `LLAMACPP_N_CTX` | `2048` | Context window; prompts are budgeted against it in tokens. |
 | `MAX_REQUEST_BYTES` | `65536` | Largest request body (413 above it; the edge enforces the same cap). |

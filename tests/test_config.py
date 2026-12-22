@@ -64,9 +64,12 @@ def test_optional_secret_placeholders_mean_unset():
     for value in ("disabled", "", "None", " null "):
         # API_KEY is deliberately excluded: a placeholder there is rejected rather than
         # read as "unset", because that would switch authentication off silently.
-        settings = Settings(_env_file=None, database_url=value, sentry_dsn=value, api_key="k")
+        settings = Settings(
+            _env_file=None, database_url=value, sentry_dsn=value, hf_read_token=value, api_key="k"
+        )
         assert settings.database_url is None
         assert settings.sentry_dsn is None
+        assert settings.hf_read_token is None
         assert settings.auth_enabled is True
     real = Settings(_env_file=None, database_url="postgresql://u:p@h/db")
     assert real.database_url == "postgresql://u:p@h/db"

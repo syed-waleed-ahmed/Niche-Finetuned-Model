@@ -106,6 +106,7 @@ the value changed. Cloud Run reads them as environment variables.
 | `metrics-token` | `METRICS_TOKEN` | Yes |
 | `database-url` | `DATABASE_URL` | No. `disabled` placeholder, treated as unset by `config.py`. |
 | `sentry-dsn` | `SENTRY_DSN` | No. `disabled` placeholder. |
+| `hf-read-token` | `HF_READ_TOKEN` | No. `disabled` placeholder: the weights are then downloaded anonymously. |
 
 `deploy/gcp/bootstrap.sh` grants the deployer service account `roles/run.admin`,
 `roles/artifactregistry.writer` and `roles/secretmanager.admin`, and the runtime

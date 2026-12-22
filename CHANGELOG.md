@@ -15,6 +15,20 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Changed
+
+- The production image's hash-pinned lock (`requirements/serve.txt`) is re-resolved to
+  the newest releases (`make lock`'s command with `--upgrade`). fastembed 0.10.0 accepts
+  huggingface-hub 2.x and loguru 0.8, so both move up (to 2.8.0 and 0.8.0), with FastAPI
+  0.168.4 and uvicorn 0.58.0, and Dependabot no longer holds the two back.
+- The web UI and the Worker move to TypeScript 7.1.2, the web UI to Vite 8.4.5 and the
+  Worker to Wrangler 4.176.2. The Worker drops its `ws` override: Wrangler's miniflare
+  now pins ws 8.23.1 itself.
+- The documentation toolchain moves to Material for MkDocs 9.8.3 and
+  pymdown-extensions 14.0.1, the pre-commit Ruff hook to 0.17.8, the tunnel image in
+  `deploy/vm` to cloudflared 2026.12.2, and the CodeQL, Pages and Google Cloud actions
+  to their latest releases.
+
 ## [2.4.1] - 2026-12-21
 
 A fix for the web UI's side panel. Merged in #102.

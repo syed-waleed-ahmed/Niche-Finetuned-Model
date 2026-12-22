@@ -126,7 +126,7 @@ jobs:
           # The baked RAG index is FastAPI documentation text (no packages); its
           # security tutorial contains an example JWT that the secret scanner flags.
           skip-dirs: /models/rag_index
-      - uses: github/codeql-action/upload-sarif@819595899d1cfe1cc8699600736abce75d59edb3 # v4.39.6
+      - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           sarif_file: trivy.sarif
       - name: Block on fixable high and critical CVEs
@@ -164,7 +164,7 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install --quiet -e .
-      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
           service_account: ${{ vars.GCP_DEPLOY_SA }}
@@ -235,7 +235,7 @@ jobs:
             < deploy/cloudrun/service.yaml > service.rendered.yaml
           cat service.rendered.yaml
       - id: deploy
-        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
         with:
           metadata: service.rendered.yaml
           region: ${{ env.REGION }}

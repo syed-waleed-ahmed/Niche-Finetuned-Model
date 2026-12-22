@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-22, for version 2.4.1 and the changes merged since. The Qwen
+Last updated: 2026-12-22, for version 2.4.2. The Qwen
 model release (#53) was deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,

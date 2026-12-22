@@ -50,7 +50,8 @@ service supports. The only capacity evidence is the set of one-off probes in
 | Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at every cold start | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
 | Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1 hour per run. Credentials are configured; the first release took one run. | The kernel stops |
 
-Optional services. **None is configured today**; check them before enabling.
+Optional services. Upstash Redis, Neon Postgres and Grafana Cloud have been connected
+since 2026-11-14, on their free plans. Sentry is not configured.
 
 | Service | Free allowance | Usage pattern in this repository |
 |---|---|---|

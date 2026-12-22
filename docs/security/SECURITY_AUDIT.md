@@ -189,7 +189,7 @@ the Worker. Items marked "edge" are enforced by the deployed Worker.
 
 | ID | Threat | Mitigations | Residual risk |
 |---|---|---|---|
-| D1 | Request floods exhausting compute or budget | Key presence check at the edge (not in public demo mode); per-key and per-IP limits (in-isolate today, F-03); admission control (1 running, 3 queued, then 429; 503 after 60 s); `containerConcurrency 4`; `maxScale` (2 at review time, 1 on the live public demo); budget alert | **Medium.** The in-isolate limiter counts per Cloudflare isolate. Every made-up key gets its own bucket and reaches the origin (cheap 401, but billable requests). One valid key can keep both instances busy. In public demo mode anyone can occupy the single instance without a key, held back only by the per-IP limit of 10 a minute per isolate; the cost stays bounded by `maxScale 1` (D7). The measured burst behaviour is in PERFORMANCE_BASELINE. |
+| D1 | Request floods exhausting compute or budget | Key presence check at the edge (not in public demo mode); per-key and per-IP limits (in-isolate at review time, shared through Upstash since 2026-11-14, F-03); admission control (1 running, 3 queued, then 429; 503 after 60 s); `containerConcurrency 4`; `maxScale` (2 at review time, 1 on the live public demo); budget alert | **Medium.** The in-isolate limiter counts per Cloudflare isolate. Every made-up key gets its own bucket and reaches the origin (cheap 401, but billable requests). One valid key can keep both instances busy. In public demo mode anyone can occupy the single instance without a key, held back only by the per-IP limit of 10 a minute per isolate; the cost stays bounded by `maxScale 1` (D7). The measured burst behaviour is in PERFORMANCE_BASELINE. |
 | D2 | Long generations holding the only slot | `GENERATION_TIMEOUT_S=60` on Cloud Run, inside the edge's 150 s timeout together with the 60 s queue wait, so every generation ends in an answer; a generation stops when its client's disconnect reaches the app, streaming or not (#26, #38); the origin is served over HTTP/2 so that Cloud Run reports disconnects | **Low.** Cloud Run does not pass a client's disconnect on to the container over HTTP/1.1 ([Google's troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)), which was the live setup until #38. Measured on the live service after #37 (2026-11-14), a request sent right behind an abandoned generation waited 59.8 s (non-streaming) and 58.4 s (streamed). #38 serves the origin over HTTP/2. Measured live after #38 (2026-11-14), the request behind an abandoned generation was answered in 1.3 s (non-streaming) and 2.2 s (streamed, twice), against 59.8 s and 58.4 s after #37; in the web UI, the first token after Stop came in 0.8 s. |
 | D3 | Token-dense prompts | Token count with the loaded tokenizer before admission; 400 `context_length_exceeded` (F-01) | **Low** |
 | D4 | A dead or slow origin stalling every request | Per-isolate circuit breaker; 504 on timeout (F-12, edge) | **Low** (a single origin today, so the breaker mostly affects logging) |
@@ -355,8 +355,8 @@ numbering does not change.
 
    Protection rules for the `production` environment are a separate setting. It costs
    nothing and is an owner setting.
-3. **Configure Upstash** for a shared rate limit and the answer cache (closes F-03;
-   owner credential). The command budget is in `deploy/cloudflare-worker/README.md`.
+3. **Done (2026-11-14): configure Upstash** for a shared rate limit and the answer
+   cache (F-03). The command budget is in `deploy/cloudflare-worker/README.md`.
 4. **Done in the app (#26, #38): cancel generations on client disconnect (O-2
    residual).** The app stops a generation when it sees the disconnect, the Worker
    aborts its origin request, and the origin is served over HTTP/2 so that Cloud Run
@@ -368,8 +368,8 @@ numbering does not change.
 6. **Add an authenticated synthetic check.** Partly done: the uptime workflow now calls
    the authenticated `/v1/models` through the edge with `SMOKE_API_KEY`, so 401 and 403
    failures notify someone (O-9). Still open: a generation check with a tiny
-   `max_new_tokens` at a low frequency. Load `deploy/grafana/alerts.yaml` once
-   scraping exists.
+   `max_new_tokens` at a low frequency. The rules in `deploy/grafana/alerts.yaml` have
+   been loaded in Grafana Cloud since 2026-11-14.
 7. **Narrow the deployer's IAM.** Grant Secret Manager rights on the five named
    secrets instead of the whole project (O-4).
 8. **Fail closed on missing authentication.** Refuse to start when

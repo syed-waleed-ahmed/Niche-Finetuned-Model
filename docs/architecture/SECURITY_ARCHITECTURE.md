@@ -129,7 +129,7 @@ Each limit stops a class of abuse before it reaches the expensive step.
 | Prompt tokens | Must leave 16 tokens of the 2,048-token context; answer clamped to the room left | Origin, before admission | `engines/base.py` `fit` |
 | Concurrency | 1 generation per instance, 3 waiting, 60 s queue timeout | Origin | `admission.py`, `service.yaml` |
 | Generation time | 60 s per generation on Cloud Run (120 s default), checked per token; queue plus generation stays under the edge's 150 s timeout | Origin | `engines/base.py` `Deadline`, `service.yaml` |
-| Spend | `maxScale` 2 by default; budget alert notifies only | Cloud Run | `service.yaml`, `bootstrap.sh` |
+| Spend | `maxScale` 2 by default, 1 on the live demo; budget alert notifies only | Cloud Run | `service.yaml`, `bootstrap.sh` |
 
 Client-facing error messages are fixed strings ("Generation failed", "Model not
 ready"). Load errors are logged server-side and never returned (`api.py` `ready`).
@@ -200,9 +200,9 @@ Accepted or open, each traceable to code:
   authentication, after the body cap and JSON decode and before any model work.
 - **The fallback rate limiter is per isolate.** Without Upstash, each Cloudflare
   isolate counts separately, so the effective limit is a multiple of the configured
-  one (`src/ratelimit.ts`). See [DECISIONS.md](DECISIONS.md), ADR-008. This fallback
-  is the rate limit that is live today
-  ([docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md)).
+  one (`src/ratelimit.ts`). See [DECISIONS.md](DECISIONS.md), ADR-008. The live
+  deployment shares its limits through Upstash and uses this fallback only when
+  Upstash fails ([docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md)).
 - **Probes are public** and report backend and model version (F-16, accepted).
 - **CORS allows any origin** (F-18, accepted; header authentication).
 - **Controls that switch off when unset:** origin lock (`ORIGIN_SHARED_SECRET`),

@@ -1,7 +1,7 @@
 # Implementation status
 
-Last updated: 2026-12-21, for version 2.4.1. The Qwen model release (#53) was
-deployed on 2026-11-15.
+Last updated: 2026-12-22, for version 2.4.1 and the changes merged since. The Qwen
+model release (#53) was deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,
 and the first fine-tuned model replaced the base model (#33). Version 2.3.0 (tag
@@ -12,6 +12,7 @@ Version 2.4.0 (#100) redesigns the web UI, and 2.4.1 (#102) fixes its side panel
 
 | PR | Change |
 |---|---|
+| #108 | Dependency updates, not released yet: the serving lock re-resolved (FastAPI 0.168.4, huggingface-hub 2.8.0, which fastembed 0.10.0 accepts), TypeScript 7.1.2, Vite 8.4.5, Wrangler 4.176.2 |
 | #102 | Web UI fix: opening the side panel's Code tab no longer stretches the page and scrolls the header away |
 | #100 | Web UI redesign: one petrol accent, Red Hat Text and Red Hat Mono bundled, answers set like a documentation page, path-operation labels on code blocks, a streaming caret |
 | #53 | Release the Qwen fine-tune, `v2026.11.14-72d6b37`: `model-release.json` and `eval/baseline.json`. Gate 2 scored it 0.6663 against the previous release's 0.5463 |
@@ -28,7 +29,7 @@ Version 2.4.0 (#100) redesigns the web UI, and 2.4.1 (#102) fixes its side panel
 | #25 | Dev container, ROADMAP.md, Discussions links, social preview |
 | #24 | Opt-in public demo mode (`PUBLIC_DEMO`), `access` in `/health` |
 | #23 | Publish a finished Kaggle run to the Hub from CI (`publish_only`) |
-| #20 to #22 | Release 2.1.0; Dependabot holds `huggingface-hub` at 1.x for fastembed; the Kaggle pipeline imports the package in its own process |
+| #20 to #22 | Release 2.1.0; Dependabot holds `huggingface-hub` at 1.x for fastembed (until #108); the Kaggle pipeline imports the package in its own process |
 | #13 | Production hardening (milestones 3 to 9 below) |
 | #14 | Post-deploy verification, accurate UI copy for the base model, CodeQL alert #3 fix |
 | #15 | Train workflow: Kaggle username from a repository variable, the Kaggle CLI's `six` dependency, a `push_only` input. Release uploads only the Worker secrets that are configured. |

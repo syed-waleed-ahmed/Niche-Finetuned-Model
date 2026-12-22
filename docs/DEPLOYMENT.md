@@ -58,7 +58,6 @@ scaling up is a configuration change (section 9).
 | `SMOKE_API_KEY` | issued by `scripts/setup_secrets.sh` | GitHub secret |
 | `HF_NAMESPACE` | your Hugging Face user or org | GitHub variable |
 | `HF_TOKEN` | Hugging Face token with write access | GitHub secret (the Train workflow publishes with it); optionally also a Kaggle secret attached to the `fastapi-assistant-train` kernel, so the kernel publishes itself (run the Train workflow once with `push_only: true` to create the kernel) |
-| `HF_READ_TOKEN` | Hugging Face token with read access only (optional, recommended on Cloud Run) | GitHub secret (Release copies it to Secret Manager `hf-read-token`) |
 | `KAGGLE_API_TOKEN` (or the legacy `KAGGLE_KEY`) | Kaggle account settings, API | GitHub secret |
 | `KAGGLE_USERNAME` | your Kaggle username | GitHub variable (a secret of the same name is also accepted) |
 
@@ -223,7 +222,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 | Leaked API key | `fastapi-assistant keys revoke fa_AbC123`. Origins stop accepting it within `KEY_CACHE_TTL_S` (60 s); cached edge answers stop within `KEY_VERIFIED_TTL_SECONDS` (300 s). |
 | Sustained 429s (`AssistantSaturated`) | Raise `CLOUD_RUN_MAX_INSTANCES` (costs money beyond the free tier), add an origin, or lower `RATE_LIMIT_PER_MINUTE`. |
 | Model never becomes ready | Check the logs for the download or load error (`load_state: failed`); verify the revision in `model-release.json` exists on the Hub. |
-| Deploy fails with `failed the configured startup probe checks` | Look for `Rate limited. Waiting N s` in the revision's logs. The Hub limits anonymous downloads per IP address, and Cloud Run's are shared. Set the `HF_READ_TOKEN` GitHub secret (a read-only token) and re-run Release. |
+| Deploy fails with `failed the configured startup probe checks` | Look for `The GGUF mirror failed` and `Rate limited. Waiting N s` in the revision's logs. The Hub limits downloads per IP address, and Cloud Run's are shared. Check that Release's "Mirror the weights" job published the `weights-<model version>` release, then re-run Release. |
 | Rotate the origin secret | Run `bash scripts/setup_secrets.sh` (updates the GitHub secret and the Worker secret together), update the VM `.env` if one exists, then re-run Release, which copies the GitHub value into Secret Manager. Do not edit Secret Manager directly: the next Release overwrites it. Brief 403s are possible while origin and edge disagree. |
 | Unexpected bill | `maxScale` is the hard cap; the budget alert only notifies. Set `CLOUD_RUN_MAX_INSTANCES=1` and re-run Release. |
 | Postgres outage | Static `API_KEY` traffic keeps working; per-user keys fail closed. Usage writes are dropped and logged. |

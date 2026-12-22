@@ -9,9 +9,12 @@ from __future__ import annotations
 
 import fnmatch
 import hashlib
+import http.client
 import logging
 import re
+import shutil
 import time
+import urllib.request
 from pathlib import Path
 
 from .config import Settings
@@ -26,6 +29,9 @@ ADAPTER_FILES = [
     "special_tokens_map.json",
     "chat_template.jinja",
 ]
+
+# Seconds without any data before the mirror is given up.
+_MIRROR_TIMEOUT_S = 20
 
 _CHECKPOINT_RE = re.compile(r"^checkpoint-(\d+)$")
 
@@ -62,7 +68,6 @@ def resolve_adapter_dir(settings: Settings) -> Path | None:
             repo_id=settings.adapter_repo_id,
             revision=settings.adapter_revision,
             allow_patterns=ADAPTER_FILES,
-            token=settings.hf_read_token,
         )
         return Path(path)
     if settings.has_trained_adapter:
@@ -104,9 +109,51 @@ def resolve_gguf_path(settings: Settings) -> Path:
     With ``GGUF_SHA256`` set, the file is hashed before use and a mismatch fails the
     load, so a corrupted or substituted download is never served.
     """
+    path = _mirrored_gguf(settings)
+    if path is not None:
+        return path
     path = _locate_gguf(settings)
     verify_sha256(path, settings.gguf_sha256)
     return path
+
+
+def _mirrored_gguf(settings: Settings) -> Path | None:
+    """The verified GGUF from ``GGUF_MIRROR_URL``, or ``None`` to use the Hub.
+
+    The Hub counts anonymous downloads per IP address. Hosts such as Cloud Run share
+    theirs with other customers, so it can answer 429 and ask for a wait of minutes,
+    longer than a startup probe allows. Any problem with the mirror falls back to the Hub.
+    """
+    if settings.gguf_path or not settings.gguf_mirror_url:
+        return None
+    if not settings.gguf_sha256:
+        log.warning("GGUF_MIRROR_URL is ignored: it needs GGUF_SHA256 to check the file")
+        return None
+
+    from huggingface_hub.constants import HF_HOME
+
+    target = Path(HF_HOME) / "mirror" / settings.gguf_sha256 / "model.gguf"
+    partial = target.with_suffix(".part")
+    try:
+        if not target.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            log.info("Fetching the GGUF from the mirror %s", settings.gguf_mirror_url)
+            with (
+                urllib.request.urlopen(
+                    settings.gguf_mirror_url, timeout=_MIRROR_TIMEOUT_S
+                ) as response,
+                partial.open("wb") as file,
+            ):
+                shutil.copyfileobj(response, file, 8 << 20)
+            partial.replace(target)
+        verify_sha256(target, settings.gguf_sha256)
+        return target
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        log.warning("The GGUF mirror failed, using the Hub instead: %s", exc)
+        # On Cloud Run the file system is memory: a second copy might not fit.
+        partial.unlink(missing_ok=True)
+        target.unlink(missing_ok=True)
+        return None
 
 
 def _locate_gguf(settings: Settings) -> Path:
@@ -121,9 +168,7 @@ def _locate_gguf(settings: Settings) -> Path:
 
     filename = settings.gguf_filename
     if any(ch in filename for ch in "*?["):
-        files = HfApi(token=settings.hf_read_token).list_repo_files(
-            settings.gguf_repo_id, revision=settings.gguf_revision
-        )
+        files = HfApi().list_repo_files(settings.gguf_repo_id, revision=settings.gguf_revision)
         matches = sorted(f for f in files if fnmatch.fnmatch(f, filename))
         if not matches:
             raise FileNotFoundError(
@@ -136,6 +181,5 @@ def _locate_gguf(settings: Settings) -> Path:
             repo_id=settings.gguf_repo_id,
             filename=filename,
             revision=settings.gguf_revision,
-            token=settings.hf_read_token,
         )
     )

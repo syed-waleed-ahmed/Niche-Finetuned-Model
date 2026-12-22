@@ -139,9 +139,58 @@ jobs:
           skip-dirs: /models/rag_index
           skip-setup-trivy: true
 
+  # The Hub counts anonymous downloads per IP address, and Cloud Run's are shared: its
+  # 429s asked new instances to wait longer than the startup probe allows. They download
+  # this copy instead. A failure here is only a warning: the service then uses the Hub.
+  mirror-weights:
+    name: Mirror the weights
+    if: vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: write # the copy is an asset of a GitHub release
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Copy the pinned GGUF to a GitHub release
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pin() { jq -r "$1 // empty" model-release.json; }
+          version=$(pin .model_version) repo=$(pin .gguf.repo_id) revision=$(pin .gguf.revision)
+          file=$(pin .gguf.filename) sha=$(pin .gguf.sha256)
+          tag="weights-$version"
+          if [ -z "$sha" ]; then
+            echo "No SHA-256 in model-release.json: the service would not use a copy."
+            exit 0
+          fi
+          if gh api "repos/$GITHUB_REPOSITORY/releases/tags/$tag" --jq '.assets[].digest' 2>/dev/null |
+            grep -qx "sha256:$sha"; then
+            echo "$tag already holds the file."
+            exit 0
+          fi
+          for name in "$file" NOTICE; do
+            curl -fsSL --retry 8 -o "$name" "https://huggingface.co/$repo/resolve/$revision/$name"
+          done
+          echo "$sha  $file" | sha256sum --check
+          cp /usr/share/common-licenses/Apache-2.0 LICENSE-Apache-2.0.txt
+          cat > notes.md <<EOF
+          A copy of \`$file\` from [$repo](https://huggingface.co/$repo/tree/$revision), which the deployed service downloads when it starts.
+
+          SHA-256: \`$sha\`
+
+          The weights are published under Apache-2.0; the NOTICE names the base model and the changes. See the [model card](https://github.com/$GITHUB_REPOSITORY/blob/main/MODEL_CARD.md).
+          EOF
+          gh release view "$tag" >/dev/null 2>&1 ||
+            gh release create "$tag" --latest=false --target "$GITHUB_SHA" \
+              --title "Model weights $version" --notes-file notes.md
+          gh release upload "$tag" "$file" NOTICE LICENSE-Apache-2.0.txt --clobber
+
   deploy-cloudrun:
     name: Deploy Cloud Run
-    needs: [publish, scan]
+    needs: [publish, scan, mirror-weights]
     if: vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -194,7 +243,6 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
           METRICS_TOKEN: ${{ secrets.METRICS_TOKEN }}
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-          HF_READ_TOKEN: ${{ secrets.HF_READ_TOKEN }}
         run: |
           sync() {
             local name=$1 value=$2
@@ -216,10 +264,9 @@ jobs:
           sync api-key "$API_KEY"
           sync metrics-token "$METRICS_TOKEN"
           # Optional: a "disabled" placeholder keeps the service spec valid, and the
-          # app treats it as unset (no Postgres, no Sentry, anonymous Hub downloads).
+          # app treats it as unset (no Postgres / no Sentry).
           sync database-url "${DATABASE_URL:-disabled}"
           sync sentry-dsn "${SENTRY_DSN:-disabled}"
-          sync hf-read-token "${HF_READ_TOKEN:-disabled}"
       - name: Render service.yaml from model-release.json
         run: |
           fastapi-assistant export env model-release.json >> "$GITHUB_ENV"
@@ -229,11 +276,13 @@ jobs:
         run: |
           export LLAMACPP_CHAT_FORMAT="${LLAMACPP_CHAT_FORMAT:-}"
           export GGUF_SHA256="${GGUF_SHA256:-}"
+          # Written by the mirror-weights job.
+          export GGUF_MIRROR_URL="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/weights-$MODEL_VERSION/$GGUF_FILENAME"
           # Public demo: the repository variable PUBLIC_DEMO=true opens the API to callers
           # without a key at the origin and (below) at the edge; anything else keeps keys
           # required.
           export PUBLIC_DEMO="${{ vars.PUBLIC_DEMO == 'true' && 'true' || 'false' }}"
-          envsubst '${IMAGE} ${PROJECT_ID} ${REGION} ${MAX_INSTANCES} ${MODEL_VERSION} ${MODEL_VERSION_LABEL} ${BASE_MODEL_NAME} ${GGUF_REPO_ID} ${GGUF_FILENAME} ${GGUF_REVISION} ${GGUF_SHA256} ${FINETUNED_WEIGHTS} ${LLAMACPP_CHAT_FORMAT} ${PUBLIC_DEMO}' \
+          envsubst '${IMAGE} ${PROJECT_ID} ${REGION} ${MAX_INSTANCES} ${MODEL_VERSION} ${MODEL_VERSION_LABEL} ${BASE_MODEL_NAME} ${GGUF_REPO_ID} ${GGUF_FILENAME} ${GGUF_REVISION} ${GGUF_SHA256} ${GGUF_MIRROR_URL} ${FINETUNED_WEIGHTS} ${LLAMACPP_CHAT_FORMAT} ${PUBLIC_DEMO}' \
             < deploy/cloudrun/service.yaml > service.rendered.yaml
           cat service.rendered.yaml
       - id: deploy

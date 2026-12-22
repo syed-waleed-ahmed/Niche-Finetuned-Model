@@ -58,6 +58,8 @@ spec:
             - { name: GGUF_FILENAME, value: "${GGUF_FILENAME}" }
             - { name: GGUF_REVISION, value: "${GGUF_REVISION}" }
             - { name: GGUF_SHA256, value: "${GGUF_SHA256}" }
+            # Tried before the Hub, which limits downloads per IP address (shared here).
+            - { name: GGUF_MIRROR_URL, value: "${GGUF_MIRROR_URL}" }
             - { name: FINETUNED_WEIGHTS, value: "${FINETUNED_WEIGHTS}" }
             - { name: LLAMACPP_CHAT_FORMAT, value: "${LLAMACPP_CHAT_FORMAT}" }
             - { name: LLAMACPP_N_THREADS, value: "2" }
@@ -83,10 +85,6 @@ spec:
               valueFrom: { secretKeyRef: { name: metrics-token, key: latest } }
             - name: SENTRY_DSN
               valueFrom: { secretKeyRef: { name: sentry-dsn, key: latest } }
-            # Without it the Hub counts the download against Cloud Run's shared IP
-            # address and may ask for a wait longer than the startup probe allows.
-            - name: HF_READ_TOKEN
-              valueFrom: { secretKeyRef: { name: hf-read-token, key: latest } }
           startupProbe:
             # /ready is 503 until the GGUF is downloaded and loaded.
             httpGet: { path: /ready, port: 8080 }

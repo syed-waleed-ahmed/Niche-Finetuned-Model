@@ -233,7 +233,10 @@ dependency and lengthens cold starts.
 
 **Decision.**
 - Keep `BAKE_MODEL=false` (the `Dockerfile` default; Release does not override it).
-- Download the GGUF at the revision pinned in `model-release.json` on first load.
+- Download the GGUF at the revision pinned in `model-release.json` on first load, from
+  the copy that Release keeps as a GitHub release asset (`GGUF_MIRROR_URL`), or else
+  from the Hub. The Hub limits downloads per IP address, and Cloud Run's are shared: on
+  2026-12-22 its 429s asked for waits of up to 269 s, past the startup probe's 240 s.
 - Verify its SHA-256 (`GGUF_SHA256`) before use, failing closed on a mismatch
   (`hub.py` `verify_sha256`).
 - `BAKE_MODEL=true` remains available for deployments where cold-start time matters
@@ -243,10 +246,10 @@ dependency and lengthens cold starts.
 - The image stays small, and the Artifact Registry cleanup policy keeps two images.
 - Every cold start pays the download and the hash check (covered by the startup
   probe).
-- A Hub outage blocks new instances, not running ones.
+- New instances need GitHub or the Hub to be reachable; running ones need neither.
 - Integrity comes from the recorded hash rather than the image digest.
 - A rollback needs the previous file to still exist on the Hub, which the immutable
-  release tags provide.
+  release tags provide, or as a `weights-<model version>` release.
 
 ---
 

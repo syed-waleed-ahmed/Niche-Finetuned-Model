@@ -66,12 +66,6 @@ class Settings(BaseSettings):
     adapter_repo_id: str | None = None
     adapter_revision: str | None = None
 
-    # Hugging Face counts anonymous downloads per IP address, and hosts such as Cloud
-    # Run share theirs with other customers; with a token the account is counted.
-    hf_read_token: str | None = Field(
-        default=None, repr=False, description="Read-only Hub token for model downloads."
-    )
-
     # GGUF (llamacpp backend): a local file, or a file in a Hugging Face repo.
     gguf_path: Path | None = None
     gguf_repo_id: str | None = None
@@ -80,6 +74,11 @@ class Settings(BaseSettings):
     gguf_sha256: str | None = Field(
         default=None,
         description="Expected SHA-256 of the GGUF file; the load fails on a mismatch.",
+    )
+    gguf_mirror_url: str | None = Field(
+        default=None,
+        pattern=r"^https://",
+        description="A copy of the GGUF, tried before the Hub. Needs GGUF_SHA256.",
     )
     llamacpp_n_ctx: int = Field(default=2048, ge=256, le=32768)
     llamacpp_n_threads: int | None = Field(default=None, ge=1)
@@ -248,7 +247,7 @@ class Settings(BaseSettings):
                 )
         return value
 
-    @field_validator("database_url", "sentry_dsn", "hf_read_token", mode="before")
+    @field_validator("database_url", "sentry_dsn", "gguf_mirror_url", mode="before")
     @classmethod
     def _unset_placeholders(cls, value):
         """Treat placeholder values as "not configured".

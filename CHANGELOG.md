@@ -19,11 +19,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
-- The service can download its weights with a read-only Hugging Face token
-  (`HF_READ_TOKEN`, optional). Without one the Hub counts the download against Cloud
-  Run's shared IP address and answers 429 with a wait of up to several minutes, which
-  slowed cold starts and twice failed a deploy at the startup probe. Release copies the
-  GitHub secret to Secret Manager; with none set the download stays anonymous.
+- Cold starts no longer depend on the Hugging Face Hub's download limit. The Hub counts
+  anonymous downloads per IP address, Cloud Run's are shared, and its 429s asked new
+  instances to wait up to several minutes, which twice failed a deploy at the startup
+  probe. Release now keeps a copy of the pinned GGUF in a GitHub release
+  (`weights-<model version>`), and the service downloads that copy first
+  (`GGUF_MIRROR_URL`). The SHA-256 is checked as before, and the Hub remains the fallback.
 
 ## [2.4.2] - 2026-12-22
 

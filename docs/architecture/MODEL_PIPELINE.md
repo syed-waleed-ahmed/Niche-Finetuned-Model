@@ -207,8 +207,9 @@ The translation is `export.manifest_env`, exposed as
    `release.yml`.
 2. `deploy-cloudrun` renders `deploy/cloudrun/service.yaml` from the manifest and
    deploys a new revision labelled with the model version.
-3. The new instance downloads the GGUF at the pinned revision, verifies its
-   SHA-256, and loads it. The startup probe holds traffic until `/ready` answers 200
+3. The new instance downloads the GGUF from the copy that `mirror-weights` put in the
+   GitHub release `weights-<version>` (or from the Hub at the pinned revision), verifies
+   its SHA-256, and loads it. The startup probe holds traffic until `/ready` answers 200
    (up to 240 s). If the hash does not match, the load fails and the revision never
    becomes ready.
 4. `deploy-edge` sets the Worker's `MODEL_VERSION` to the new version, which moves

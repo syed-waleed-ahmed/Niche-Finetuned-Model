@@ -280,33 +280,71 @@ def test_local_gguf_path_is_verified(tmp_path, make_settings):
         resolve_gguf_path(make_settings(gguf_path=f, gguf_sha256="a" * 64))
 
 
-@pytest.mark.parametrize("filename", ["model-Q4_K_M.gguf", "*Q4_K_M.gguf"])
-def test_gguf_download_uses_the_read_token(monkeypatch, make_settings, filename):
+@pytest.fixture
+def weights(monkeypatch, tmp_path):
+    """A fake mirror and a fake Hub, both serving the same few bytes as the GGUF."""
+    import hashlib
+    import io
+    import types
+
     import huggingface_hub
 
+    state = types.SimpleNamespace(body=b"weights", mirror_calls=0, hub_calls=0)
+    state.sha256 = hashlib.sha256(state.body).hexdigest()
+    state.home = tmp_path / "hf"
+
+    def fake_urlopen(url, timeout):
+        state.mirror_calls += 1
+        if isinstance(state.body, Exception):
+            raise state.body
+        return io.BytesIO(state.body)
+
+    def fake_hub_download(repo_id, filename, revision=None):
+        state.hub_calls += 1
+        path = tmp_path / filename
+        path.write_bytes(b"weights")
+        return str(path)
+
+    monkeypatch.setattr("huggingface_hub.constants.HF_HOME", str(state.home))
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_hub_download)
+    state.settings = {
+        "gguf_repo_id": "owner/repo",
+        "gguf_filename": "model.gguf",
+        "gguf_sha256": state.sha256,
+        "gguf_mirror_url": "https://example.com/model.gguf",
+    }
+    return state
+
+
+def test_gguf_comes_from_the_mirror_once(weights, make_settings):
     from fastapi_assistant.hub import resolve_gguf_path
 
-    tokens = []
+    settings = make_settings(**weights.settings)
+    assert resolve_gguf_path(settings).read_bytes() == b"weights"
+    assert resolve_gguf_path(settings).read_bytes() == b"weights"
+    assert (weights.mirror_calls, weights.hub_calls) == (1, 0)
 
-    class FakeApi:
-        def __init__(self, token=None):
-            tokens.append(token)
 
-        def list_repo_files(self, repo_id, revision=None):
-            return ["README.md", "model-Q4_K_M.gguf"]
+@pytest.mark.parametrize("body", [b"tampered", b"", OSError("unreachable")])
+def test_bad_mirror_falls_back_to_the_hub(weights, make_settings, body):
+    from fastapi_assistant.hub import resolve_gguf_path
 
-    def fake_download(repo_id, filename, revision=None, token=None):
-        tokens.append(token)
-        return f"/cache/{filename}"
+    weights.body = body
+    assert resolve_gguf_path(make_settings(**weights.settings)).read_bytes() == b"weights"
+    assert (weights.mirror_calls, weights.hub_calls) == (1, 1)
+    # Nothing is left behind: Cloud Run keeps files in memory.
+    assert [p for p in weights.home.rglob("*") if p.is_file()] == []
 
-    monkeypatch.setattr(huggingface_hub, "HfApi", FakeApi)
-    monkeypatch.setattr(huggingface_hub, "hf_hub_download", fake_download)
-    settings = make_settings(
-        gguf_repo_id="owner/repo", gguf_filename=filename, hf_read_token="hf_read"
-    )
-    assert resolve_gguf_path(settings).name == "model-Q4_K_M.gguf"
-    assert set(tokens) == {"hf_read"}
-    assert "hf_read" not in repr(settings)
+
+def test_mirror_needs_a_checksum_and_https(weights, make_settings):
+    from fastapi_assistant.hub import resolve_gguf_path
+
+    resolve_gguf_path(make_settings(**{**weights.settings, "gguf_sha256": None}))
+    assert (weights.mirror_calls, weights.hub_calls) == (0, 1)
+    assert make_settings(gguf_mirror_url="").gguf_mirror_url is None
+    with pytest.raises(ValueError):
+        make_settings(gguf_mirror_url="http://example.com/model.gguf")
 
 
 @pytest.mark.parametrize("bad", ["abc", "z" * 64, "a" * 63])

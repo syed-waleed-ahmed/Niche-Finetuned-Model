@@ -38,10 +38,15 @@ jobs:
       #   PYSEC-2026-2447  diskcache 5.6.3, unsafe deserialisation of cached values.
       #   No fixed release. Pulled in by llama-cpp-python for LlamaDiskCache, which the
       #   service never constructs, so the vulnerable code path is unreachable.
+      #   GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940)  Pillow 13.0.0, PIL.ImageMath integer
+      #   division can raise a hardware exception. No fixed release. Pulled in by
+      #   huggingface-hub and onnxruntime; the service never calls ImageMath.
       - run: >-
           pip-audit --disable-pip --progress-spinner off
           -r requirements/serve.txt
           --ignore-vuln PYSEC-2026-2447
+          --ignore-vuln GHSA-rr9w-vmjp-9cg9
+          --ignore-vuln CVE-2026-137940
 
   npm:
     name: npm audit (${{ matrix.dir }})

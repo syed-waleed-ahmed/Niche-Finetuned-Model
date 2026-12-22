@@ -33,6 +33,7 @@ jobs:
   build:
     name: Build the site
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       # configure-pages reads the repository's Pages settings.
@@ -65,6 +66,7 @@ jobs:
     needs: build
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       pages: write
       id-token: write

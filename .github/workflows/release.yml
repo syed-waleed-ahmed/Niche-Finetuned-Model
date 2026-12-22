@@ -25,6 +25,7 @@ jobs:
   build:
     name: Build ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -70,6 +71,7 @@ jobs:
     name: Publish multi-arch manifest
     needs: build
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: write
@@ -105,6 +107,7 @@ jobs:
     name: Scan image
     needs: publish
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     permissions:
       contents: read
       packages: read
@@ -141,6 +144,7 @@ jobs:
     needs: [publish, scan]
     if: vars.GCP_PROJECT_ID != ''
     runs-on: ubuntu-24.04
+    timeout-minutes: 20
     environment: production
     permissions:
       contents: read
@@ -250,6 +254,7 @@ jobs:
     needs: [publish, scan, deploy-cloudrun]
     if: ${{ !failure() && !cancelled() && vars.CLOUDFLARE_ACCOUNT_ID != '' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     environment: production
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -308,6 +313,7 @@ jobs:
     needs: deploy-edge
     if: ${{ !failure() && !cancelled() && vars.EDGE_URL != '' && needs.deploy-edge.result == 'success' }}
     runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

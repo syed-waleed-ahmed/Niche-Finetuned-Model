@@ -21,6 +21,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   few times a day, so it does not keep an instance warm; cold starts take the weights
   from the GitHub release first; the Train workflow needs the `HF_TOKEN` GitHub secret;
   and a manual Worker deploy must pass `REQUIRE_API_KEY` while the public demo is on.
+- `.env.example` and `CITATION.cff` name the current base model, Qwen2.5-Coder-1.5B-Instruct.
+  A copied `.env.example` used to select TinyLlama, the model of the releases up to 2.2.0.
+- The license audit covers the packages that are in the image today. Four were missing
+  (`httpcore2`, `httpx2`, `httpx2-jsfetch`, `truststore`); a test now fails when one is.
 
 ## [2.4.3] - 2026-12-22
 

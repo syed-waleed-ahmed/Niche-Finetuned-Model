@@ -90,3 +90,11 @@ def test_env_example_values_are_valid():
     from pathlib import Path
 
     Settings(_env_file=Path(__file__).resolve().parent.parent / ".env.example")
+
+
+def test_env_example_names_the_default_base_model():
+    """A copied `.env.example` must not bring back the model of an earlier release."""
+    from pathlib import Path
+
+    example = Settings(_env_file=Path(__file__).resolve().parent.parent / ".env.example")
+    assert example.base_model_name == Settings(_env_file=None).base_model_name

@@ -1,7 +1,11 @@
 # Third-party license audit
 
 Date: 2026-11-13. Audited on the hardening branch `feat/production-hardening` at
-commit `caad7bb`; that branch was merged into `main` in PR #13.
+commit `caad7bb`; that branch was merged into `main` in PR #13. Sections 5 to 8 were
+checked again on 2026-12-23 against the lockfiles on `main`: 39 of the 65 packages in
+`requirements/serve.txt` had moved to another version or were new. No license on record
+had changed, and `uvloop`, unverified until then, is MIT and Apache-2.0. The image tags
+in section 9 are current; those images were not audited.
 
 This audit lists every third-party component that the project distributes or uses,
 the license each one declares, and how that was checked. It is an engineering
@@ -25,6 +29,7 @@ is marked **UNVERIFIED** rather than guessed.
 | Hugging Face API, unauthenticated: `HfApi().model_info(repo, revision=...).card_data` and `dataset_info(...)` | Model and dataset licenses (card metadata `license` and `license:*` tags). The GGUF repository was checked at the pinned revision. |
 | `fastembed.TextEmbedding.list_supported_models()` (fastembed 0.9.1) | Which Hub repository the embedding model is actually downloaded from. |
 | Installed package metadata, `importlib.metadata` in the project's `.venv` (Python 3.11, Windows) | Python packages: `License-Expression`, `License`, license classifiers, and license files in `*.dist-info`. |
+| PyPI: the JSON API for the exact version (`license_expression`, `license`, classifiers), and `License-File` in the `METADATA` of one of its wheels | On 2026-12-23, the packages of sections 5 and 6 whose version had changed. Nothing was installed for it. |
 | `web/package-lock.json` and `deploy/cloudflare-worker/package-lock.json` (`license` field of every locked package), cross-checked against `node_modules/<pkg>/package.json` | npm packages. |
 | GitHub REST API `GET /repos/{owner}/{repo}/license`, and the `LICENSE` file at a specific tag | Upstream repositories (llama.cpp, FastAPI, pre-commit hooks). |
 
@@ -67,75 +72,84 @@ Notes on the base model:
 
 | Component | Version | License | How verified |
 | --- | --- | --- | --- |
-| llama-cpp-python | 0.3.36 | MIT | Installed metadata `License: MIT`; `LICENSE.md` ("Copyright (c) 2023 Andrei Betlen"); GitHub API `abetlen/llama-cpp-python`: MIT. |
-| llama.cpp and ggml (compiled into the llama-cpp-python wheel) | as vendored by 0.3.36 | MIT | GitHub API `ggml-org/llama.cpp`: MIT. The installed package (checked on the local installation) ships only llama-cpp-python's own `LICENSE.md`; llama.cpp's license text is **not** included, so it is not expected in the image either. |
-| onnxruntime | 1.31.1 | MIT | Installed metadata; ships `LICENSE` and `ThirdPartyNotices.txt`. |
-| fastembed | 0.9.1 | Apache-2.0 | Installed metadata; ships `LICENSE` and `NOTICE` ("This product includes software developed by Qdrant"). |
+| llama-cpp-python | 0.3.38 | MIT | PyPI metadata `License: MIT`; on the installed 0.3.36, `LICENSE.md` ("Copyright (c) 2023 Andrei Betlen"); GitHub API `abetlen/llama-cpp-python`: MIT. |
+| llama.cpp and ggml (compiled into the llama-cpp-python wheel) | as vendored by 0.3.38 | MIT | GitHub API `ggml-org/llama.cpp`: MIT. The installed package (0.3.36, checked on the local installation) ships only llama-cpp-python's own `LICENSE.md`; llama.cpp's license text is **not** included, so it is not expected in the image either. |
+| onnxruntime | 1.32.0 | MIT | PyPI metadata; the installed 1.31.1 shipped `LICENSE` and `ThirdPartyNotices.txt`. |
+| fastembed | 0.10.0 | Apache-2.0 | PyPI metadata; ships `LICENSE` and `NOTICE` ("This product includes software developed by Qdrant"). |
 
 ## 6. Python dependencies in the container image (`requirements/serve.txt`)
 
-Verified from installed metadata in the project's `.venv`. "Files" means a license
-file is present in the installed `dist-info`, so it is carried into the image.
+Verified from installed metadata in the project's `.venv`, and since 2026-12-23 from
+PyPI's metadata for the versions that had changed. "Files" means a license file is in
+the package's `dist-info`, so it is carried into the image.
 
-| Package | Pinned | License | Notes |
+The version is the one whose license was checked. Dependabot moves the pins in
+`requirements/serve.txt` more often than this table is read again, so a pin can be
+newer. A package that is missing here fails `tests/test_hardening.py`.
+
+| Package | Version checked | License | Notes |
 | --- | --- | --- | --- |
-| annotated-doc | 0.0.6 | MIT | files |
+| annotated-doc | 0.0.7 | MIT | files |
 | annotated-types | 0.8.0 | MIT | files |
 | anyio | 4.16.0 | MIT | files |
-| certifi | 2026.10.23 | MPL-2.0 | files; file-level copyleft (see section 10) |
-| charset-normalizer | 3.5.2 | MIT | files |
+| certifi | 2026.11.20 | MPL-2.0 | files; file-level copyleft (see section 10) |
+| charset-normalizer | 3.5.3 | MIT | files |
 | click | 8.5.1 | BSD-3-Clause | files |
 | colorama | 0.4.6 | BSD (classifier) | files; Windows only, not in the Linux image |
-| diskcache | 5.6.3 | Apache-2.0 | files; see SECURITY.md for advisory PYSEC-2026-2447 |
-| fastapi | 0.162.5 | MIT | files |
-| fastembed | 0.9.1 | Apache-2.0 | files, including `NOTICE` |
-| filelock | 4.2.10 | MIT | Checked on the installed 4.2.4; the pinned 4.2.10 was not installed locally. |
-| flatbuffers | 25.12.19 | Apache-2.0 | metadata only; no license file in `dist-info` |
+| diskcache | 5.6.4 | Apache-2.0 | files; see SECURITY.md for advisory PYSEC-2026-2447 |
+| fastapi | 0.168.4 | MIT | files |
+| fastembed | 0.10.0 | Apache-2.0 | files, including `NOTICE` |
+| filelock | 4.7.0 | MIT | files |
+| flatbuffers | 26.12.11 | Apache-2.0 | files |
 | fsspec | 2026.9.0 | BSD-3-Clause | files |
 | h11 | 0.16.0 | MIT | files |
 | h2 | 4.4.1 | MIT | files |
-| hf-xet | 1.8.0 | Apache-2.0 | files |
+| hf-xet | 1.8.2 | Apache-2.0 | files |
 | hpack | 4.2.0 | MIT | files |
 | httpcore | 1.0.9 | BSD-3-Clause | files |
+| httpcore2 | 2.18.1 | BSD-3-Clause | files |
 | httptools | 0.9.0 | MIT | files, including vendored http-parser (MIT) and llhttp licenses |
-| httpx | 0.28.1 | BSD-3-Clause | files |
-| huggingface-hub | 1.33.0 | Apache-2.0 | files |
+| httpx | 0.29.0 | BSD-3-Clause | files |
+| httpx2 | 2.18.1 | BSD-3-Clause | files |
+| httpx2-jsfetch | 1.0 | BSD-3-Clause | files; for WebAssembly only, not in the Linux image |
+| huggingface-hub | 2.8.0 | Apache-2.0 | files |
 | hypercorn | 0.18.0 | MIT | files |
-| hyperframe | 6.1.0 | MIT | files |
-| idna | 3.20 | BSD-3-Clause | files |
+| hyperframe | 6.2.1 | MIT | files |
+| idna | 3.22 | BSD-3-Clause | files |
 | jinja2 | 3.1.6 | BSD (classifier) | files |
-| llama-cpp-python | 0.3.36 | MIT | files; see section 5 |
-| loguru | 0.7.3 | MIT (classifier) | no license file in `dist-info` |
-| markupsafe | 3.0.4 | BSD-3-Clause | Checked on the installed 3.0.3; the pinned 3.0.4 was not installed locally. |
-| mmh3 | 5.3.1 | MIT | files |
-| numpy | 2.4.6 / 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | files; checked on 2.4.6 (the Python 3.11 pin used by the image) |
-| onnxruntime | 1.31.1 | MIT | files and third-party notices |
-| opentelemetry-api | 1.45.2 | Apache-2.0 | files |
-| packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | files |
+| llama-cpp-python | 0.3.38 | MIT | files; see section 5 |
+| loguru | 0.8.0 | MIT (classifier) | files |
+| markupsafe | 3.0.4 | BSD-3-Clause | files |
+| mmh3 | 5.3.2 | MIT | files |
+| numpy | 2.4.6 / 2.5.5 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0 | files; checked on 2.4.6 (the Python 3.11 pin used by the image) |
+| onnxruntime | 1.32.0 | MIT | files and third-party notices; checked on 1.31.1, because the metadata does not name them |
+| opentelemetry-api | 1.46.2 | Apache-2.0 | files |
+| packaging | 26.4 | Apache-2.0 OR BSD-2-Clause | files |
 | pillow | 13.0.0 | MIT-CMU | files |
 | priority | 2.0.0 | MIT | files |
-| prometheus-client | 0.26.0 | Apache-2.0 AND BSD-2-Clause | files, including `NOTICE` |
-| protobuf | 7.36.2 | BSD-3-Clause | files |
-| psycopg | 3.3.9 | LGPL-3.0-only | files; see section 10 |
-| psycopg-binary | 3.3.9 | LGPL-3.0-only | files; bundles native libraries (see section 10) |
-| psycopg-pool | 3.3.3 | LGPL-3.0-only | files |
+| prometheus-client | 0.27.0 | Apache-2.0 AND BSD-2-Clause | files, including `NOTICE` |
+| protobuf | 7.37.1 | BSD-3-Clause | files; checked on 7.37.0, because the metadata does not name them |
+| psycopg | 3.3.10 | LGPL-3.0-only | files; see section 10 |
+| psycopg-binary | 3.3.10 | LGPL-3.0-only | files; bundles native libraries (see section 10) |
+| psycopg-pool | 3.3.4 | LGPL-3.0-only | files |
 | py-rust-stemmers | 0.1.8 | MIT | no license field in metadata; `LICENSE` file reads "MIT License, Copyright (c) 2024 qdrant" |
-| pydantic | 2.14.3 | MIT | files |
-| pydantic-core | 2.50.4 | MIT | files |
-| pydantic-settings | 2.16.2 | MIT | files |
+| pydantic | 2.14.4 | MIT | files |
+| pydantic-core | 2.50.5 | MIT | files |
+| pydantic-settings | 2.16.4 | MIT | files |
 | python-dotenv | 1.2.4 | BSD-3-Clause | files |
-| pyyaml | 6.0.3 | MIT | files |
+| pyyaml | 6.0.5 | MIT | files |
 | requests | 2.34.2 | Apache-2.0 | files, including `NOTICE` |
-| sentry-sdk | 2.75.0 | MIT | files |
-| starlette | 1.10.0 | BSD-3-Clause | files |
+| sentry-sdk | 3.1.0 | MIT | files |
+| starlette | 1.11.2 | BSD-3-Clause | files |
 | tokenizers | 0.23.3 | Apache-2.0 (classifier) | no license file in `dist-info` |
-| tqdm | 4.70.1 | MPL-2.0 AND MIT | files |
+| tqdm | 4.70.2 | MPL-2.0 AND MIT | files |
+| truststore | 0.10.5 | MIT | files |
 | typing-extensions | 4.16.0 | PSF-2.0 | files |
 | typing-inspection | 0.4.5 | MIT | files |
 | tzdata | 2026.6 | Apache-2.0 | files; Windows only, not in the Linux image |
-| urllib3 | 2.8.0 | MIT | files |
-| uvicorn | 0.54.0 | BSD-3-Clause | files |
-| uvloop | 0.23.0 | **UNVERIFIED** | Linux and macOS only; not installable on the Windows machine used for this audit. |
+| urllib3 | 2.8.1 | MIT | files |
+| uvicorn | 0.58.0 | BSD-3-Clause | files |
+| uvloop | 0.24.0 | MIT, Apache-2.0 (classifiers) | files (`LICENSE-MIT` and `LICENSE-APACHE`); Linux and macOS only, so checked on PyPI's metadata |
 | watchfiles | 1.3.0 | MIT | files |
 | websockets | 17.4 | BSD-3-Clause | files |
 | win32-setctime | 1.2.1 | MIT | files; Windows only, not in the Linux image |
@@ -148,15 +162,15 @@ production image.
 
 | Package | Version checked | License | Extra |
 | --- | --- | --- | --- |
-| torch | 2.15.0+cpu | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | `torch`, `train` |
-| transformers | 5.22.2 | Apache-2.0 | `torch`, `train` |
-| peft | 0.21.2 | Apache-2.0 | `torch`, `train` |
-| accelerate | 1.15.0 | Apache-2.0 | `torch`, `train` |
+| torch | 2.15.0+cu132 | Apache-2.0 AND Apache-2.0 WITH LLVM-exception AND BSD-2-Clause AND BSD-3-Clause AND BSL-1.0 AND ISC AND MIT AND Zlib | `torch`, `train` |
+| transformers | 5.27.1 | Apache-2.0 | `torch`, `train` |
+| peft | 0.22.0 | Apache-2.0 | `torch`, `train` |
+| accelerate | 1.16.0 | Apache-2.0 | `torch`, `train` |
 | sentencepiece | 0.2.3 | Apache-2.0 | `torch`, `train` |
 | datasets | 5.2.0 | Apache-2.0 | `train` |
 | anthropic | 2.8.0 | Apache-2.0 | `datagen` |
-| openai | 3.50.0 | Apache-2.0 | `dev` (runs `examples/openai_sdk.py` in the tests) |
-| ruff | 0.17.5 | MIT | `dev` |
+| openai | 3.68.0 | Apache-2.0 | `dev` (runs `examples/openai_sdk.py` in the tests) |
+| ruff | 0.17.7 | MIT | `dev` |
 
 Pre-commit hooks (`.pre-commit-config.yaml`), checked with the GitHub API:
 `astral-sh/ruff-pre-commit` Apache-2.0, `pre-commit/pre-commit-hooks` MIT,
@@ -176,16 +190,14 @@ Direct production dependencies:
 | react-markdown | 10.1.0 | MIT |
 | rehype-highlight | 7.0.2 | MIT |
 | remark-gfm | 4.0.1 | MIT |
-| highlight.js | 11.12.0 | BSD-3-Clause |
+| highlight.js | 11.13.0 | BSD-3-Clause |
 | @fontsource-variable/red-hat-text | 5.3.1 | OFL-1.1 |
 | @fontsource-variable/red-hat-mono | 5.3.1 | OFL-1.1 |
 
 The full production tree in `web/package-lock.json` has 112 packages: 107 MIT, 2
-BSD-3-Clause (`highlight.js` 11.12.0, and 11.11.2 nested under `lowlight`), 2 OFL-1.1
+BSD-3-Clause (`highlight.js` 11.13.0, and 11.11.2 nested under `lowlight`), 2 OFL-1.1
 (the two Red Hat font packages, added on 2026-12-21) and 1 ISC
-(`@ungap/structured-clone` 1.4.0). No package lacks a license field. The installed
-`node_modules` gave the same distribution (109 packages); it is slightly behind the
-lockfile (`highlight.js` 11.11.2 at the top level), which does not change any license.
+(`@ungap/structured-clone` 1.4.0). No package lacks a license field.
 
 Development dependencies (Vite, Vitest, TypeScript, jsdom, Testing Library) are not
 bundled into `web/dist`. Direct ones checked: vite MIT, vitest MIT, typescript
@@ -195,16 +207,16 @@ Apache-2.0, jsdom MIT, `@vitejs/plugin-react` MIT, `@testing-library/react` MIT.
 
 No production dependencies: every import in `src/` is a relative import of the
 project's own modules, and the lockfile has no non-development packages. Development
-tooling from the lockfile: wrangler 4.159.0 (MIT OR Apache-2.0),
-`@cloudflare/workers-types` 5.20261110.1 (MIT OR Apache-2.0), vitest 5.1.0 (MIT),
-typescript 7.0.2 (Apache-2.0).
+tooling from the lockfile: wrangler 4.176.2 (MIT OR Apache-2.0),
+`@cloudflare/workers-types` 5.20261217.1 (MIT OR Apache-2.0), vitest 5.1.2 (MIT),
+typescript 7.1.2 (Apache-2.0).
 
 ## 9. Container base image and infrastructure images
 
 | Component | Distributed? | License | Status |
 | --- | --- | --- | --- |
 | `python:3.11-slim` base image (CPython and Debian packages, plus `libgomp1` installed by the `Dockerfile`) | Yes, as the base layers of the published image | CPython: PSF-2.0. Debian packages: various. | **UNVERIFIED**: the Debian package licenses were not inventoried. |
-| `pgvector/pgvector:pg16` (`docker-compose.yml`), `cloudflare/cloudflared:2026.10.7` and `grafana/alloy:v1.21.3` (`deploy/vm/docker-compose.yml`) | No. Users pull them from their registries. | Not audited | Not redistributed by this project. |
+| `pgvector/pgvector:pg16` (`docker-compose.yml`), `cloudflare/cloudflared:2026.12.2` and `grafana/alloy:v1.23.0` (`deploy/vm/docker-compose.yml`) | No. Users pull them from their registries. | Not audited | Not redistributed by this project. |
 
 ## 10. Obligations and open items
 
@@ -228,7 +240,7 @@ typescript 7.0.2 (Apache-2.0).
   modification) and writes a `NOTICE` file into the published folder; covered by
   `tests/test_hardening.py`.
 - **Python packages:** their `LICENSE` and `NOTICE` files are carried in `dist-info`
-  inside the image, except `flatbuffers` and `tokenizers` (metadata only).
+  inside the image, except `tokenizers` (metadata only).
 
 ### MIT, BSD and ISC (notice-preserving licenses)
 

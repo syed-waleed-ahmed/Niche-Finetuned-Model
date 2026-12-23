@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.4.4] - 2026-12-23
+
 ### Fixed
 
 - The documentation matches the deployment again: GitHub starts the uptime probe only a
@@ -603,7 +605,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.3...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.4...HEAD
+[2.4.4]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.3...v2.4.4
 [2.4.3]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.2...v2.4.3
 [2.4.2]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.1...v2.4.2
 [2.4.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.0...v2.4.1

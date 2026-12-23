@@ -2,8 +2,9 @@
 
 This document set describes the system as the code implements it, for engineers who
 evaluate or contribute to the project. Every behaviour below is traced to a file in
-the repository. Measured figures come only from
-[docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md).
+the repository. Measured latency and throughput come from
+[docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md) and
+[docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).
 
 | Document | Covers |
 | --- | --- |
@@ -135,7 +136,7 @@ flowchart LR
 | `metrics.py` | Prometheus registry per app instance: request, generation, tokens/s, queue depth and wait, time to first token, admission and prompt rejections. |
 | `config.py` | Pydantic settings from the environment, validated at startup. |
 | `evaluation.py`, `datasets_tools.py`, `datagen.py`, `training.py`, `export.py` | Offline model pipeline: eval harness and gate, dataset validation, Claude-assisted drafting, LoRA training, merge and Hub publishing. |
-| `__main__.py` | CLI: `serve`, `eval`, `train`, `data`, `export`, `rag`, `db`, `keys`. |
+| `__main__.py` | CLI: `serve`, `chat`, `eval`, `train`, `data`, `export`, `rag`, `db`, `keys`. |
 
 ### Deployment and pipeline
 
@@ -146,7 +147,7 @@ flowchart LR
 | `deploy/gcp/bootstrap.sh` | One-time GCP setup: Artifact Registry, service accounts, Workload Identity Federation, budget alert. |
 | `deploy/hf-space/`, `deploy/vm/` | Backup origin configurations. Not deployed (F-11). |
 | `deploy/grafana/` | Dashboard and alert rules. |
-| `.github/workflows/` | `ci`, `release`, `security`, `codeql`, `eval`, `train`, `uptime`. |
+| `.github/workflows/` | `ci`, `release`, `security`, `codeql`, `eval`, `train`, `docs`, `uptime`. |
 | `kaggle/pipeline.py`, `scripts/export_gguf.sh` | GPU training, merge, GGUF conversion and quantisation. |
 | `model-release.json` | The deployed weights, pinned to a Hub revision and SHA-256. |
 

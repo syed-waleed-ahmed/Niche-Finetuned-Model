@@ -10,9 +10,9 @@ This document covers:
 Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md) section 2.
 
 The service is designed to be close to stateless. Code, configuration and the model
-pin live in git. Weights live on the Hugging Face Hub. Running instances keep nothing
-that needs a backup. The state that matters is the secrets, and, once enabled, the
-Neon database.
+pin live in git. Weights live on the Hugging Face Hub, with a copy in a GitHub release.
+Running instances keep nothing that needs a backup. The state that matters is the
+secrets and the Neon database.
 
 ## 1. State inventory
 
@@ -20,19 +20,19 @@ Neon database.
 |---|---|---|---|
 | Source, workflows, deploy configuration, `model-release.json`, `eval/baseline.json`, datasets (`data/*.jsonl`), Grafana dashboard and alerts (`deploy/grafana/`) | The GitHub repository, `main` | Full git history; every clone is a copy. Keep a periodic mirror (section 4.1). | Restore from a mirror or any up-to-date clone |
 | Container images | GHCR: multi-arch, tagged `sha-<12>` and `latest`. Artifact Registry: amd64, the two most recent versions. | Rebuildable from git. Dependencies are hash-pinned, but each build applies the Debian security updates available that day, so a rebuild is not byte-identical. | Re-run Release for the commit |
-| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by commit revision and SHA-256. Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts fail; running instances keep serving until they stop (section 4.3) |
+| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by commit revision and SHA-256. Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts use the copy in the GitHub release. If that is gone too, they fail; running instances keep serving until they stop (section 4.3) |
 | Fine-tuned adapter and GGUF (`v2026.11.13-2b04940`, the deployed `v2026.11.14-72d6b37`, and later releases) | The owner's Hugging Face namespace (`HF_NAMESPACE`), tagged per release | Hugging Face repository history; Kaggle kernel output; the `release` workflow artifact (short retention) | Retrain from git (data and code are versioned) with the "Train on Kaggle" workflow. The credentials are configured, and the first release was made this way (audit F-04). |
 | Documentation index for retrieval | Built at image build time from FastAPI docs `0.162.5` (`DEFAULT_FASTAPI_REF`) and baked into the image | Rebuildable: `fastapi-assistant rag build` | Rebuilt by the next image build |
-| Secrets: `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN`, `SMOKE_API_KEY`; optional `DATABASE_URL`, `SENTRY_DSN`, `UPSTASH_*` | GitHub Actions secrets. They are write-only: they cannot be read back. | Google Secret Manager keeps every version that Release synced until it is destroyed; readable by authorized accounts. The Worker holds its own write-only copy of `ORIGIN_SHARED_SECRET`. `setup_secrets.sh` keeps local copies in `~/.config/fastapi-assistant/` (`metrics_token`, and `api_key` in non-interactive mode). | Recover from Secret Manager, or generate new values (section 4.4) |
-| CI credentials: the `CLOUDFLARE_API_TOKEN` and `KAGGLE_API_TOKEN` GitHub secrets, and `HF_TOKEN` attached to the Kaggle kernel | GitHub and Kaggle. They are write-only: they cannot be read back. | None. They are not synced to Secret Manager. | Issue a new token at the vendor (Cloudflare, Kaggle, Hugging Face) and set it again. Nothing that serves traffic depends on them. |
-| GitHub repository variables: `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `EDGE_ORIGINS`, `EDGE_URL`, `CLOUDFLARE_ACCOUNT_ID`, `KAGGLE_USERNAME`, `HF_NAMESPACE`, optional `CLOUD_RUN_MAX_INSTANCES` | GitHub | `bootstrap.sh` prints the GCP values again when re-run. Keep a private record: `gh variable list` (the output contains the project id; store it privately). | Re-create with `gh variable set` |
+| Secrets: `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN`, `SMOKE_API_KEY`; optional `DATABASE_URL`, `SENTRY_DSN`, `UPSTASH_*` | GitHub Actions secrets. They are write-only: they cannot be read back. | Google Secret Manager keeps every version that Release synced until it is destroyed; readable by authorized accounts. The Worker holds its own write-only copies of `ORIGIN_SHARED_SECRET` and `UPSTASH_*`; the Upstash values are not in Secret Manager. `setup_secrets.sh` keeps local copies in `~/.config/fastapi-assistant/` (`metrics_token`, and `api_key` in non-interactive mode). | Recover from Secret Manager, or generate new values (section 4.4) |
+| CI credentials: the `CLOUDFLARE_API_TOKEN`, `KAGGLE_API_TOKEN` and `HF_TOKEN` GitHub secrets, and optionally `HF_TOKEN` attached to the Kaggle kernel | GitHub and Kaggle. They are write-only: they cannot be read back. | None. They are not synced to Secret Manager. | Issue a new token at the vendor (Cloudflare, Kaggle, Hugging Face) and set it again. Nothing that serves traffic depends on them. |
+| GitHub repository variables: `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `EDGE_ORIGINS`, `EDGE_URL`, `CLOUDFLARE_ACCOUNT_ID`, `KAGGLE_USERNAME`, `HF_NAMESPACE`, optional `CLOUD_RUN_MAX_INSTANCES` and `PUBLIC_DEMO` | GitHub | `bootstrap.sh` prints the GCP values again when re-run. Keep a private record: `gh variable list` (the output contains the project id; store it privately). | Re-create with `gh variable set` |
 | GCP infrastructure: Artifact Registry repository and cleanup policy, service accounts, Workload Identity Federation, IAM bindings, budget | `deploy/gcp/bootstrap.sh`, safe to re-run | The script is the backup | Re-run `bootstrap.sh` |
 | Cloud Run service | `deploy/cloudrun/service.yaml`, rendered by Release | Revisions (see [ROLLBACK.md](ROLLBACK.md)) | Re-run Release |
 | Edge Worker and web UI | `deploy/cloudflare-worker/`, `web/`, plus deploy-time vars `ORIGINS` and `MODEL_VERSION` | Cloudflare keeps recent versions (`wr deployments list`) | Re-run Release, which deploys the Worker from git; or deploy by hand (RUNBOOK 7.7) |
 | Neon Postgres (configured since 2026-11-14): API key hashes, usage events, feedback, optional pgvector index | Neon | Neon's point-in-time restore, within the restore window of the plan in use [vendor, re-check]. Optionally, scheduled `pg_dump` exports kept elsewhere. | Restore with Neon (section 4.5). Keys can be re-issued. |
 | Upstash Redis (configured since 2026-11-14): rate-limit counters, answer cache, verified-key markers | Upstash | None needed: all of it is disposable and rebuilt by traffic | Nothing to restore; the Worker runs without it |
 | Logs | Cloud Logging (the default bucket keeps logs for a limited period [vendor, re-check]); Workers Logs (a few days on the Free plan [vendor, re-check]); GitHub Actions run logs (time-limited retention [vendor, re-check]) | None | Export anything needed for an incident review promptly |
-| Metrics | Process memory on each Cloud Run instance only | None: nothing scrapes `/metrics` | Lost when an instance stops. Not recoverable. |
+| Metrics | Process memory on each Cloud Run instance, scraped every minute into Grafana Cloud | Grafana Cloud's retention for the plan in use [vendor, re-check] | Counters since the last scrape are lost when an instance stops. Not recoverable. |
 
 ## 2. Recovery targets
 
@@ -47,7 +47,7 @@ replace these with measured figures.
 |---|---|---|---|
 | Bad deploy (code, model or Worker) | None: no data involved | 15 minutes (revision or Worker rollback) | [ROLLBACK.md](ROLLBACK.md) |
 | Secret leaked or lost | None: values are regenerated | 1 hour, plus the time to give clients the new key | `setup_secrets.sh` and Release |
-| Hugging Face repository or revision unavailable | None, if a verified copy of the GGUF exists | Running instances are unaffected; new instances are blocked until a copy is published (section 4.3) | A copy of the weights you control |
+| Hugging Face repository or revision unavailable | None, if a verified copy of the GGUF exists | Running instances are unaffected; new instances use the copy in the GitHub release, and are blocked only if that is gone too (section 4.3) | A copy of the weights you control |
 | Cloudflare account or Worker lost | None | 1 hour (the edge URL changes if the account changes) | Git and Secret Manager |
 | GCP project lost | None for code; secrets survive in GitHub | 4 hours | Billing account, `bootstrap.sh`, Release |
 | Everything (new accounts) | Neon data since the last export | 1 working day | Section 4.7 |
@@ -110,6 +110,9 @@ Artifact Registry.
 
 ### 4.3 Model weights unavailable on the Hugging Face Hub
 
+The service first tries the copy in the GitHub release `weights-<model version>`, so
+this matters only when that copy is missing or damaged too.
+
 **Symptoms.** A cold start logs `Fetching ...`, then `Failed to load model` with a
 download or not-found error in `exc_info`. New revisions fail their startup probe.
 Instances that are already running keep serving until Cloud Run stops them.
@@ -117,6 +120,7 @@ Instances that are already running keep serving until Cloud Run stops them.
 1. Keep traffic where it is. Do not deploy, because every deploy starts new instances.
 2. Find a copy whose SHA-256 equals `gguf.sha256` in `model-release.json`. Possible
    sources:
+   - the GitHub release `weights-<model version>`, if it still exists;
    - your verified offline copy;
    - the Hugging Face cache on a workstation that has served the model
      (`~/.cache/huggingface/hub`).
@@ -146,6 +150,7 @@ Instances that are already running keep serving until Cloud Run stops them.
   gcloud secrets versions access latest --secret api-key       | gh secret set API_KEY
   gcloud secrets versions access latest --secret api-key       | gh secret set SMOKE_API_KEY
   gcloud secrets versions access latest --secret metrics-token | gh secret set METRICS_TOKEN
+  gcloud secrets versions access latest --secret database-url  | gh secret set DATABASE_URL
   ```
 
   Clients keep working, because nothing changed.

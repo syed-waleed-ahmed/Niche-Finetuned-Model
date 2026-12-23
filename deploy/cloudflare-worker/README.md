@@ -1,7 +1,8 @@
 # fastapi-assistant-edge (Cloudflare Worker)
 
 Edge layer in front of the FastAPI inference service. Each origin replica runs a
-~1B model on CPU, so an uncached answer costs 5-20 s. The Worker:
+1.5B model on CPU, so an uncached answer takes many seconds: two live answers took
+14.2 s (104 tokens) and 26.3 s (192 tokens). The Worker:
 
 - **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute window;
 - serves a **shared answer cache** for non-streaming `POST /generate` and `POST /v1/chat/completions`;
@@ -20,6 +21,7 @@ one after (inside `waitUntil`), and only hashing/small JSON work on the CPU path
 1. `/metrics` and unknown paths: 404 at the edge (no Redis, no origin).
 2. `/generate`, `/v1/*` without `X-API-Key` / `Authorization: Bearer`: 401 at the edge
    (when `REQUIRE_API_KEY=true`). CORS preflights (`OPTIONS`) skip this check.
+   A body over `MAX_REQUEST_BYTES`: 413.
 3. One Upstash `/pipeline`: `INCR` + `EXPIRE 70` on `rl:{identity}:{epochMinute}`, plus
    `GET` of the cache entry and key marker for cacheable requests.
 4. Over the limit: 429 `{"error": {"message", "type": "rate_limited"}}` with `Retry-After`.
@@ -48,8 +50,9 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 | `CACHE_TTL_SECONDS` | var | `86400` | Lifetime of a cached answer |
 | `ORIGIN_TIMEOUT_MS` | var | `150000` | Per-origin wait for response headers before failover. Must exceed the origin's queue plus generation budget (60 s + 60 s on Cloud Run); the code default is `60000` |
 | `MODEL_VERSION` | var | `v1` | Cache namespace; bump to invalidate every cached answer |
-| `REQUIRE_API_KEY` | var | `true` | Reject keyless calls to protected paths at the edge |
+| `REQUIRE_API_KEY` | var | `true` | Reject keyless calls to protected paths at the edge. Release sets it to `false` while the repository variable `PUBLIC_DEMO` is on |
 | `KEY_VERIFIED_TTL_SECONDS` | var | `300` | Lifetime of the "origin accepted this key" marker |
+| `MAX_REQUEST_BYTES` | var | `65536` | Largest accepted request body; 413 above it. Matches the origin's cap |
 
 Redis errors or timeouts (2 s) skip the cache (`X-Cache: BYPASS`) and the error is
 logged. Rate limiting falls back to the same fixed one-minute window counted in the
@@ -94,8 +97,9 @@ npm run typecheck   # tsc --noEmit, strict
 ```
 
 `fetch` and the Redis client are injected via `createHandler()` in `src/index.ts`, so
-the tests use an in-memory Redis and mocked origins. Source layout: `config.ts`,
-`routes.ts`, `identity.ts`, `ratelimit.ts`, `cache.ts`, `upstash.ts`, `proxy.ts`.
+the tests use an in-memory Redis and mocked origins. Source layout: `index.ts`,
+`config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `cache.ts`,
+`upstash.ts`, `proxy.ts`, `http.ts`.
 
 The npm scripts call `node ./node_modules/...` directly: Windows `.cmd` shims break
 when the checkout path contains `&`. If `npx` fails for that reason, use

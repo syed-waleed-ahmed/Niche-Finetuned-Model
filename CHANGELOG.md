@@ -15,6 +15,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- The documentation matches the deployment again: GitHub starts the uptime probe only a
+  few times a day, so it does not keep an instance warm; cold starts take the weights
+  from the GitHub release first; the Train workflow needs the `HF_TOKEN` GitHub secret;
+  and a manual Worker deploy must pass `REQUIRE_API_KEY` while the public demo is on.
+
 ## [2.4.3] - 2026-12-22
 
 ### Fixed

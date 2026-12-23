@@ -127,7 +127,8 @@ rotates nothing. It needs `gh auth login` only.
    the Cloud Run URL. Run Release; the Worker deploys as `fastapi-assistant-edge`.
 3. Set `EDGE_URL` to the Worker URL and `SMOKE_API_KEY` to a key from section 3.
    From now on every release ends with a k6 smoke test through the edge, and
-   `uptime.yml` probes it every 10 minutes.
+   `uptime.yml` probes it. Its schedule is every 10 minutes, but GitHub skips most
+   scheduled runs, so expect a few probes a day.
 
 Check it:
 
@@ -154,8 +155,9 @@ and share it. To open the service to anyone, set the repository variable
   needed.
 
 Keyless traffic is billed like any other. Keep `CLOUD_RUN_MAX_INSTANCES` low (the
-live demo runs with 1) so the worst case stays bounded, and set the budget alert in
-section 1. To close the demo, set `PUBLIC_DEMO=false` and run Release again.
+live demo runs with 1) so the worst case stays bounded, and keep the budget alert
+that `bootstrap.sh` creates in section 4. To close the demo, set `PUBLIC_DEMO=false`
+and run Release again.
 
 ## 6. Backup origin (Oracle VM)
 

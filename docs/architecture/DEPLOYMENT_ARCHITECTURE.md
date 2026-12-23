@@ -45,10 +45,12 @@ flowchart TB
         Build["build<br/>amd64 and arm64 on native runners<br/>push by digest"]
         Publish["publish<br/>multi-arch manifest<br/>tags sha-12 and latest"]
         Scan["scan<br/>Trivy SARIF upload<br/>gate: fixable HIGH and CRITICAL"]
+        Mirror["mirror-weights<br/>GGUF copy in a GitHub release<br/>runs if GCP_PROJECT_ID is set"]
         DeployRun["deploy-cloudrun<br/>runs if GCP_PROJECT_ID is set"]
         DeployEdge["deploy-edge<br/>runs if CLOUDFLARE_ACCOUNT_ID is set"]
         Smoke["smoke-edge<br/>k6 smoke, runs if EDGE_URL is set"]
         Build --> Publish --> Scan --> DeployRun --> DeployEdge --> Smoke
+        Mirror --> DeployRun
     end
 
     GHCR[("GHCR<br/>multi-arch image")]
@@ -137,7 +139,8 @@ Values from `deploy/cloudrun/service.yaml` after rendering.
 
 Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVISION`,
 `GGUF_SHA256`, `FINETUNED_WEIGHTS`, `LLAMACPP_CHAT_FORMAT`) comes from
-`model-release.json` through `export.manifest_env`.
+`model-release.json` through `export.manifest_env`. `GGUF_MIRROR_URL` is built in
+`release.yml` from the model version; it names the copy that `mirror-weights` keeps.
 
 ## 5. Container image
 
@@ -165,9 +168,10 @@ directory `../../web/dist`. `ORIGINS` is empty in the file on purpose; an unset 
 fails closed with 502. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set
 with `wrangler secret put`, never in the file.
 
-Release deploys the Worker on every run (F-10, resolved in #15), passing `ORIGINS` and
-`MODEL_VERSION`, so the live Worker and its cache namespace track `main`. A manual
-`wrangler deploy` is an emergency fallback only; it must pass both vars
+Release deploys the Worker on every run (F-10, resolved in #15), passing `ORIGINS`,
+`MODEL_VERSION` and `REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live
+Worker and its cache namespace track `main`. A manual `wrangler deploy` is an emergency
+fallback only; it must pass the same vars
 ([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md) section 7.7), and the next
 Release replaces it.
 
@@ -192,7 +196,8 @@ Worker's failover and circuit breaker are unit-tested
 | `codeql.yml` | Push, PR, weekly | CodeQL for Python, JavaScript/TypeScript and Actions |
 | `eval.yml` | PRs touching the model, eval data, prompts, engines or evaluation; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
 | `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
-| `uptime.yml` | Every 10 minutes, if `EDGE_URL` is set | `GET /health` through the edge, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set; also keeps one instance warm |
+| `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
+| `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set |
 
 ## 9. Rollout and rollback of service code
 

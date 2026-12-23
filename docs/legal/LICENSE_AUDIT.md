@@ -16,7 +16,7 @@ is marked **UNVERIFIED** rather than guessed.
 | Container image (`ghcr.io`, built by `Dockerfile`) | Python 3.11 on Debian (`python:3.11-slim`), the serving dependencies from `requirements/serve.txt` (including a compiled llama.cpp), the project wheel, and by default (`BAKE_RAG_INDEX=true`) the FastAPI documentation index and the embedding model under `/models`. Model weights are **not** included unless the image is built with `BAKE_MODEL=true` (default `false`). |
 | Web UI bundle (`web/dist`, served by the Cloudflare Worker) | The React application and its production npm dependencies, bundled by Vite. |
 | Cloudflare Worker | Only this project's TypeScript source; it has no runtime npm dependencies. |
-| Model artifacts on the Hugging Face Hub (future) | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. None has been published yet. |
+| Model artifacts on the Hugging Face Hub (since #33) | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. Since 2.4.3, Release also keeps a copy of the deployed GGUF, with its NOTICE and the licence text, in a GitHub release. |
 
 ## 2. Verification methods
 

@@ -132,9 +132,10 @@ Things to know about a re-run:
 ## 4. Model rollback
 
 The model is defined by `model-release.json`. It pins the Hugging Face repository, the
-file, an exact commit `revision` and the file's `sha256`. Rolling back the file
-therefore restores byte-identical weights, as long as that revision still exists on
-the Hub. Retraining is never needed.
+file, a `revision` (the release tag, which is never moved) and the file's `sha256`.
+Rolling back the file therefore restores byte-identical weights, as long as that
+revision still exists on the Hub, or its copy in the GitHub release
+`weights-<model version>`. Retraining is never needed.
 
 1. **Immediate.** Send traffic to the revision that served the previous model
    (section 2). Its `model-version` label shows which model it serves.

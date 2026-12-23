@@ -45,9 +45,9 @@ service supports. The only capacity evidence is the set of one-off probes in
 | Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
 | Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
 | Cloud Billing budgets | Free | One budget | |
-| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (about 4,320 runs per 30 days) | Free while the repository is public; see section 5 |
+| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see section 5 |
 | GitHub Container Registry | Free for public packages [vendor, re-check] | Multi-arch images, tagged `sha-<12>` and `latest` | Private packages count against account storage [vendor, re-check] |
-| Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at every cold start | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
+| Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
 | Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1 hour per run. Credentials are configured; the first release took one run. | The kernel stops |
 
 Optional services. Upstash Redis, Neon Postgres and Grafana Cloud have been connected
@@ -109,9 +109,10 @@ Other inputs:
   the 1 GB GGUF and loading it. The log lines `Verified sha256 of ... in N s` and
   `Model ready ... in N s` give the time for each start.
 - **Probe traffic.** It is cheap per request but continuous:
-  - the uptime probe sends about 4,320 `/health` calls per 30 days (one every
+  - the uptime probe sends at most 4,320 `/health` calls per 30 days (one every
     10 minutes, plus up to 3 retries when a run fails), and as many authenticated
-    `/v1/models` calls when `SMOKE_API_KEY` is set;
+    `/v1/models` calls when `SMOKE_API_KEY` is set. GitHub skips most scheduled runs,
+    so the real number is far lower (82 runs in the 30 days to 2026-12-22);
   - each UI tab left open sends one `/health` every 30 seconds, about 86,400 calls
     per 30 days.
 
@@ -137,14 +138,14 @@ after #38, an abandoned generation now stops within about two seconds.
 | `QUEUE_TIMEOUT_S=60`, `GENERATION_TIMEOUT_S=60` (sum under the edge's 150 s) | `service.yaml`, `config.py`, `wrangler.toml` | Bound how long one request can hold an instance |
 | Budget alert at 50% and 100% of `BUDGET_USD` (default 5 USD) | `deploy/gcp/bootstrap.sh` | Early warning only |
 | Edge returns 404 for unknown paths and `/metrics` | `deploy/cloudflare-worker/src/routes.ts` | Scanners never wake a scaled-to-zero origin |
-| Edge returns 401 when no key is sent | `deploy/cloudflare-worker/src/index.ts` | Keyless traffic never reaches Cloud Run |
+| Edge returns 401 when no key is sent, with `PUBLIC_DEMO=false` | `deploy/cloudflare-worker/src/index.ts` | Keyless traffic never reaches Cloud Run. The live demo is public, so there the per-IP limit and `maxScale 1` bound it instead. |
 | 64 KiB body cap at the edge and the origin | `body.ts`, `limits.py` | Large bodies are refused before parsing |
 | Per-key and per-IP rate limits | `ratelimit.ts` | Bounds a single client. Shared across isolates through Upstash; per isolate only if Upstash fails. |
 | Prompt token check before admission | `engines/base.py` (`fit`) | Over-long prompts get a 400 without taking a queue slot |
 | Weights not baked into the image (`BAKE_MODEL=false`) | `Dockerfile`, Release does not set it | The 1 GB GGUF alone exceeds Artifact Registry's 0.5 GB free storage |
 | Artifact Registry cleanup policy: keep 2 versions, delete older after a day | `deploy/gcp/bootstrap.sh` | Keeps image storage near the free allowance |
 | Secret Manager version added only when a value changed | `release.yml`, "Sync secrets" | Rotations, not deploys, create versions |
-| Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to about 4,300 runs per month (two requests each with `SMOKE_API_KEY` set) |
+| Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to at most about 4,300 runs per month (two requests each with `SMOKE_API_KEY` set) |
 | Build artifacts kept for 1 day | `release.yml` (`retention-days: 1`) | Minimal artifact storage |
 
 ## 5. Watching spend
@@ -185,7 +186,7 @@ shows daily requests, errors and CPU time. Compare daily requests with 100,000.
 **GitHub Actions.** Free while the repository is public. If it ever becomes private:
 
 - Actions minutes are metered, with each job rounded up to a minute [vendor, re-check];
-- the Uptime workflow alone would use about 4,320 minutes per 30 days, more than the
+- the Uptime workflow alone could use up to 4,320 minutes per 30 days, more than the
   minutes included with GitHub Free for private repositories [vendor, re-check].
 
 In that case, lower the probe frequency or move the probe elsewhere first.
@@ -218,7 +219,7 @@ raises the worst case.
 |---|---|---|
 | `minScale 1` | No cold start for the first instance | One instance kept running, and billed, while idle |
 | `maxScale` above 2 | More parallel generations during bursts. The measured burst 429s came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises the worst case linearly (section 3) |
-| Bake weights into the image (`BAKE_MODEL=true`, needs a Release change) | Faster cold starts; no runtime dependency on Hugging Face | Image storage above 0.5 GB |
+| Bake weights into the image (`BAKE_MODEL=true`, needs a Release change) | Faster cold starts; no download at start | Image storage above 0.5 GB |
 | More CPU or memory per instance | Faster generation per request | Fewer free billable hours (the 25-hour figure shrinks) |
 | Workers Paid plan | Removes the 100,000-requests-per-day ceiling | Monthly plan fee |
 | Paid Upstash, Neon, Sentry or Grafana tiers | Higher quotas | Monthly fees |

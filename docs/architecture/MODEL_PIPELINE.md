@@ -43,7 +43,7 @@ in the Kaggle image, fixed in #15 and #16.
 flowchart LR
     Data[("data/*.jsonl<br/>502 train, 108 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
     Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
-    Train --> G1{"Gate 1<br/>fine-tune scores at least<br/>the base model?"}
+    Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
     G1 -->|no| Stop1["stop<br/>nothing published"]
     G1 -->|yes| MergeStep["merge adapter<br/>into base, fp16"]
     MergeStep --> Export["convert to GGUF<br/>quantize Q4_K_M<br/>record SHA-256"]
@@ -62,7 +62,7 @@ flowchart LR
 | Gate 1 | Kaggle | `fastapi-assistant eval --baseline`, `evaluation.py` `gate` |
 | Merge | Kaggle | `fastapi-assistant export merge`, `export.py` `merge_adapter` |
 | GGUF export | Kaggle | `scripts/export_gguf.sh` |
-| Publish | Kaggle to Hugging Face | `fastapi-assistant export push`, `export.py` `push_folder` |
+| Publish | Kaggle or GitHub Actions to Hugging Face | `fastapi-assistant export push`, `export.py` `push_folder` |
 | Gate 2 | GitHub Actions | `.github/workflows/eval.yml`, called by `train.yml` |
 | Release PR | GitHub Actions | `train.yml` `pull-request` job |
 | Rollout | GitHub Actions to Cloud Run | `.github/workflows/release.yml` |
@@ -93,13 +93,14 @@ merged with `data merge`.
 
 ## 4. Training on Kaggle
 
-`train.yml` (manual dispatch, inputs `base_model`, `num_epochs`, `learning_rate` and
-`push_only`) renders `kaggle/pipeline.py` with those inputs, the commit and
-`HF_NAMESPACE`, and pushes it as a private GPU kernel named
+`train.yml` (manual dispatch, inputs `base_model`, `num_epochs`, `learning_rate`,
+`push_only` and `publish_only`) renders `kaggle/pipeline.py` with the first three, the
+commit and `HF_NAMESPACE`, and pushes it as a private GPU kernel named
 `<KAGGLE_USERNAME>/fastapi-assistant-train` (`kaggle/kernel-metadata.json`). It then
 polls the kernel for up to 300 minutes and downloads its outputs. With
 `push_only: true` it creates or updates the kernel without running it, which is the
-first-time setup step (see the credentials below).
+first-time setup step (see the credentials below). With `publish_only: true` it skips
+training and publishes the output of the kernel's latest finished run.
 
 On the kernel, the pipeline installs the `train` extra with the GPU image's own CUDA
 `torch`, `torchvision` and `torchaudio` pinned as pip constraints, so the install
@@ -122,12 +123,14 @@ Credentials needed (all configured for this repository):
 - the Kaggle username as the `KAGGLE_USERNAME` GitHub variable (a secret of that name
   is also accepted);
 - `HF_NAMESPACE` as a GitHub variable;
-- `HF_TOKEN` attached to the kernel as a Kaggle secret. On first setup, run
-  `train.yml` once with `push_only: true`, attach the secret to the new kernel on
-  Kaggle, then run the workflow normally.
+- the `HF_TOKEN` GitHub secret (a Hugging Face write token), with which `train.yml`
+  publishes the kernel's output;
+- optionally, `HF_TOKEN` also attached to the kernel as a Kaggle secret, so that the
+  kernel publishes itself. To set that up, run `train.yml` once with `push_only: true`,
+  attach the secret to the new kernel on Kaggle, then run the workflow normally.
 
-Without `HF_TOKEN` or a namespace, the kernel trains and evaluates but publishes
-nothing, and `train.yml` stops.
+If the kernel has no `HF_TOKEN`, it trains and evaluates, and `train.yml` publishes its
+output. If the GitHub secret or the namespace is missing as well, `train.yml` stops.
 
 ## 5. Gate 1: beat the base model
 

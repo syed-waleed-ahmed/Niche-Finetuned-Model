@@ -15,8 +15,9 @@ referenced as F-nn are in [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.m
 | [ADR-006](#adr-006-token-accurate-prompt-budgeting-before-admission) | Token-accurate prompt budgeting before admission | Accepted |
 | [ADR-007](#adr-007-weights-are-not-baked-into-the-image) | Weights are not baked into the image | Accepted |
 | [ADR-008](#adr-008-fall-back-to-in-isolate-rate-limiting-instead-of-failing-open) | Fall back to in-isolate rate limiting instead of failing open | Accepted |
+| [ADR-009](#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app) | Serve the origin over HTTP/2 so that client disconnects reach the app | Accepted |
 
-All records: recorded 2026-11-13.
+ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14.
 
 ---
 

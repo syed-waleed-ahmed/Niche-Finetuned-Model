@@ -9,10 +9,13 @@ and the first fine-tuned model replaced the base model (#33). Version 2.3.0 (tag
 with a fine-tune of Qwen2.5-Coder-1.5B-Instruct. Versions 2.3.1 to 2.3.3 (#72 to #99)
 are security and dependency updates, a type-check fix and documentation fixes.
 Version 2.4.0 (#100) redesigns the web UI, and 2.4.1 (#102) fixes its side panel.
+Version 2.4.2 (#104 to #110) updates the dependencies and corrects the documentation,
+and 2.4.3 (#111) downloads the weights from a checked copy on GitHub first.
 
 | PR | Change |
 |---|---|
-| #108 | Dependency updates, not released yet: the serving lock re-resolved (FastAPI 0.168.4, huggingface-hub 2.8.0, which fastembed 0.10.0 accepts), TypeScript 7.1.2, Vite 8.4.5, Wrangler 4.176.2 |
+| #111 | Cold starts download the GGUF from a checked copy in a GitHub release (`GGUF_MIRROR_URL`); the Hugging Face Hub is the fallback |
+| #108 | Dependency updates: the serving lock re-resolved (FastAPI 0.168.4, huggingface-hub 2.8.0, which fastembed 0.10.0 accepts), TypeScript 7.1.2, Vite 8.4.5, Wrangler 4.176.2 |
 | #102 | Web UI fix: opening the side panel's Code tab no longer stretches the page and scrolls the header away |
 | #100 | Web UI redesign: one petrol accent, Red Hat Text and Red Hat Mono bundled, answers set like a documentation page, path-operation labels on code blocks, a streaming caret |
 | #53 | Release the Qwen fine-tune, `v2026.11.14-72d6b37`: `model-release.json` and `eval/baseline.json`. Gate 2 scored it 0.6663 against the previous release's 0.5463 |
@@ -59,7 +62,7 @@ Version 2.4.0 (#100) redesigns the web UI, and 2.4.1 (#102) fixes its side panel
 | Origin | Cloud Run `fastapi-assistant` in us-central1, deployed by the Release workflow from `main`, `maxScale: 1` (`CLOUD_RUN_MAX_INSTANCES=1`, to bound the cost of keyless traffic), scale to zero |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (`finetuned: true`): a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (986,048,160 bytes), pinned to its Hub tag and SHA-256. Live since 2026-11-15, deployed by Release run 43696171917 after #53; `/health` reports `"model_version":"v2026.11.14-72d6b37"` and `"uses_adapter":true`. In the production eval it scores 0.6663 against 0.5463 for the previous release, `v2026.11.13-2b04940` (a TinyLlama-1.1B-Chat fine-tune, deployed from #33). On Cloud Run it generates about 7.6 tokens/s. Its answers are better but still often wrong ([MODEL_CARD.md](../MODEL_CARD.md)) |
 | Access | Public demo (`PUBLIC_DEMO=true`): requests without a key are served, 10 per minute per IP at the edge; `/health` reports `"access": "public"`. A wrong key is still rejected. The static owner API key (Secret Manager) still works, and the origin is locked to the edge with a shared secret |
-| Uptime probe | GitHub Actions every 10 minutes through the edge (`EDGE_URL` is set): `/health`, plus the authenticated `/v1/models` |
+| Uptime probe | GitHub Actions through the edge (`EDGE_URL` is set): `/health`, plus the authenticated `/v1/models`. Scheduled every 10 minutes, but GitHub skips most scheduled runs: 82 ran in the 30 days to 2026-12-22, 1 to 6 a day |
 | Branch protection | "Protect main" ruleset: pull requests and the core CI and security checks required, no force-push or deletion |
 | Rate limiting | Live and shared across isolates through Upstash Redis (20 per minute per key, 10 per IP for anonymous calls). A per-isolate counter takes over if Upstash fails (`rl_scope: "local"`) |
 | Answer cache | Live (Upstash): an identical deterministic request is answered from the edge, namespaced by `MODEL_VERSION` |

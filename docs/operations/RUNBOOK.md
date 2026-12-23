@@ -11,9 +11,9 @@ logs and metrics are, and how to do the routine tasks. For outages use
 |---|---|---|
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from the Hugging Face Hub at its release tag and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
-| Uptime probe | GitHub Actions every 10 minutes through the edge: `GET /health`, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
-| Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; one Worker secret | `scripts/setup_secrets.sh` |
+| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
+| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only a few times a day (section 3): `GET /health`, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
+| Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
 
 **Connected since 2026-11-14:**
 
@@ -100,8 +100,10 @@ a rejected key (401) fails the probe. It does not exercise:
 Without `SMOKE_API_KEY`, the second step is skipped and a secret mismatch leaves the
 probe green.
 
-**Scheduled runs are best effort.** GitHub can delay scheduled runs. It also disables
-them in a public repository after 60 days without repository activity. Check that the
+**Scheduled runs are best effort.** The schedule asks for a run every 10 minutes, but
+GitHub delays or skips most of them: 82 runs started in the 30 days to 2026-12-22, 1 to
+6 a day. An outage can therefore go unnoticed for hours. GitHub also disables scheduled
+runs in a public repository after 60 days without repository activity. Check that the
 probe is still running with `gh run list --workflow uptime.yml --limit 5`.
 
 **Other `/health` traffic.** The web UI calls `/health` every 30 seconds per open tab
@@ -142,7 +144,7 @@ curl -sS -o /dev/null -w 'metrics at edge: %{http_code}\n' "$EDGE_URL/metrics"
 |---|---|
 | 1 | `200 text/html` |
 | 2 | 200 JSON with `model_loaded: true` and `load_state: "ready"` on a warm instance; `ready: 200` |
-| 3 | `no key: 401` (edge body type `authentication_error`) |
+| 3 | `no key: 200` on the live public demo; `no key: 401` (edge body type `authentication_error`) with `PUBLIC_DEMO=false` |
 | 4 | `HTTP 200` with `x-request-id`, `x-served-by: origin-0`, `x-cache: MISS` (`HIT` when the same deterministic request is repeated), and `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset`. |
 | 5 | `{"detail":"Direct origin access is not allowed"}`, `direct: 403` |
 | 6 | `metrics, no token: 401`, `metrics at edge: 404` |
@@ -279,7 +281,7 @@ The names come from `src/fastapi_assistant/metrics.py`.
 |---|---|---|---|
 | `assistant_model_loaded` | gauge | 1 on any instance that is serving | 0 on an instance that receives traffic |
 | `assistant_build_info` | info: `backend`, `model`, `model_version` | Matches `model-release.json` | Version differs from what was released |
-| `assistant_inflight_generations` | gauge | 0 or 1 (`MAX_CONCURRENCY=1`) | Stuck at 1 with no traffic in the logs. A non-streaming generation keeps its slot until it finishes, even after the client or edge gave up. |
+| `assistant_inflight_generations` | gauge | 0 or 1 (`MAX_CONCURRENCY=1`) | Stuck at 1 with no traffic in the logs. A generation whose client has gone stops within about two seconds (#38). |
 | `assistant_queue_depth` | gauge | 0 | At 3 (`MAX_QUEUE`), the next request on that instance is rejected with 429 |
 | `assistant_queue_wait_seconds` | histogram | Near 0 when idle; otherwise about queue position times generation time | A p95 above 20 s for 15 minutes (the `AssistantLongQueueWait` rule). `QUEUE_TIMEOUT_S=60` turns a 60 s wait into a 503; the edge waits 150 s (`ORIGIN_TIMEOUT_MS`), so it does not give up first. |
 | `assistant_time_to_first_token_seconds` | histogram, `endpoint` | Streaming only. Measured once at 0.3 to 1.1 s on a warm instance. Excludes queue wait. | Several seconds or more: CPU contention or long prompts (retrieval adds prompt tokens) |
@@ -414,9 +416,9 @@ The static `API_KEY` cannot be revoked. Rotate it instead (7.2).
 
 1. Normal path (credentials configured; the first release, #33, was made this way):
    1. Run the "Train on Kaggle" workflow. It trains, publishes the GGUF and runs the
-      eval gate. On a fresh setup, run it once with `push_only: true`, attach the
-      `HF_TOKEN` secret to the new `fastapi-assistant-train` kernel on Kaggle, then
-      run it normally.
+      eval gate. It publishes with the `HF_TOKEN` GitHub secret; attaching the token to
+      the kernel on Kaggle as well is optional
+      ([../DEPLOYMENT.md](../DEPLOYMENT.md) section 2).
    2. It opens a PR that changes `model-release.json` and `eval/baseline.json`.
    3. Review the eval table and merge. Release deploys it.
 2. Manual pin, for example a different published GGUF:
@@ -447,7 +449,9 @@ replaces whatever you deploy here with `main`.
 `wrangler deploy` **replaces all vars** with those in `wrangler.toml`, where
 `ORIGINS = ""`, unless you pass them. A deploy without
 `--var ORIGINS:...` makes every API call return `502 No origin configured`. Always
-pass both `--var ORIGINS:...` and `--var MODEL_VERSION:...`, as below.
+pass both `--var ORIGINS:...` and `--var MODEL_VERSION:...`, as below. While
+`PUBLIC_DEMO` is on, also pass `--var REQUIRE_API_KEY:false`, as Release does;
+otherwise the edge asks every caller for a key.
 
 ```bash
 git switch main && git pull --ff-only
@@ -491,8 +495,8 @@ well.
 - **Metrics are per instance and short-lived** (section 6).
 - **A manual Worker deploy drifts from `main` until the next Release.** Use
   `wr deployments list` and the deploy message to see what is live.
-- **Abuse cannot be attributed.** Worker logs do not include the key identity or the
-  client IP, and the origin sees only the edge.
+- **Keyless abuse cannot be attributed.** Worker logs record part of a key's hash
+  (`rl_key_id`), but not the client IP, and the origin sees only the edge.
 
 ## Related documents
 

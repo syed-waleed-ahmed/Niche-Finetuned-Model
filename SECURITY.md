@@ -98,19 +98,20 @@ Out of scope:
 These are known, reviewed, and accepted. Reports that only restate them will be
 closed with a pointer to this section.
 
-### PYSEC-2026-2447: diskcache 5.6.3
+### PYSEC-2026-2447: diskcache
 
-- **What:** unsafe deserialisation of cached values in `diskcache` 5.6.3. No fixed
-  release exists.
+- **What:** unsafe deserialisation of cached values in `diskcache`. The advisory names
+  releases up to 5.6.3. The lock has 5.6.4, but that release changes only the version
+  number and the publishing workflow, so no fixed release exists.
 - **Why it is present:** `llama-cpp-python` depends on `diskcache` for its optional
   `LlamaDiskCache`, so the serving lock (`requirements/serve.txt`) includes it.
 - **Why it is accepted:** the service never constructs a `LlamaDiskCache` (or any
   llama.cpp prompt cache), so the vulnerable code path is not reachable.
 - **How it is tracked:** the `pip-audit` job in `.github/workflows/security.yml`
-  ignores this one advisory ID (`--ignore-vuln PYSEC-2026-2447`). Every other
-  advisory fails the job, and the job also runs weekly. The exception will be removed
-  when a fixed `diskcache` release exists, or if the service ever starts using a disk
-  cache.
+  ignores this one advisory ID (`--ignore-vuln PYSEC-2026-2447`). Every advisory
+  not listed here fails the job, and the job also runs weekly. The exception will be
+  removed when a fixed `diskcache` release exists, or if the service ever starts using a
+  disk cache.
 
 ### GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow 13.0.0
 

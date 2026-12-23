@@ -143,7 +143,7 @@ ready"). Load errors are logged server-side and never returned (`api.py` `ready`
 | `METRICS_TOKEN` | `scripts/setup_secrets.sh` (24 random bytes) | GitHub secret, Secret Manager, a private local file | Origin, metrics scraper |
 | Upstash URL and token | Upstash console (optional) | Worker secrets, GitHub secrets | Edge |
 | `DATABASE_URL`, `SENTRY_DSN` | Neon, Sentry (optional) | GitHub secrets, Secret Manager (`disabled` placeholder when absent) | Origin |
-| `HF_TOKEN` | Hugging Face | Kaggle kernel secret | Training pipeline only |
+| `HF_TOKEN` | Hugging Face | GitHub secret; optionally a Kaggle kernel secret | Training pipeline only |
 
 No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the
 service spec references Secret Manager entries by name. The runtime service account
@@ -171,12 +171,12 @@ can only read secrets (`roles/secretmanager.secretAccessor`).
 | --- | --- | --- |
 | Hash-pinned serving lock | `requirements/serve.txt` (`make lock`, `uv pip compile --generate-hashes`); `Dockerfile` `pip wheel --require-hashes` | The image build fails on any artifact whose hash differs |
 | Lockfile installs | `npm ci` in CI and Release for the Worker and the web UI | Reproducible JavaScript dependencies |
-| Pinned Actions | Third-party actions (Docker, Trivy, Google, Cloudflare, gitleaks, k6) pinned to commit SHAs; GitHub-owned `actions/*` and `github/codeql-action` by major tag | A moved third-party tag cannot change the pipeline |
+| Pinned Actions | Every action, GitHub's own included, pinned to a full commit SHA with its version in a comment | A moved tag cannot change the pipeline |
 | Least-privilege tokens | Every workflow sets explicit top-level `permissions` (mostly `contents: read`); jobs add only what they need, such as `id-token: write` for the Cloud Run deploy | |
 | Trivy | CI `image` job and Release `scan` job | Fails on fixable HIGH or CRITICAL CVEs in the image |
 | CodeQL | `.github/workflows/codeql.yml` | Python, JavaScript/TypeScript, Actions |
 | gitleaks | CI `secrets` job, full history (`fetch-depth: 0`) | Fails on committed secrets |
-| pip-audit | `.github/workflows/security.yml` on `requirements/serve.txt` | Fails on known-vulnerable Python dependencies; one reviewed exception (`PYSEC-2026-2447`, unreachable code path) |
+| pip-audit | `.github/workflows/security.yml` on `requirements/serve.txt` | Fails on known-vulnerable Python dependencies; two reviewed exceptions (`PYSEC-2026-2447` in diskcache and `GHSA-rr9w-vmjp-9cg9` in Pillow, both unreachable code paths) |
 | npm audit | `security.yml`, Worker and web | Fails on any advisory in production dependencies, and on high or critical in any dependency |
 | Dependency review | `security.yml`, pull requests | Fails a PR that adds a high-severity dependency |
 | Dependabot | `.github/dependabot.yml` | Weekly updates for pip, npm, Docker, Compose and Actions |
@@ -186,7 +186,7 @@ can only read secrets (`roles/secretmanager.secretAccessor`).
 
 | Data | Treatment | Code |
 | --- | --- | --- |
-| API keys | Never logged at the edge or the origin; the edge logs only the identity type (`key` or `ip`) | `index.ts`, `api.py` |
+| API keys | Never logged at the edge or the origin; the edge logs the identity type (`key` or `ip`) and, for a key, the first 12 hex characters of its SHA-256 (`rl_key_id`) | `index.ts`, `api.py` |
 | Questions and answers | Stored with usage events only when `STORE_TRANSCRIPTS=true` (default false) | `service.py` `record_usage` |
 | Feedback | Stored in Postgres; without a database, only the rating and the comment length are written to the log, never the comment text | `api.py` `feedback` |
 | Errors | Sentry only when `SENTRY_DSN` is a URL, with `send_default_pii=False` | `api.py` `_init_sentry` |

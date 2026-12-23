@@ -229,7 +229,8 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - Logs: one JSON line per request with request id, status, and duration; the Worker
   logs cache status, origin, attempts, and rate-limit identity type (never keys).
 - Errors: Sentry (optional), with release `fastapi-assistant@<version>+<model>`.
-- Uptime: a 10-minute synthetic probe through the edge (`uptime.yml`).
+- Uptime: a synthetic probe through the edge (`uptime.yml`), scheduled every 10 minutes;
+  GitHub skips most scheduled runs, so a few a day arrive.
 
 ## 11. Security
 

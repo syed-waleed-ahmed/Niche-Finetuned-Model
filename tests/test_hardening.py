@@ -512,3 +512,20 @@ def test_version_is_consistent_across_package_metadata():
     assert fastapi_assistant.__version__ == version
     assert re.search(rf"^version: {re.escape(version)}$", citation, re.M)
     assert f"## [{version}]" in (root / "CHANGELOG.md").read_text(encoding="utf-8")
+
+
+def test_license_audit_lists_every_package_of_the_image():
+    """A new serving dependency needs its license checked before it ships.
+
+    Versions are left out on purpose: they move every week, a license hardly ever does.
+    """
+    import re
+    from pathlib import Path
+
+    root = Path(__file__).resolve().parent.parent
+    lock = (root / "requirements" / "serve.txt").read_text(encoding="utf-8")
+    audit = (root / "docs" / "legal" / "LICENSE_AUDIT.md").read_text(encoding="utf-8")
+    section = audit.split("\n## 6. ")[1].split("\n## 7. ")[0]
+    pinned = set(re.findall(r"^([a-z0-9-]+)==", lock, re.M))
+    listed = set(re.findall(r"^\| ([a-z0-9-]+) \|", section, re.M))
+    assert pinned and not pinned - listed, f"check the license of {sorted(pinned - listed)}"

@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.4.6] - 2026-12-24
+
 ### Fixed
 
 - The model card written for the Hugging Face Hub takes the parameter count from the base
@@ -645,7 +647,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.5...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...HEAD
+[2.4.6]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.4...v2.4.5
 [2.4.4]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.3...v2.4.4
 [2.4.3]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.2...v2.4.3

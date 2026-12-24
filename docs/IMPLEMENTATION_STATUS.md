@@ -1,6 +1,6 @@
 # Implementation status
 
-Last updated: 2026-12-24, for version 2.4.5. The Qwen
+Last updated: 2026-12-24, for version 2.4.6. The Qwen
 model release (#53) was deployed on 2026-11-15.
 Version 2.2.0 (tag `v2.2.0`) covers #13 to #36: since 2.1.0 the service runs as a
 public demo, the documentation is published as a website, the web UI was redesigned,
@@ -13,10 +13,13 @@ Version 2.4.2 (#104 to #110) updates the dependencies and corrects the documenta
 2.4.3 (#111) downloads the weights from a checked copy on GitHub first, and 2.4.4 (#112,
 #113) corrects the guides, the example settings and the license audit. Version 2.4.5
 (#115, #116) fixes the scoring of code in lists, the caching of cut-off answers, long
-chats and some error answers.
+chats and some error answers. Version 2.4.6 (#118 to #120) corrects the error rate that
+the alert and the dashboard use, and the sizes in the generated model card.
 
 | PR | Change |
 |---|---|
+| #119, #120 | An unhandled error counts as a 500; the error-rate alert and the dashboard's 5xx panel leave out the probe routes, whose 503 answers during a start could page without a failed request |
+| #118 | The generated model card takes the parameter count from the base model and the memory from the GGUF file |
 | #116 | A refused request whose input JSON cannot repeat gets its 422 instead of a 500 |
 | #115 | The scorer accepts valid code in lists, which corrects the published gain of the fine-tune to +0.096; an answer cut off by the time limit is not cached; a long chat goes on without its oldest turns; keys outside ASCII are refused with 401 or 403; comments in code are not headings for the search index |
 | #113 | `.env.example` and `CITATION.cff` name the current base model; the license audit covers every package in the image, and tests keep both current |

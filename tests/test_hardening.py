@@ -489,6 +489,23 @@ def test_published_model_card_shows_usage_comparison_and_limits(tmp_path, make_s
     assert "often wrong" in card and "/blob/main/MODEL_CARD.md" in card
 
 
+def test_published_model_card_takes_its_sizes_from_the_model(tmp_path, make_settings):
+    from fastapi_assistant.export import write_model_card
+
+    def card(base_model: str) -> str:
+        settings = make_settings(base_model_name=base_model)
+        path = write_model_card(tmp_path, settings=settings, version="v1", kind="gguf")
+        return path.read_text(encoding="utf-8")
+
+    assert "RAM for the weights" not in card("someone/a-model")
+    with (tmp_path / "model-Q4_K_M.gguf").open("wb") as gguf:
+        gguf.truncate(100_000_000)
+    assert "about 0.1 GB of RAM for the weights" in card("someone/a-model")
+
+    assert "A model of this size is often wrong" in card("someone/a-model")
+    assert "A model with 0.5B parameters is often wrong" in card("Qwen/Qwen2.5-Coder-0.5B-Instruct")
+
+
 def test_published_model_card_without_reports_has_no_evaluation(tmp_path, make_settings):
     from fastapi_assistant.export import write_model_card
 

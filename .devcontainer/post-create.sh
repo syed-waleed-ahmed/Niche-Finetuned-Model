@@ -21,7 +21,7 @@ Dev container ready.
   make lint                       ruff and mypy
   make worker-test web-test       Worker and web UI tests
 
-To serve the released model (downloads a 0.7 GB GGUF and compiles llama.cpp once):
+To serve the released model (downloads a 1 GB GGUF and compiles llama.cpp once):
 
   pip install -e ".[serve]"
   fastapi-assistant export env model-release.json > .env

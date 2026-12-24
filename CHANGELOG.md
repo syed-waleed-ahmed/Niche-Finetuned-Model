@@ -15,6 +15,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- The model card written for the Hugging Face Hub takes the parameter count from the base
+  model and the memory from the GGUF file. It still named the figures of the earlier
+  TinyLlama releases (1.1B parameters, 0.7 GB), and so did a few comments.
+
 ## [2.4.5] - 2026-12-24
 
 ### Fixed

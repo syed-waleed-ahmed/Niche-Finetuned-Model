@@ -98,6 +98,18 @@ def test_alert_rules_use_exported_metrics_and_labels():
         _check(f"alert {name}", expr, exported)
 
 
+def test_error_rates_leave_out_probes_and_scrapes():
+    # /ready answers 503 while an instance loads the model, and the startup probe asks every
+    # five seconds: deployments in quick succession looked like an outage to the alert.
+    queries = [q for q in _dashboard_queries() + _alert_queries() if "5.." in q[1]]
+    assert len(queries) == 2
+    for name, expr in queries:
+        selectors = re.findall(r"assistant_http_requests_total(\{[^}]*\})?", expr)
+        assert len(selectors) == 2, name
+        for selector in selectors:
+            assert 'route!~"/health|/ready|/metrics"' in selector, f"{name}: {expr}"
+
+
 def test_a_misspelt_metric_or_label_is_caught():
     exported = _exported()
     with pytest.raises(AssertionError, match="does not export"):

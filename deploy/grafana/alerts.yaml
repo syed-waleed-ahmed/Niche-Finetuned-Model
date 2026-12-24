@@ -11,9 +11,11 @@ groups:
   - name: fastapi-assistant
     rules:
       - alert: AssistantHighErrorRate
+        # Without the probe and scrape routes: /ready answers 503 while an instance loads
+        # the model, so a few deployments in a row would page without a failed request.
         expr: |
-          sum(rate(assistant_http_requests_total{status=~"5.."}[10m]))
-            / clamp_min(sum(rate(assistant_http_requests_total[10m])), 1e-9) > 0.05
+          sum(rate(assistant_http_requests_total{status=~"5..", route!~"/health|/ready|/metrics"}[10m]))
+            / clamp_min(sum(rate(assistant_http_requests_total{route!~"/health|/ready|/metrics"}[10m])), 1e-9) > 0.05
         for: 10m
         labels: { severity: page }
         annotations:

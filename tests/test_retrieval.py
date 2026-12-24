@@ -219,3 +219,31 @@ def test_index_loads_for_opt_in_even_when_rag_disabled(make_settings, tmp_path, 
     assert seen == {"rag_enabled": True}
     assert default["sources"] == []
     assert opted["sources"][0]["url"] == "https://d/cors/"
+
+
+def test_comments_in_code_are_not_headings():
+    page = DocPage(
+        url="u",
+        title="T",
+        markdown=(
+            "# T\n\n## Install\n\nCreate the environment and install the package:\n\n"
+            "```console\n# Create it\n$ python -m venv .venv\n## Activate it\n"
+            "$ source .venv/bin/activate\n```\n\nThen run the application as shown below.\n\n"
+            "````markdown\n```python\n# Not a heading either\n```\n# Still code\n````\n\n"
+            "## Next\n\n" + "More text follows here. " * 5
+        ),
+    )
+    chunks = chunk_pages([page])
+    assert [c.heading for c in chunks] == ["T > Install", "T > Next"]
+    assert "# Create it\n$ python -m venv .venv\n## Activate it" in chunks[0].text
+    assert chunks[0].text.count("```") % 2 == 0
+
+
+def test_a_page_title_is_not_taken_from_code(tmp_path: Path):
+    docs = tmp_path / "docs" / "en" / "docs"
+    docs.mkdir(parents=True)
+    (docs / "run.md").write_text(
+        "```python\n# main.py\nx = 1\n```\n\n# Run a Server\n\n" + "Some text. " * 30,
+        encoding="utf-8",
+    )
+    assert [p.title for p in load_doc_pages(tmp_path)] == ["Run a Server"]

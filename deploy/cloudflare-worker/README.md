@@ -72,7 +72,9 @@ The cache is shared across users, but only the origin can validate a key. So:
   `KEY_VERIFIED_TTL_SECONDS`) only after the origin returned 2xx for that key, so a
   revoked key loses cache access within that TTL. With `REQUIRE_API_KEY=false` hits
   are served to anyone.
-- Only `200` JSON responses up to 64 KB are stored. Error responses never are.
+- Only `200` JSON responses up to 64 KB are stored. Error responses never are, and
+  neither is an answer the origin marks `Cache-Control: no-store` because its time
+  limit cut it off.
 - Cache hits are answered at the edge and carry no origin CORS headers.
 
 ## Upstash command budget per request

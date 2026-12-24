@@ -159,6 +159,22 @@ describe("shared answer cache", () => {
     ]);
   });
 
+  it("does not store an answer the origin marks no-store, but remembers the key", async () => {
+    const redis = new FakeRedis();
+    const cut = { answer: "Thirty", finish_reason: "timeout" };
+    const origin = mockFetch({
+      [ORIGIN_0]: () => json(cut, 200, { "cache-control": "no-store" }),
+    });
+    const h = harness({ fetch: origin.fetch, redis });
+
+    const res = await h.run(post("/generate", QUESTION, KEY));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual(cut);
+    await h.ctx.flush();
+    expect(redis.store.has(await generateKey())).toBe(false);
+    expect(redis.store.get(`kv:${ABC_KEY_ID}`)).toBe("1");
+  });
+
   it("stores the answer and the key marker on a 200 miss, then hits regardless of key order", async () => {
     const redis = new FakeRedis();
     const origin = mockFetch({ [ORIGIN_0]: () => json(ANSWER) });

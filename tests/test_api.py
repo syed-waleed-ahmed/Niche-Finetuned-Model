@@ -209,6 +209,19 @@ def test_metrics_token(make_settings, fake_engine):
         assert ok.status_code == 200
 
 
+def test_secrets_outside_ascii_are_refused_and_not_an_error(make_settings, fake_engine):
+    wrong = "schl\u00fcssel".encode()
+    cases = [
+        ({"api_key": "k"}, "/v1/models", {"X-API-Key": wrong}, 401),
+        ({"metrics_token": "m3trics"}, "/metrics", {"Authorization": b"Bearer " + wrong}, 401),
+        ({"origin_shared_secret": "edge-only"}, "/v1/models", {"X-Origin-Secret": wrong}, 403),
+    ]
+    for overrides, path, headers, status in cases:
+        app = create_app(settings=make_settings(**overrides), engine=fake_engine)
+        with TestClient(app, raise_server_exceptions=False) as client:
+            assert client.get(path, headers=headers).status_code == status, path
+
+
 def test_metrics_can_be_disabled(make_settings, fake_engine):
     app = create_app(settings=make_settings(enable_metrics=False), engine=fake_engine)
     with TestClient(app) as client:

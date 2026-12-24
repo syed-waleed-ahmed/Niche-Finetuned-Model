@@ -381,6 +381,8 @@ async function handle(
       upstream.status === 200 &&
       cached === null &&
       isJsonContentType(upstream.headers.get("content-type")) &&
+      // Set by the origin on an answer that its time limit cut off.
+      !/\bno-store\b/i.test(upstream.headers.get("cache-control") ?? "") &&
       declaredLength <= config.maxCachedBodyBytes
     ) {
       const buffered = await upstream.arrayBuffer();

@@ -225,11 +225,13 @@ still often wrong: live, it has described a header as a query parameter and
 over-complicated a 201 response, and code that parses can still be wrong (the
 [model card](MODEL_CARD.md#limitations-and-risks) has more). On the Kaggle GPU
 (`transformers`, fp16) the fine-tune scored 0.672 against 0.558 for the base
-Qwen2.5-Coder-1.5B-Instruct (+0.114), with the scorer of the training run. The
-current scorer, which pairs code fences since #47, scores the same base answers 0.570
-and leaves the fine-tune at 0.672, so the gain is +0.102. In the CI eval gate
-(llama.cpp), the previous release scored 0.546 against 0.402 for the base TinyLlama
-(#33).
+Qwen2.5-Coder-1.5B-Instruct (+0.114), with the scorer of the training run. That
+scorer counted some valid code of the base model as broken: it did not always pair
+code fences (fixed in #47) and did not remove the indentation of code inside a list
+(fixed in 2.4.5). The current scorer gives the same base answers 0.576 and leaves the
+fine-tune at 0.672, so the gain is +0.096 (95% interval 0.051 to 0.141). In the CI
+eval gate (llama.cpp), the previous release scored 0.546 against 0.402 for the base
+TinyLlama (#33).
 
 Retrieval was measured on the base TinyLlama only, on a laptop CPU
 (`eval/baseline-rag.json`, re-scored with the current scorer): keyword recall rose

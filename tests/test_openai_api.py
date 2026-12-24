@@ -7,6 +7,7 @@ import json
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
+from fastapi_assistant.engines.base import StreamEvent
 from fastapi_assistant.prompts import SYSTEM_PROMPT
 from fastapi_assistant.storage import MemoryStore
 from tests.conftest import FakeEngine
@@ -124,3 +125,77 @@ def test_feedback_recorded(make_settings, fake_engine):
 
 def test_feedback_rejects_bad_rating(client):
     assert client.post("/v1/feedback", json={"request_id": "r", "rating": 5}).status_code == 400
+
+
+def _history(answer: str, pairs: int) -> list[dict]:
+    turns: list[dict] = []
+    for i in range(pairs):
+        turns += [
+            {"role": "user", "content": f"q{i}"},
+            {"role": "assistant", "content": f"a{i} {answer}"},
+        ]
+    return [*turns, {"role": "user", "content": "final"}]
+
+
+def _ask(settings, engine: FakeEngine, messages: list[dict]):
+    with TestClient(create_app(settings=settings, engine=engine)) as client:
+        return client.post("/v1/chat/completions", json={"messages": messages})
+
+
+def test_a_long_chat_goes_on_without_its_oldest_turns(make_settings):
+    engine = FakeEngine()
+    # What is left out does not count: only the last 6 messages reach the model.
+    resp = _ask(make_settings(), engine, _history("x" * 1000, 12))
+    assert resp.status_code == 200
+    assert [m["content"][:5] for m in engine.calls[0]["messages"][1:]] == [
+        "q10",
+        "a10 x",
+        "q11",
+        "a11 x",
+        "final",
+    ]
+
+
+def test_oldest_turns_are_dropped_until_the_chat_fits(make_settings):
+    engine = FakeEngine()
+    resp = _ask(make_settings(), engine, _history("x" * 4000, 3))
+    assert resp.status_code == 200
+    assert [m["content"][:5] for m in engine.calls[0]["messages"][1:]] == ["q2", "a2 xx", "final"]
+
+
+def test_a_message_that_is_too_long_alone_is_refused(make_settings):
+    messages = [{"role": "user", "content": "x" * 6001}]
+    resp = _ask(make_settings(), FakeEngine(), messages)
+    assert resp.status_code == 400
+    assert "too long" in resp.json()["error"]["message"]
+
+
+def test_oldest_turns_are_dropped_until_the_tokens_fit(make_settings):
+    class SmallWindow(FakeEngine):
+        def context_window(self) -> int:
+            return 100
+
+        def count_prompt_tokens(self, messages) -> int:
+            return 40 * (len(messages) - 1)
+
+    engine = SmallWindow()
+    resp = _ask(make_settings(), engine, _history("short", 3))
+    assert resp.status_code == 200
+    assert [m["content"] for m in engine.calls[0]["messages"][1:]] == ["final"]
+
+
+def test_an_answer_cut_off_by_the_time_limit_is_not_for_caches(make_settings):
+    class TimesOut(FakeEngine):
+        def stream(self, messages, params, cancel=None):
+            yield StreamEvent(delta="Half an")
+            yield StreamEvent(finish_reason="timeout", prompt_tokens=7, completion_tokens=2)
+
+    for engine, expected in ((TimesOut(), "no-store"), (FakeEngine(), None)):
+        with TestClient(create_app(settings=make_settings(), engine=engine)) as client:
+            native = client.post("/generate", json={"question": "hi"})
+            chat = client.post(
+                "/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}]}
+            )
+        assert native.status_code == chat.status_code == 200
+        assert native.headers.get("cache-control") == expected
+        assert chat.headers.get("cache-control") == expected

@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -126,8 +127,8 @@ def _card_usage(kind: str, repo_id: str, version: str, base_model: str, folder: 
     question = json.dumps(_EXAMPLE_QUESTION)
     stop = json.dumps(list(STOP_SEQUENCES))
     if kind == "gguf":
-        ggufs = sorted(p.name for p in folder.glob("*.gguf"))
-        filename = ggufs[0] if ggufs else "model-Q4_K_M.gguf"
+        ggufs = sorted(folder.glob("*.gguf"))
+        filename = ggufs[0].name if ggufs else "model-Q4_K_M.gguf"
         code = [
             "from huggingface_hub import hf_hub_download",
             "from llama_cpp import Llama",
@@ -148,9 +149,14 @@ def _card_usage(kind: str, repo_id: str, version: str, base_model: str, folder: 
             ")",
             'print(answer["choices"][0]["message"]["content"])',
         ]
+        ram = (
+            f" (about {ggufs[0].stat().st_size / 1e9:.1f} GB of RAM for the weights)"
+            if ggufs
+            else ""
+        )
         intro = (
             "With [llama-cpp-python](https://github.com/abetlen/llama-cpp-python); a CPU is"
-            " enough (about 0.7 GB of RAM for the weights):"
+            f" enough{ram}:"
         )
     else:
         code = [
@@ -222,6 +228,8 @@ def write_model_card(
         " a single GGUF file for llama.cpp."
     )
     markers = ", ".join(f"`{m}`" for m in STOP_SEQUENCES)
+    parameters = re.search(r"\d+(?:\.\d+)?B\b", base_model)
+    size = f"with {parameters.group()} parameters" if parameters else "of this size"
     lines = [
         "---",
         "language:",
@@ -278,7 +286,7 @@ def write_model_card(
         "Short answers to FastAPI questions, each with a minimal code example, for developers"
         " who can check them.",
         "",
-        "- At 1.1B parameters it is often wrong, including in code that parses: it invents"
+        f"- A model {size} is often wrong, including in code that parses: it invents"
         " parameters and APIs and states them confidently. Check answers against the"
         " FastAPI documentation.",
         "- Generated code is untrusted. Review it, and run it only in a sandbox.",

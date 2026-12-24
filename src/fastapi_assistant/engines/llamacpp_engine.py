@@ -1,7 +1,7 @@
 """llama.cpp backend: a merged, quantized GGUF model on CPU.
 
-This is the production default. A 1B-parameter model quantized to Q4_K_M is about
-0.7 GB and generates several times faster than fp32 torch on the same CPU, which
+This is the production default. The 1.5B-parameter model quantized to Q4_K_M is about
+1 GB and generates several times faster than fp32 torch on the same CPU, which
 is what makes free-tier CPU instances viable. The chat template embedded in the
 GGUF (written by llama.cpp's converter from the tokenizer) is applied by
 ``create_chat_completion``, so the prompt format matches training.

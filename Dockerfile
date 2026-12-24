@@ -87,7 +87,7 @@ RUN if [ "$BAKE_RAG_INDEX" = "true" ]; then \
         fastapi-assistant rag build --target local --workdir /tmp/fastapi-docs \
         && rm -rf /tmp/fastapi-docs; \
     fi
-# Optional: bake the GGUF weights (about 0.7 GB) for faster cold starts.
+# Optional: bake the GGUF weights (about 1 GB) for faster cold starts.
 RUN if [ "$BAKE_MODEL" = "true" ]; then \
         python -c "from huggingface_hub import hf_hub_download as d; d('${GGUF_REPO_ID}', '${GGUF_FILENAME}', revision='${GGUF_REVISION}')"; \
     fi

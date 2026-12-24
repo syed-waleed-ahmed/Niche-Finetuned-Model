@@ -4,7 +4,7 @@
 #   scripts/export_gguf.sh MERGED_DIR OUT_DIR [QUANT]
 #
 # MERGED_DIR comes from `fastapi-assistant export merge --out MERGED_DIR`.
-# QUANT defaults to Q4_K_M (about 0.7 GB for a 1.1B model, small quality loss).
+# QUANT defaults to Q4_K_M (about 1 GB for a 1.5B model, small quality loss).
 # Linux/macOS; needs git, cmake, a C++ compiler, and torch + transformers +
 # sentencepiece already installed (true on Kaggle and in the training extra).
 # The converter embeds the tokenizer's chat template in the GGUF, so the served

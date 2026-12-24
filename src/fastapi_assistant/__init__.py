@@ -1,7 +1,7 @@
 """FastAPI Niche Assistant.
 
-A LoRA fine-tuned TinyLlama model specialized in the FastAPI framework, packaged
-as an installable, testable, and containerizable inference service.
+A LoRA fine-tune of a small code model (Qwen2.5-Coder) for questions about the FastAPI
+framework, packaged as an installable, testable, and containerizable inference service.
 """
 
 __all__ = ["__version__"]

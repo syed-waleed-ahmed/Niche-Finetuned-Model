@@ -29,6 +29,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   although the service uses only the last six messages.
 - An API key, metrics token or origin secret with characters outside ASCII is refused with
   401 or 403 instead of an internal error.
+- A request with half of a character (`"\ud800"`) or a number such as `NaN` gets the usual
+  422 with the reason. The answer repeated the input, which JSON cannot hold, and became
+  an internal error.
 - Comments in the code of a documentation page are no longer taken as headings. They split
   the code into separate passages of the search index.
 

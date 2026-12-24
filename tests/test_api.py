@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
@@ -141,6 +142,21 @@ def test_generate_model_not_ready_returns_503(make_settings):
 def test_generate_validation_error(client):
     resp = client.post("/generate", json={"question": ""})  # violates min_length
     assert resp.status_code == 422
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        r'{"question": "half a character: \ud800"}',
+        '{"question": "hi", "temperature": NaN}',
+        '{"question": "hi", "max_new_tokens": Infinity}',
+    ],
+)
+def test_input_that_json_cannot_repeat_is_still_a_validation_error(client, body):
+    resp = client.post("/generate", content=body, headers={"content-type": "application/json"})
+
+    assert resp.status_code == 422
+    assert resp.json()["detail"][0]["loc"][0] == "body"
 
 
 def test_generate_rejects_out_of_range_tokens(client):

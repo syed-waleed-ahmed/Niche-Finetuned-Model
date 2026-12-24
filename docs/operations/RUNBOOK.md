@@ -291,7 +291,7 @@ The names come from `src/fastapi_assistant/metrics.py`.
 | `assistant_generation_errors_total` | counter | 0 | Any increase. Find the matching `Generation failed` log line. |
 | `assistant_admission_rejections_total` | counter, `reason` = `queue_full` or `queue_timeout` | 0 | Any sustained rate (the `AssistantSaturated` rule) |
 | `assistant_prompt_too_long_total` | counter | Rare | A rising count: clients send prompts that do not fit the 2,048-token context. Each gets `400 context_length_exceeded`. A client bug or probing, not a server fault. |
-| `assistant_http_requests_total` | counter, `route`, `method`, `status` | 5xx near 0 | 5xx above 5% of requests (the `AssistantHighErrorRate` rule) |
+| `assistant_http_requests_total` | counter, `route`, `method`, `status` | 5xx near 0, apart from `/ready`, which answers 503 while an instance loads the model | 5xx above 5% of requests, without `/health`, `/ready` and `/metrics` (the `AssistantHighErrorRate` rule) |
 | `assistant_http_request_duration_seconds` | histogram, `route` | Time to response headers (for streams, until the stream starts); about queue wait plus generation time for blocking calls | Much larger than queue wait plus generation time: time is lost elsewhere (tokenizing, retrieval, the database) |
 | `assistant_prompt_tokens_total`, `assistant_completion_tokens_total` | counters | | Sudden growth with no matching traffic change |
 | `assistant_retrieval_duration_seconds` | histogram | Only when a request sets `use_retrieval` | p95 of several seconds |

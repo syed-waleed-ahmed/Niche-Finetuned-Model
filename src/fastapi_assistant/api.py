@@ -245,10 +245,18 @@ def create_app(
                     headers={"x-request-id": request_id, **_SECURITY_HEADERS},
                 )
 
+        def count(status: int) -> float:
+            elapsed = time.perf_counter() - start
+            route = getattr(request.scope.get("route"), "path", "unmatched")
+            metrics.requests.labels(route=route, method=request.method, status=str(status)).inc()
+            metrics.request_seconds.labels(route=route).observe(elapsed)
+            return round(elapsed * 1000, 2)
+
         try:
             response = await call_next(request)
         except Exception:
-            duration_ms = round((time.perf_counter() - start) * 1000, 2)
+            # Starlette answers 500 outside this middleware, so it is counted here.
+            duration_ms = count(500)
             log.exception(
                 "Unhandled request error",
                 extra={
@@ -259,14 +267,7 @@ def create_app(
                 },
             )
             raise
-        elapsed = time.perf_counter() - start
-        duration_ms = round(elapsed * 1000, 2)
-        route = request.scope.get("route")
-        route_label = getattr(route, "path", "unmatched")
-        metrics.requests.labels(
-            route=route_label, method=request.method, status=str(response.status_code)
-        ).inc()
-        metrics.request_seconds.labels(route=route_label).observe(elapsed)
+        duration_ms = count(response.status_code)
         response.headers["x-request-id"] = request_id
         response.headers["x-process-time-ms"] = f"{duration_ms:.2f}"
         for name, value in _SECURITY_HEADERS.items():

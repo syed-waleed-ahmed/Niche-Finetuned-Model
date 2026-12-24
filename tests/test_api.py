@@ -217,6 +217,21 @@ def test_metrics_endpoint(client):
     assert "assistant_queue_depth 0.0" in text
 
 
+def test_an_unhandled_error_is_counted_as_a_500(make_settings, fake_engine):
+    # The error-rate alert reads this counter, so a crash that is only logged goes unseen.
+    app = create_app(settings=make_settings(), engine=fake_engine)
+
+    @app.get("/broken")
+    def broken():
+        raise RuntimeError("unexpected")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/broken").status_code == 500
+        text = client.get("/metrics").text
+    assert 'assistant_http_requests_total{method="GET",route="/broken",status="500"} 1.0' in text
+    assert 'assistant_http_request_duration_seconds_count{route="/broken"} 1.0' in text
+
+
 def test_metrics_token(make_settings, fake_engine):
     app = create_app(settings=make_settings(metrics_token="m3trics"), engine=fake_engine)
     with TestClient(app) as client:

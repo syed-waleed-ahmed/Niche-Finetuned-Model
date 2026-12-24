@@ -20,6 +20,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The model card written for the Hugging Face Hub takes the parameter count from the base
   model and the memory from the GGUF file. It still named the figures of the earlier
   TinyLlama releases (1.1B parameters, 0.7 GB), and so did a few comments.
+- A request that ends in an unhandled error counts as a 500 in
+  `assistant_http_requests_total`. It was only logged, so the error-rate alert and the
+  dashboard never saw it.
+- The error-rate alert and the dashboard's 5xx panel leave out `/health`, `/ready` and
+  `/metrics`. A starting instance answers its startup probe with 503 until the model is
+  loaded, so deployments in quick succession could page without a failed request.
 
 ## [2.4.5] - 2026-12-24
 

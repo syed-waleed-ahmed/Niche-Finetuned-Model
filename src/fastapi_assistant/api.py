@@ -755,7 +755,13 @@ def create_app(
 def jsonable_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
     from fastapi.encoders import jsonable_encoder
 
-    return jsonable_encoder(exc.errors())
+    errors = jsonable_encoder(exc.errors())
+    for error in errors:
+        try:
+            json.dumps(error.get("input"), ensure_ascii=False, allow_nan=False).encode()
+        except ValueError:  # NaN or half of a surrogate pair: JSON cannot repeat it
+            del error["input"]
+    return errors
 
 
 app: FastAPI  # ``fastapi_assistant.api:app``, built on first access below

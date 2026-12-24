@@ -110,6 +110,13 @@ def test_error_rates_leave_out_probes_and_scrapes():
             assert 'route!~"/health|/ready|/metrics"' in selector, f"{name}: {expr}"
 
 
+def test_the_error_panel_shows_zero_while_nothing_fails():
+    # A new instance has no 5xx series before its first failure and no request series before
+    # its first request. The bare ratio is empty then, and the panel would show "No data".
+    (expr,) = [e for title, e in _dashboard_queries() if title == "5xx ratio"]
+    assert expr.endswith(", 1e-9) or vector(0)")
+
+
 def test_a_misspelt_metric_or_label_is_caught():
     exported = _exported()
     with pytest.raises(AssertionError, match="does not export"):

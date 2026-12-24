@@ -25,7 +25,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   dashboard never saw it.
 - The error-rate alert and the dashboard's 5xx panel leave out `/health`, `/ready` and
   `/metrics`. A starting instance answers its startup probe with 503 until the model is
-  loaded, so deployments in quick succession could page without a failed request.
+  loaded, so deployments in quick succession could page without a failed request. The
+  panel shows 0% while nothing fails.
 
 ## [2.4.5] - 2026-12-24
 

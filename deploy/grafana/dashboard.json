@@ -131,7 +131,7 @@
       "targets": [
         {
           "refId": "A",
-          "expr": "sum(rate(assistant_http_requests_total{status=~\"5..\", route!~\"/health|/ready|/metrics\"}[5m])) / clamp_min(sum(rate(assistant_http_requests_total{route!~\"/health|/ready|/metrics\"}[5m])), 1e-9)",
+          "expr": "sum(rate(assistant_http_requests_total{status=~\"5..\", route!~\"/health|/ready|/metrics\"}[5m])) / clamp_min(sum(rate(assistant_http_requests_total{route!~\"/health|/ready|/metrics\"}[5m])), 1e-9) or vector(0)",
           "legendFormat": "",
           "datasource": {
             "type": "prometheus",

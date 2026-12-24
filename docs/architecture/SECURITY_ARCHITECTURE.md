@@ -124,7 +124,7 @@ Each limit stops a class of abuse before it reaches the expensive step.
 | Request body | 65,536 bytes, declared and streamed | Edge and origin | `src/body.ts`, `limits.py` |
 | Rate limit | 20 per minute per key, 10 per minute per IP | Edge, Redis or per isolate | `src/ratelimit.ts` |
 | Schema | Up to 100 messages of up to 8,000 characters; `max_tokens` up to 1,024; question up to 4,000 characters | Origin | `schemas.py` |
-| Conversation | Up to 6,000 characters (`MAX_INPUT_CHARS`), last 6 turns | Origin | `api.py`, `prompts.py` |
+| Conversation | The last 6 messages, at most 6,000 characters (`MAX_INPUT_CHARS`); older ones are left out, and a single question over the limit is refused | Origin | `api.py`, `prompts.py` |
 | System prompt | Client system messages are dropped; the service's own prompt is always used | Origin | `prompts.py` `normalize_chat` |
 | Prompt tokens | Must leave 16 tokens of the 2,048-token context; answer clamped to the room left | Origin, before admission | `engines/base.py` `fit` |
 | Concurrency | 1 generation per instance, 3 waiting, 60 s queue timeout | Origin | `admission.py`, `service.yaml` |

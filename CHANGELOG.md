@@ -15,6 +15,28 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- The evaluation counted valid code as broken when it stood in a numbered list, because
+  the indentation of the list was taken as part of the code. The base model writes such
+  lists and the fine-tune does not, so the published gain of the fine-tune was too high:
+  it is +0.096 (95% interval 0.051 to 0.141, better on 81 of 108 questions) instead of
+  +0.102. The gain in code validity alone (+0.077) is no longer clear. The fine-tune's own
+  scores and the release gate do not change.
+- An answer cut off by the time limit is no longer served from the edge cache for the
+  next 24 hours. The API marks it `Cache-Control: no-store`, and the Worker respects that.
+- A long chat goes on without its oldest turns. It ended with "Conversation is too long",
+  although the service uses only the last six messages.
+- An API key, metrics token or origin secret with characters outside ASCII is refused with
+  401 or 403 instead of an internal error.
+- Comments in the code of a documentation page are no longer taken as headings. They split
+  the code into separate passages of the search index.
+
+### Added
+
+- `scripts/paired_bootstrap.py --rescore` scores the committed answers again with the
+  current scorer, so the published gain can be reproduced.
+
 ## [2.4.4] - 2026-12-23
 
 ### Fixed

@@ -15,7 +15,6 @@ Routes:
 
 from __future__ import annotations
 
-import hmac
 import json
 import logging
 import time
@@ -34,13 +33,13 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import __version__
 from .admission import AdmissionController, AdmissionRejected, QueueFullError
-from .auth import Authenticator, AuthError, extract_api_key
+from .auth import Authenticator, AuthError, extract_api_key, secrets_match
 from .config import Settings, get_settings
 from .engines import Engine, ModelNotReadyError, create_engine
 from .engines.base import PromptTooLongError
 from .limits import BodySizeLimitMiddleware
 from .metrics import Metrics
-from .prompts import build_messages, normalize_chat
+from .prompts import build_messages, normalize_chat, without_oldest_turn
 from .retrieval import Passage, Retriever, create_retriever
 from .schemas import (
     ChatChoice,
@@ -95,6 +94,16 @@ def _sse(data: Any, event: str | None = None) -> str:
     payload = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
     prefix = f"event: {event}\n" if event else ""
     return f"{prefix}data: {payload}\n\n"
+
+
+def _mark_unfinished(response: Response, reason: str) -> None:
+    """Keep an answer that was cut off out of every cache.
+
+    How far a generation gets within its time limit depends on the load, so the next
+    request may well get the whole answer.
+    """
+    if reason in ("timeout", "cancelled"):
+        response.headers["Cache-Control"] = "no-store"
 
 
 def _openai_finish(reason: str) -> Literal["stop", "length"]:
@@ -229,7 +238,7 @@ def create_app(
 
         if settings.origin_shared_secret and request.url.path not in _OPEN_PATHS:
             supplied = request.headers.get("x-origin-secret", "")
-            if not hmac.compare_digest(supplied, settings.origin_shared_secret):
+            if not secrets_match(supplied, settings.origin_shared_secret):
                 return JSONResponse(
                     {"detail": "Direct origin access is not allowed"},
                     status_code=403,
@@ -398,7 +407,7 @@ def create_app(
             raise HTTPException(status_code=404, detail="Not Found")
         if settings.metrics_token:
             token = extract_api_key(None, authorization) or ""
-            if not hmac.compare_digest(token, settings.metrics_token):
+            if not secrets_match(token, settings.metrics_token):
                 raise HTTPException(status_code=401, detail="Invalid metrics token")
         body, content_type = metrics.render()
         return Response(content=body, media_type=content_type)
@@ -422,6 +431,7 @@ def create_app(
     async def generate(
         payload: GenerateRequest,
         request: Request,
+        response: Response,
         background: BackgroundTasks,
         principal: Principal = Depends(require_principal),
     ):
@@ -521,6 +531,7 @@ def create_app(
                 answer=result.text,
             ),
         )
+        _mark_unfinished(response, result.finish_reason)
         return GenerateResponse(
             question=payload.question,
             answer=result.text,
@@ -552,6 +563,7 @@ def create_app(
     async def chat_completions(
         payload: ChatCompletionRequest,
         request: Request,
+        response: Response,
         background: BackgroundTasks,
         principal: Principal = Depends(require_principal),
     ):
@@ -559,26 +571,39 @@ def create_app(
         request_id = request.state.request_id
         started = time.perf_counter()
         raw = [m.model_dump() for m in payload.messages]
-        if sum(len(m["content"]) for m in raw) > settings.max_input_chars:
-            raise HTTPException(status_code=400, detail="Conversation is too long")
         last_user = next((m["content"] for m in reversed(raw) if m["role"] == "user"), "")
+        if len(last_user) > settings.max_input_chars:
+            raise HTTPException(
+                status_code=400,
+                detail=f"The message is too long (at most {settings.max_input_chars:,} characters)",
+            )
         passages = await service.retrieve(last_user) if last_user else []
         try:
             messages = normalize_chat(
-                raw, max_turns=settings.max_chat_turns, context=service.context(passages)
+                raw,
+                max_turns=settings.max_chat_turns,
+                max_chars=settings.max_input_chars,
+                context=service.context(passages),
             )
         except ValueError as exc:
             raise HTTPException(
                 status_code=400, detail="The conversation must end with a user message"
             ) from exc
-        params = await service.fit(
-            messages,
-            service.params(
-                payload.max_completion_tokens or payload.max_tokens,
-                payload.temperature,
-                payload.top_p,
-            ),
+        wanted = service.params(
+            payload.max_completion_tokens or payload.max_tokens,
+            payload.temperature,
+            payload.top_p,
         )
+        while True:
+            try:
+                params = await service.fit(messages, wanted)
+                break
+            except PromptTooLongError:
+                # A long chat goes on without its oldest turns.
+                shorter = without_oldest_turn(messages)
+                if len(shorter) == len(messages):
+                    raise
+                messages = shorter
         completion_id = f"chatcmpl-{request_id}"
         created = int(time.time())
 
@@ -679,6 +704,7 @@ def create_app(
                 answer=result.text,
             ),
         )
+        _mark_unfinished(response, result.finish_reason)
         return ChatCompletionResponse(
             id=completion_id,
             created=created,

@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import importlib.util
 import json
+from dataclasses import asdict
+from pathlib import Path
 
 import pytest
 
@@ -176,3 +179,43 @@ def test_eval_with_retrieval_attaches_docs_like_serving():
     user = engine.calls[0]["messages"][-1]["content"]
     assert user == "q?\n\nContext:\ncode ctx\n\n[1] Status codes\nUse status_code=201."
     assert report["meta"]["retrieval"] is True
+
+
+def test_code_in_a_list_is_read_as_markdown_shows_it():
+    # The base model numbers its steps and indents their code; rendered, the block
+    # starts at the margin.
+    answer = (
+        "1. Create the app:\n\n   ```python\n   app = FastAPI()\n   if app:\n       run()\n   ```"
+    )
+    assert extract_code_blocks(answer) == ["app = FastAPI()\nif app:\n    run()\n"]
+    assert code_validity(answer) == 1.0
+
+
+def test_only_the_indentation_of_the_fence_is_removed():
+    # Pasted from the page, this block is still an IndentationError.
+    assert code_validity("```python\n    x = 1\n```") == 0.0
+    # A line with less indentation than its fence keeps all of its text.
+    assert extract_code_blocks("   ```\n x = 1\n   y = 2\n   ```") == ["x = 1\ny = 2\n"]
+
+
+def test_paired_bootstrap_can_score_the_stored_answers_again(tmp_path, capsys):
+    root = Path(__file__).resolve().parents[1]
+    spec = importlib.util.spec_from_file_location(
+        "paired_bootstrap", root / "scripts" / "paired_bootstrap.py"
+    )
+    script = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(script)
+    items = load_eval_items(root / "data" / "fastapi_qa_eval.jsonl", limit=2)
+    # The scores in the file are those of the scorer that wrote it.
+    paths = []
+    for name, answer in (("good", None), ("bad", "no idea")):
+        rows = [
+            {**asdict(score_answer(item, answer or item.output)), "score": 0.5} for item in items
+        ]
+        paths.append(tmp_path / f"{name}.json")
+        paths[-1].write_text(json.dumps({"items": rows}), encoding="utf-8")
+    script.main(str(paths[0]), str(paths[1]))
+    assert "score           n=2    difference +0.0000" in capsys.readouterr().out
+    script.main(str(paths[0]), str(paths[1]), rescore=True)
+    out = capsys.readouterr().out
+    assert "better 2, worse 0" in out.split("score", 1)[1].splitlines()[0]

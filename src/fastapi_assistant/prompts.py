@@ -66,17 +66,32 @@ def build_messages(question: str, context: str | None = None) -> list[dict[str, 
     ]
 
 
+def without_oldest_turn(messages: Sequence[dict[str, str]]) -> list[dict[str, str]]:
+    """``messages`` without the oldest user message and the replies to it.
+
+    A leading system message is kept. The result is the same list if only one user
+    message is left.
+    """
+    users = [i for i, m in enumerate(messages) if m["role"] == "user"]
+    if len(users) < 2:
+        return list(messages)
+    return [*messages[: users[0]], *messages[users[1] :]]
+
+
 def normalize_chat(
     messages: Sequence[Mapping[str, str]],
     *,
     max_turns: int,
+    max_chars: int | None = None,
     context: str | None = None,
 ) -> list[dict[str, str]]:
     """Turn a client-supplied conversation into the trained format.
 
     * The service's own system prompt is always used; client system messages are
       dropped, since the model was trained with exactly one system prompt.
-    * Only the most recent ``max_turns`` user/assistant messages are kept.
+    * Only the most recent ``max_turns`` user/assistant messages are kept, and of
+      these the oldest are left out while all together exceed ``max_chars``. The last
+      user message is always kept.
     * Optional context (for example retrieved documentation) is attached to the
       final user message in the same layout used for training examples.
 
@@ -93,6 +108,11 @@ def normalize_chat(
         turns.pop(0)
     if not turns or turns[-1]["role"] != "user":
         raise ValueError("The conversation must end with a user message")
+    while max_chars is not None and sum(len(t["content"]) for t in turns) > max_chars:
+        shorter = without_oldest_turn(turns)
+        if len(shorter) == len(turns):
+            break
+        turns = shorter
     turns[-1] = {"role": "user", "content": format_user_content(turns[-1]["content"], context)}
     return [{"role": "system", "content": SYSTEM_PROMPT}, *turns]
 

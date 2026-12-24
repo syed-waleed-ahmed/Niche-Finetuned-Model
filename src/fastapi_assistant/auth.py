@@ -34,6 +34,14 @@ def extract_api_key(x_api_key: str | None, authorization: str | None) -> str | N
     return None
 
 
+def secrets_match(supplied: str, expected: str) -> bool:
+    """Compare two secrets in constant time.
+
+    ``hmac.compare_digest`` refuses text outside ASCII, which any client can send.
+    """
+    return hmac.compare_digest(supplied.encode("utf-8"), expected.encode("utf-8"))
+
+
 class _TTLCache:
     """Tiny thread-safe TTL cache for key lookups (positive and negative)."""
 
@@ -88,7 +96,7 @@ class Authenticator:
             if self._allow_anonymous:
                 return ANONYMOUS
             raise AuthError("Missing API key")
-        if self._static_key and hmac.compare_digest(key, self._static_key):
+        if self._static_key and secrets_match(key, self._static_key):
             return STATIC_KEY_PRINCIPAL
         if self._store is not None:
             key_hash = hash_api_key(key)

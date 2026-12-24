@@ -1,12 +1,16 @@
 """Paired bootstrap of two evaluation reports over the same items.
 
     python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json \
-        eval/reference/gate1-base-qwen.json
+        eval/reference/gate1-base-qwen.json [--rescore]
 
 The first report minus the second, per item: the mean difference and a 95%
 interval from 10,000 resamples of the items. The interval covers which items
 were sampled, not training variance: every report here comes from one
-training run with one seed. Standard library only.
+training run with one seed.
+
+The scores are those stored in the reports, from the scorer of the run that wrote
+them. ``--rescore`` scores the stored answers again with the current scorer (this
+needs the package to be installed).
 """
 
 from __future__ import annotations
@@ -14,16 +18,24 @@ from __future__ import annotations
 import json
 import random
 import sys
+from dataclasses import asdict
 from pathlib import Path
 from statistics import fmean
 
 RESAMPLES = 10_000
 METRICS = ("score", "keyword_recall", "code_valid", "rouge_l")
+EVAL_SET = Path(__file__).resolve().parents[1] / "data" / "fastapi_qa_eval.jsonl"
 
 
-def load(path: str) -> dict[str, dict]:
+def load(path: str, rescore: bool = False) -> dict[str, dict]:
     report = json.loads(Path(path).read_text(encoding="utf-8"))
-    return {item["id"]: item for item in report["items"]}
+    rows = {item["id"]: item for item in report["items"]}
+    if rescore:
+        from fastapi_assistant.evaluation import load_eval_items, score_answer
+
+        questions = {item.id: item for item in load_eval_items(EVAL_SET)}
+        rows = {i: asdict(score_answer(questions[i], r["answer"])) for i, r in rows.items()}
+    return rows
 
 
 def interval(deltas: list[float], seed: int = 0) -> tuple[float, float]:
@@ -32,8 +44,8 @@ def interval(deltas: list[float], seed: int = 0) -> tuple[float, float]:
     return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
 
 
-def main(first_path: str, second_path: str) -> None:
-    first, second = load(first_path), load(second_path)
+def main(first_path: str, second_path: str, rescore: bool = False) -> None:
+    first, second = load(first_path, rescore), load(second_path, rescore)
     ids = sorted(set(first) & set(second))
     print(f"{Path(first_path).name} minus {Path(second_path).name}, {len(ids)} shared items")
     for metric in METRICS:
@@ -44,13 +56,16 @@ def main(first_path: str, second_path: str) -> None:
         low, high = interval(deltas)
         better = sum(d > 1e-9 for d in deltas)
         worse = sum(d < -1e-9 for d in deltas)
+        means = f"{fmean(a for a, b in pairs if a is not None and b is not None):.4f}"
+        means += f" against {fmean(b for a, b in pairs if a is not None and b is not None):.4f}"
         print(
-            f"  {metric:<15} n={len(deltas):<4} difference {fmean(deltas):+.4f}"
+            f"  {metric:<15} n={len(deltas):<4} difference {fmean(deltas):+.4f}  ({means})"
             f"  95% CI [{low:+.4f}, {high:+.4f}]  better {better}, worse {worse}"
         )
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 3:
-        sys.exit("usage: python scripts/paired_bootstrap.py FIRST.json SECOND.json")
-    main(sys.argv[1], sys.argv[2])
+    paths = [arg for arg in sys.argv[1:] if arg != "--rescore"]
+    if len(paths) != 2:
+        sys.exit("usage: python scripts/paired_bootstrap.py FIRST.json SECOND.json [--rescore]")
+    main(paths[0], paths[1], rescore="--rescore" in sys.argv[1:])

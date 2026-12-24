@@ -33,6 +33,7 @@ _HTML_COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
 # text they carry no content, and the model copied them into answers.
 _MKDOCSTRINGS = re.compile(r"^:::[ \t]+\S[^\n]*(?:\n[ \t]+[^\n]*)*", re.MULTILINE)
 _HEADING = re.compile(r"^(#{1,4})\s+(.+?)\s*(?:\{[^}]*\})?\s*$", re.MULTILINE)
+_FENCE = re.compile(r"^[ \t]*(`{3,}|~{3,})([^\n]*)$", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -120,6 +121,26 @@ def page_url(rel_path: PurePosixPath) -> str:
     return DOCS_BASE_URL + path
 
 
+def _headings(text: str) -> list[re.Match[str]]:
+    """The headings of a page. A comment in a code block (``# Create it``) is not one."""
+    code: list[tuple[int, int]] = []
+    fence = ""
+    start = 0
+    for match in _FENCE.finditer(text):
+        if not fence:
+            fence, start = match.group(1), match.start()
+        elif match.group(1).startswith(fence) and not match.group(2).strip():
+            code.append((start, match.end()))
+            fence = ""
+    if fence:
+        code.append((start, len(text)))
+    return [
+        heading
+        for heading in _HEADING.finditer(text)
+        if not any(begin <= heading.start() < end for begin, end in code)
+    ]
+
+
 def load_doc_pages(repo_root: Path) -> list[DocPage]:
     docs_dir = repo_root / "docs" / "en" / "docs"
     pages: list[DocPage] = []
@@ -134,8 +155,8 @@ def load_doc_pages(repo_root: Path) -> list[DocPage]:
         text = clean_markdown(md.read_text(encoding="utf-8"), repo_root)
         if len(text) < 200:
             continue
-        title_match = _HEADING.search(text)
-        title = title_match.group(2).strip() if title_match else rel.stem
+        headings = _headings(text)
+        title = headings[0].group(2).strip() if headings else rel.stem
         pages.append(DocPage(url=page_url(rel), title=title, markdown=text))
     return pages
 
@@ -143,7 +164,7 @@ def load_doc_pages(repo_root: Path) -> list[DocPage]:
 def _split_sections(page: DocPage) -> list[tuple[str, str]]:
     """Split a page into (heading path, body) sections at ## / ### headings."""
     sections: list[tuple[str, str]] = []
-    matches = list(_HEADING.finditer(page.markdown))
+    matches = _headings(page.markdown)
     if not matches:
         return [(page.title, page.markdown)]
     stack: list[tuple[int, str]] = []

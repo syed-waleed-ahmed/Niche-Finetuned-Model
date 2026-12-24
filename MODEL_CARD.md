@@ -99,8 +99,8 @@ commit `72d6b37` (#44):
   greedy decoding, so a tie counts as no improvement). Scored with `transformers` in
   fp16 on the GPU, in the same run, it reached 0.6716 against 0.5576 for the base
   Qwen2.5-Coder-1.5B-Instruct, with the scorer of the training run. The current
-  scorer, which pairs code fences since #47, scores the base model 0.5700 and leaves
-  the fine-tune at 0.6716.
+  scorer, which pairs code fences since #47 and reads code inside a list as Markdown
+  shows it since 2.4.5, scores the base model 0.5761 and leaves the fine-tune at 0.6716.
 - **Gate 2 (CI, `.github/workflows/eval.yml`):** the quantized GGUF, run on llama.cpp
   as in production, must not score more than 0.02 below the model currently on
   `main`. It scored 0.6663 against 0.5463 for the previous release,
@@ -113,7 +113,7 @@ commit `72d6b37` (#44):
 | `model_version` | Model | Served | Score (production eval) |
 | --- | --- | --- | --- |
 | `v2026.11.13-2b04940` | LoRA fine-tune of TinyLlama-1.1B-Chat, Q4_K_M GGUF | From #33 (2026-11-13) until #53 | 0.5463 against the base TinyLlama's 0.4023 |
-| `base-tinyllama-q4km` | The base TinyLlama-1.1B-Chat, unchanged | Until #33 | 0.4023 (CI), 0.4101 (laptop) |
+| `base-tinyllama-q4km` | The base TinyLlama-1.1B-Chat, unchanged | Until #33 | 0.4023 (CI), 0.4194 (laptop, current scorer) |
 
 **`v2026.11.13-2b04940` (TinyLlama fine-tune).** Base model
 [TinyLlama/TinyLlama-1.1B-Chat-v1.0](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0),
@@ -289,14 +289,14 @@ deployment (0.3155, 3 items), rate limiting (0.4375, 2 items) and request state
 
 Gate 1 on the Kaggle GPU scores the unquantized models with `transformers` in fp16,
 in the same run. The first two columns use the scorer of the training run; the third
-re-scores the base model's answers with the current scorer (#47), which leaves the
-fine-tune's scores unchanged:
+re-scores the base model's answers with the current scorer (since 2.4.5), which leaves
+the fine-tune's scores unchanged:
 
 | Metric | Fine-tuned | Base Qwen2.5-Coder-1.5B-Instruct | Base, current scorer |
 | --- | --- | --- | --- |
-| `score` (composite) | 0.6716 | 0.5576 | 0.5700 |
+| `score` (composite) | 0.6716 | 0.5576 | 0.5761 |
 | `keyword_recall` | 0.7114 | 0.6219 | 0.6219 |
-| `code_valid` | 0.8558 | 0.7212 | 0.7596 |
+| `code_valid` | 0.8558 | 0.7212 | 0.7788 |
 | `rouge_l` | 0.4548 | 0.3450 | 0.3450 |
 
 **Speed in production.** On Cloud Run (2 vCPU) the model generates about 7.6 tokens/s
@@ -330,15 +330,15 @@ Setup: 108 held-out items; backend `llamacpp`; model
 256 new tokens at most; `model_version` `base-tinyllama-q4km`; laptop CPU. The
 first column was `eval/baseline.json` until release #33 replaced it (it is in the
 git history); the second is `eval/baseline-rag.json`. Both are re-scored with the
-current scorer (#47); the base model's scores are unchanged by it, and the retrieval
-run's recorded composite and code validity, from the scorer of the time, are given
-in brackets.
+current scorer (since 2.4.5); the composite and code validity recorded at the time are
+given in brackets. The answers of the CI runs of the base model were not kept, so its
+0.4023 above is from the scorer of the time.
 
 | Metric | Base model | Base model + retrieval (`eval/baseline-rag.json`) |
 | --- | --- | --- |
-| `score` (composite) | 0.4101 | 0.4032 (recorded: 0.4001) |
+| `score` (composite) | 0.4194 (recorded: 0.4101) | 0.4125 (recorded: 0.4001) |
 | `keyword_recall` | 0.4182 | 0.4985 |
-| `code_valid` | 0.5385 | 0.4103 (recorded: 0.4006) |
+| `code_valid` | 0.5673 (recorded: 0.5385) | 0.4391 (recorded: 0.4006) |
 | `code_runs` | not measured | not measured |
 | `rouge_l` | 0.2827 | 0.3026 |
 | `latency_p50_s` | 7.34 | 11.629 |
@@ -369,21 +369,30 @@ scorer of the training run:
 | `code_valid` | 0.8558 | 0.7212 | +0.135 (0.039 to 0.231) | 21 / 7 |
 | `rouge_l` | 0.4548 | 0.3450 | +0.110 (0.091 to 0.129) | 94 / 14 |
 
-The current scorer pairs code fences since #47 (`a5b3f64`), which raises the base
-model's code validity on these answers from 0.7212 to 0.7596 and leaves the
-fine-tune's scores unchanged. Re-scored with it, the base model's composite is 0.5700
-against 0.6716, a difference of +0.102 (0.057 to 0.147), 82 items better and 26 worse.
+That scorer was too strict with the base model's code. Since #47 (`a5b3f64`) code
+fences are paired correctly, and since 2.4.5 code inside a numbered list is read as
+Markdown shows it, without the indentation of the list. Both changes concern answers
+of the base model only: its code validity rises from 0.7212 to 0.7788, and the
+fine-tune's scores stay the same. With the current scorer:
 
-Every interval in the table excludes zero, so on these metrics the fine-tune is
-better than its base on this set. Under the current scorer the composite, keyword
-recall and ROUGE-L intervals still exclude zero, but the `code_valid` difference
-(+0.096, 0.000 to 0.192) reaches zero, so that one gain is no longer clear on its
-own. The intervals cover the sampling of items only:
+| Metric | Fine-tune | Base | Difference (95% interval) | Items better / worse |
+| --- | --- | --- | --- | --- |
+| `score` (composite) | 0.6716 | 0.5761 | +0.096 (0.051 to 0.141) | 81 / 27 |
+| `keyword_recall` | 0.7114 | 0.6219 | +0.090 (0.022 to 0.161) | 31 / 16 |
+| `code_valid` | 0.8558 | 0.7788 | +0.077 (-0.019 to 0.173) | 17 / 9 |
+| `rouge_l` | 0.4548 | 0.3450 | +0.110 (0.091 to 0.129) | 94 / 14 |
+
+The intervals of the composite, keyword recall and ROUGE-L exclude zero, so on these
+metrics the fine-tune is better than its base on this set. The interval of
+`code_valid` includes zero: a gain in code validity is not shown. The intervals cover
+the sampling of items only:
 there is one training run with one seed, so the variation between runs is
 unknown, and the caveats below apply to every row.
 
 ```bash
 python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/reference/gate1-base-qwen.json
+# the second table: the same answers, scored with the current scorer
+python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/reference/gate1-base-qwen.json --rescore
 ```
 
 ### Caveats

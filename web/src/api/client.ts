@@ -34,7 +34,12 @@ export interface ResponseMeta {
   cache: string | null;
   servedBy: string | null;
   processTimeMs: number | null;
-  rateLimit: { limit: number | null; remaining: number | null; reset: number | null };
+  rateLimit: {
+    limit: number | null;
+    remaining: number | null;
+    /** When the current window ends, in Unix seconds. */
+    reset: number | null;
+  };
   retryAfterS: number | null;
 }
 

@@ -247,11 +247,11 @@ describe("feedback and health", () => {
     mockFetch(
       jsonResponse(
         { status: "ok", model_loaded: false, uses_adapter: true, backend: "llamacpp", model_version: "v1", load_state: "loading" },
-        { headers: { "x-ratelimit-limit": "10", "x-ratelimit-remaining": "9", "x-ratelimit-reset": "42" } },
+        { headers: { "x-ratelimit-limit": "10", "x-ratelimit-remaining": "9", "x-ratelimit-reset": "1798200060" } },
       ),
     );
     const { health, meta } = await getHealth({ baseUrl: "https://edge.example", apiKey: "" });
     expect(health.load_state).toBe("loading");
-    expect(meta.rateLimit).toEqual({ limit: 10, remaining: 9, reset: 42 });
+    expect(meta.rateLimit).toEqual({ limit: 10, remaining: 9, reset: 1_798_200_060 });
   });
 });

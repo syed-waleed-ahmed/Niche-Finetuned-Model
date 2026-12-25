@@ -156,6 +156,26 @@ describe("App", () => {
     expect(screen.queryByRole("status")).toBeNull();
   });
 
+  it("shows when the edge's rate limit starts again", async () => {
+    const reset = Date.UTC(2026, 11, 25, 12, 1) / 1000;
+    install({
+      "/health": () => json(HEALTH),
+      "/generate": () =>
+        sse([doneEvent("req-3")], {
+          "x-ratelimit-limit": "20",
+          "x-ratelimit-remaining": "19",
+          "x-ratelimit-reset": String(reset),
+        }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+    await user.click(screen.getByRole("tab", { name: "Status" }));
+
+    const time = new Date(reset * 1000).toLocaleTimeString();
+    expect(await screen.findByText(`19 of 20 left this minute, resets at ${time}`)).toBeInTheDocument();
+  });
+
   it("uses the OpenAI-compatible endpoint with history in conversation mode", async () => {
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test", mode: "chat", stream: false }));
     const calls = install({

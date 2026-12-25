@@ -471,8 +471,15 @@ function StatusPanel({ health, access, lastMeta, turnCount, onClear, onDownload,
   );
 }
 
+function rateLimitText({ limit, remaining, reset }: ResponseMeta["rateLimit"]): string {
+  if (limit === null) return "-";
+  const left = `${remaining ?? "?"} of ${limit} left this minute`;
+  return reset === null
+    ? left
+    : `${left}, resets at ${new Date(reset * 1000).toLocaleTimeString()}`;
+}
+
 function MetaTable({ meta }: { meta: ResponseMeta }) {
-  const rl = meta.rateLimit;
   return (
     <dl className="kv">
       <dt>HTTP status</dt>
@@ -486,11 +493,7 @@ function MetaTable({ meta }: { meta: ResponseMeta }) {
       <dt className="mono">X-Process-Time-Ms</dt>
       <dd>{meta.processTimeMs ?? "-"}</dd>
       <dt>Rate limit</dt>
-      <dd>
-        {rl.limit === null
-          ? "-"
-          : `${rl.remaining ?? "?"} of ${rl.limit} left this minute${rl.reset !== null ? `, resets in ${rl.reset}s` : ""}`}
-      </dd>
+      <dd>{rateLimitText(meta.rateLimit)}</dd>
       {meta.retryAfterS !== null ? (
         <>
           <dt className="mono">Retry-After</dt>

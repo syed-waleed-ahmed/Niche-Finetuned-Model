@@ -24,6 +24,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 - The web UI shows the sources with these numbers. It counted them itself, so a passage of
   which only the heading fitted into the prompt moved all later numbers.
+- The Status tab of the web UI shows the time at which the rate limit starts again. It took
+  the Unix time in `X-RateLimit-Reset` for a number of seconds to wait.
 - `fastapi-assistant data merge` and `data generate` start a new line when the file they
   add to does not end with one. The first new row was joined to the last old one, and the
   file could not be read any more.

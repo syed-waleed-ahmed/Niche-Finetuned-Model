@@ -130,12 +130,18 @@ class PgVectorRetriever:
         ]
 
 
-def format_context(passages: list[Passage], max_chars: int) -> str:
-    """Render passages into the prompt's context block within a character budget."""
+def format_context(passages: list[Passage], max_chars: int) -> tuple[str, list[Passage]]:
+    """Render passages into the prompt's context block within a character budget.
+
+    Also returns the passages that are in the block. One that was cut is included, unless
+    nothing but its heading was left.
+    """
     parts: list[str] = []
+    included: list[Passage] = []
     used = 0
     for i, passage in enumerate(passages, start=1):
-        block = f"[{i}] {passage.heading}\n{passage.text}"
+        header = f"[{i}] {passage.heading}\n"
+        block = header + passage.text
         if used + len(block) > max_chars:
             remaining = max_chars - used
             if remaining < 200:
@@ -143,7 +149,9 @@ def format_context(passages: list[Passage], max_chars: int) -> str:
             block = block[:remaining].rsplit("\n", 1)[0]
         parts.append(block)
         used += len(block) + 2
-    return "\n\n".join(parts)
+        if block[len(header) :].strip():
+            included.append(passage)
+    return "\n\n".join(parts), included
 
 
 # -- index building -------------------------------------------------------------

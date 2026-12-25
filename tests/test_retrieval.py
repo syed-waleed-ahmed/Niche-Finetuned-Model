@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from pathlib import Path, PurePosixPath
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
@@ -161,9 +163,35 @@ def test_min_score_filters(tmp_path):
 
 def test_format_context_budget():
     passages = [Passage("u", f"H{i}", "word " * 100, 0.9) for i in range(5)]
-    ctx = format_context(passages, max_chars=1200)
+    ctx, used = format_context(passages, max_chars=1200)
     assert ctx.startswith("[1] H0")
     assert len(ctx) <= 1300
+    assert used == passages[:2]
+
+
+def test_format_context_returns_the_passages_it_used():
+    line = "x" * 49
+    full, cut, dropped = (
+        Passage("u", heading, "\n".join([line] * n), 0.9)
+        for heading, n in [("Full", 10), ("Cut", 10), ("Dropped", 1)]
+    )
+    text, used = format_context([full, cut, dropped], max_chars=800)
+    # The second passage is cut at the end of a line and still counts.
+    assert text == f"[1] Full\n{full.text}\n\n[2] Cut\n" + "\n".join([line] * 5)
+    assert used == [full, cut]
+
+    assert format_context([full, cut, dropped], max_chars=100) == ("", [])
+    assert format_context([], max_chars=800) == ("", [])
+
+
+def test_a_passage_with_only_its_heading_in_the_context_is_not_used():
+    first = Passage("u", "First", "a" * 500, 0.9)
+    one_line = Passage("u", "One line", "b" * 900, 0.8)
+    short = Passage("u", "Short", "c" * 80, 0.7)
+    # No line of the second passage fits, but the third passage does.
+    text, used = format_context([first, one_line, short], max_chars=800)
+    assert text == f"[1] First\n{first.text}\n\n[2] One line\n\n[3] Short\n{short.text}"
+    assert used == [first, short]
 
 
 def test_generate_with_retrieval(make_settings, tmp_path):
@@ -180,6 +208,54 @@ def test_generate_with_retrieval(make_settings, tmp_path):
         # Retrieval can be turned off per request.
         off = client.post("/generate", json={"question": "cors", "use_retrieval": False}).json()
         assert off["sources"] == []
+
+
+class FixedRetriever:
+    """Returns one long passage per page, as the chunker makes them."""
+
+    def __init__(self) -> None:
+        paragraph = "A paragraph of documentation about this topic, long enough to matter.\n\n"
+        pages = [
+            DocPage(f"https://d/{name}/", f"Page {name}", f"# Page {name}\n\n" + paragraph * 14)
+            for name in ("one", "two", "three")
+        ]
+        chunks = [chunk_pages([page])[0] for page in pages]
+        self.passages = [Passage(c.url, c.heading, c.text, 0.8) for c in chunks]
+
+    def retrieve(self, query, k):
+        return self.passages[:k]
+
+
+@pytest.mark.parametrize("stream", [False, True])
+@pytest.mark.parametrize(
+    ("max_chars", "expected"),
+    [(1500, ["Page one", "Page two"]), (4000, ["Page one", "Page two", "Page three"]), (100, [])],
+)
+def test_sources_are_the_passages_in_the_prompt(make_settings, stream, max_chars, expected):
+    engine = FakeEngine()
+    settings = make_settings(rag_enabled=True, rag_max_context_chars=max_chars)
+    app = create_app(settings=settings, engine=engine, retriever=FixedRetriever())
+    with TestClient(app) as client:
+        resp = client.post("/generate", json={"question": "How?", "stream": stream})
+    done = json.loads(resp.text.split("event: done\ndata: ")[1]) if stream else resp.json()
+    prompt = engine.calls[0]["messages"][-1]["content"]
+    assert re.findall(r"^\[\d\] (.+)$", prompt, flags=re.M) == expected
+    assert [s["heading"] for s in done["sources"]] == expected
+
+
+def test_chat_gets_the_same_context_as_generate(make_settings):
+    engine = FakeEngine()
+    app = create_app(
+        settings=make_settings(rag_enabled=True), engine=engine, retriever=FixedRetriever()
+    )
+    with TestClient(app) as client:
+        client.post("/generate", json={"question": "How?"})
+        client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "How?"}]}
+        )
+    native, chat = (call["messages"] for call in engine.calls)
+    assert chat == native
+    assert chat[-1]["content"].startswith("How?\n\nContext:\n[1] Page one\n")
 
 
 def test_retrieval_failure_degrades(make_settings):

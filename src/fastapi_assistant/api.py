@@ -439,8 +439,9 @@ def create_app(
         """Answer a FastAPI question."""
         request_id = request.state.request_id
         started = time.perf_counter()
-        passages = await service.retrieve(payload.question, payload.use_retrieval)
-        messages = build_messages(payload.question, service.context(passages))
+        retrieved = await service.retrieve(payload.question, payload.use_retrieval)
+        context, passages = service.context(retrieved)
+        messages = build_messages(payload.question, context)
         params = await service.fit(
             messages, service.params(payload.max_new_tokens, payload.temperature, payload.top_p)
         )
@@ -578,13 +579,14 @@ def create_app(
                 status_code=400,
                 detail=f"The message is too long (at most {settings.max_input_chars:,} characters)",
             )
-        passages = await service.retrieve(last_user) if last_user else []
+        retrieved = await service.retrieve(last_user) if last_user else []
+        context, _ = service.context(retrieved)
         try:
             messages = normalize_chat(
                 raw,
                 max_turns=settings.max_chat_turns,
                 max_chars=settings.max_input_chars,
-                context=service.context(passages),
+                context=context,
             )
         except ValueError as exc:
             raise HTTPException(

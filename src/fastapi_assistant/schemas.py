@@ -79,7 +79,9 @@ class GenerateResponse(_Model):
     )
     finish_reason: str = Field(description="stop, length, or timeout.")
     usage: Usage
-    sources: list[Source] = Field(default_factory=list)
+    sources: list[Source] = Field(
+        default_factory=list, description="The documentation passages in the prompt."
+    )
     request_id: str
 
 

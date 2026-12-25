@@ -20,6 +20,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - An answer lists as `sources` only the documentation passages that are in the prompt.
   Passages that were found but did not fit into `RAG_MAX_CONTEXT_CHARS` were listed too,
   so the web UI showed pages that the model had never seen. The prompt does not change.
+- A streamed answer frees its generation slot as soon as the model has finished, and its
+  usage is recorded after the response, as it is without `stream`. While the database was
+  unreachable, each streamed answer kept the slot and the client waiting for another 10
+  seconds.
 
 ## [2.4.6] - 2026-12-24
 

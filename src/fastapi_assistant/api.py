@@ -27,7 +27,6 @@ from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Header, HTTPEx
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
@@ -448,9 +447,11 @@ def create_app(
 
         if payload.stream:
             slot = await service.admit()
+            background.add_task(slot.release)
 
             async def events():
                 parts: list[str] = []
+                final = None
                 try:
                     async for event in service.stream(
                         messages, params, slot, "/generate", partial(_client_gone, request)
@@ -459,37 +460,42 @@ def create_app(
                             parts.append(event.delta)
                             yield _sse({"delta": event.delta}, event="token")
                         if event.is_final:
-                            usage = Usage(
-                                prompt_tokens=event.prompt_tokens,
-                                completion_tokens=event.completion_tokens,
-                                total_tokens=event.prompt_tokens + event.completion_tokens,
-                            )
-                            yield _sse(
-                                {
-                                    "finish_reason": event.finish_reason,
-                                    "usage": usage.model_dump(),
-                                    "sources": [s.model_dump() for s in _sources(passages)],
-                                    "request_id": request_id,
-                                    "model_version": settings.model_version,
-                                },
-                                event="done",
-                            )
-                            await run_in_threadpool(
-                                service.record_usage,
-                                UsageEvent(
-                                    request_id=request_id,
-                                    endpoint="/generate",
-                                    status_code=200,
-                                    latency_ms=(time.perf_counter() - started) * 1000,
-                                    model_version=settings.model_version,
-                                    key_id=principal.key_id,
-                                    prompt_tokens=event.prompt_tokens,
-                                    completion_tokens=event.completion_tokens,
-                                    finish_reason=event.finish_reason,
-                                    question=payload.question,
-                                    answer="".join(parts),
-                                ),
-                            )
+                            final = event
+                    # The slot is free by now, and the usage record is written after the
+                    # response, so neither a slow client nor a slow database delays the
+                    # next request. A client that leaves from here on is still counted.
+                    if final is not None:
+                        background.add_task(
+                            service.record_usage,
+                            UsageEvent(
+                                request_id=request_id,
+                                endpoint="/generate",
+                                status_code=200,
+                                latency_ms=(time.perf_counter() - started) * 1000,
+                                model_version=settings.model_version,
+                                key_id=principal.key_id,
+                                prompt_tokens=final.prompt_tokens,
+                                completion_tokens=final.completion_tokens,
+                                finish_reason=final.finish_reason,
+                                question=payload.question,
+                                answer="".join(parts),
+                            ),
+                        )
+                        usage = Usage(
+                            prompt_tokens=final.prompt_tokens,
+                            completion_tokens=final.completion_tokens,
+                            total_tokens=final.prompt_tokens + final.completion_tokens,
+                        )
+                        yield _sse(
+                            {
+                                "finish_reason": final.finish_reason,
+                                "usage": usage.model_dump(),
+                                "sources": [s.model_dump() for s in _sources(passages)],
+                                "request_id": request_id,
+                                "model_version": settings.model_version,
+                            },
+                            event="done",
+                        )
                 except Exception as exc:
                     log.exception("Streaming generation failed", extra={"request_id": request_id})
                     if isinstance(exc, ModelNotReadyError):
@@ -504,7 +510,7 @@ def create_app(
                 events(),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                background=BackgroundTask(slot.release),
+                background=background,
             )
 
         try:
@@ -612,6 +618,7 @@ def create_app(
 
         if payload.stream:
             slot = await service.admit()
+            background.add_task(slot.release)
 
             def chunk(delta: dict, finish: str | None = None) -> str:
                 return _sse(
@@ -626,6 +633,7 @@ def create_app(
 
             async def events():
                 parts: list[str] = []
+                final = None
                 yield chunk({"role": "assistant"})
                 try:
                     async for event in service.stream(
@@ -639,23 +647,26 @@ def create_app(
                             parts.append(event.delta)
                             yield chunk({"content": event.delta})
                         if event.is_final:
-                            yield chunk({}, _openai_finish(event.finish_reason or "stop"))
-                            await run_in_threadpool(
-                                service.record_usage,
-                                UsageEvent(
-                                    request_id=request_id,
-                                    endpoint="/v1/chat/completions",
-                                    status_code=200,
-                                    latency_ms=(time.perf_counter() - started) * 1000,
-                                    model_version=settings.model_version,
-                                    key_id=principal.key_id,
-                                    prompt_tokens=event.prompt_tokens,
-                                    completion_tokens=event.completion_tokens,
-                                    finish_reason=event.finish_reason,
-                                    question=last_user,
-                                    answer="".join(parts),
-                                ),
-                            )
+                            final = event
+                    # As in /generate: the slot is free, and the record comes last.
+                    if final is not None:
+                        background.add_task(
+                            service.record_usage,
+                            UsageEvent(
+                                request_id=request_id,
+                                endpoint="/v1/chat/completions",
+                                status_code=200,
+                                latency_ms=(time.perf_counter() - started) * 1000,
+                                model_version=settings.model_version,
+                                key_id=principal.key_id,
+                                prompt_tokens=final.prompt_tokens,
+                                completion_tokens=final.completion_tokens,
+                                finish_reason=final.finish_reason,
+                                question=last_user,
+                                answer="".join(parts),
+                            ),
+                        )
+                        yield chunk({}, _openai_finish(final.finish_reason or "stop"))
                 except PromptTooLongError:
                     yield _sse(
                         {
@@ -675,7 +686,7 @@ def create_app(
                 events(),
                 media_type="text/event-stream",
                 headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                background=BackgroundTask(slot.release),
+                background=background,
             )
 
         try:

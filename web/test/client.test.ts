@@ -11,28 +11,9 @@ import {
   sendFeedback,
   type AnswerEvent,
 } from "../src/api/client";
+import { json, sse } from "./helpers";
 
 const config = { baseUrl: "", apiKey: "fa_test" };
-
-function jsonResponse(body: unknown, init: ResponseInit = {}): Response {
-  const headers = new Headers(init.headers);
-  headers.set("content-type", "application/json");
-  return new Response(JSON.stringify(body), { ...init, headers });
-}
-
-function sseResponse(chunks: string[], headers: Record<string, string> = {}): Response {
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-      controller.close();
-    },
-  });
-  return new Response(stream, {
-    status: 200,
-    headers: { "content-type": "text/event-stream", ...headers },
-  });
-}
 
 async function collect(iter: AsyncIterable<AnswerEvent>): Promise<AnswerEvent[]> {
   const out: AnswerEvent[] = [];
@@ -81,7 +62,7 @@ describe("helpers", () => {
 describe("askNative", () => {
   it("streams token events and finishes with the done payload", async () => {
     const fetchMock = mockFetch(
-      sseResponse(
+      sse(
         [
           'event: token\ndata: {"delta": "Use "}\n\n',
           'event: token\ndata: {"delta": "status_code"}\n\n',
@@ -115,7 +96,7 @@ describe("askNative", () => {
 
   it("treats a JSON body to a streaming request as a complete (cached) answer", async () => {
     mockFetch(
-      jsonResponse(
+      json(
         {
           question: "q",
           answer: "cached answer",
@@ -140,7 +121,7 @@ describe("askNative", () => {
 
   it("raises an ApiError with Retry-After on 429", async () => {
     mockFetch(
-      jsonResponse(
+      json(
         { detail: "Queue full" },
         { status: 429, headers: { "retry-after": "3", "x-request-id": "r1" } },
       ),
@@ -156,12 +137,12 @@ describe("askNative", () => {
   });
 
   it("maps 401 to authentication_error from either error shape", async () => {
-    mockFetch(jsonResponse({ detail: "Invalid API key" }, { status: 401 }));
+    mockFetch(json({ detail: "Invalid API key" }, { status: 401 }));
     const native = (await collect(askNative(config, { question: "q" })).catch((e: unknown) => e)) as ApiError;
     expect(native.errorType).toBe("authentication_error");
 
     mockFetch(
-      jsonResponse(
+      json(
         { error: { message: "Missing API key", type: "authentication_error", code: 401 } },
         { status: 401 },
       ),
@@ -172,7 +153,7 @@ describe("askNative", () => {
   });
 
   it("surfaces an in-stream error event", async () => {
-    mockFetch(sseResponse(['event: error\ndata: {"message": "Model not ready: loading"}\n\n']));
+    mockFetch(sse(['event: error\ndata: {"message": "Model not ready: loading"}\n\n']));
     const error = (await collect(askNative(config, { question: "q", stream: true })).catch(
       (e: unknown) => e,
     )) as ApiError;
@@ -181,7 +162,7 @@ describe("askNative", () => {
   });
 
   it("fails when the stream ends without a done event", async () => {
-    mockFetch(sseResponse(['event: token\ndata: {"delta": "partial"}\n\n']));
+    mockFetch(sse(['event: token\ndata: {"delta": "partial"}\n\n']));
     const error = (await collect(askNative(config, { question: "q", stream: true })).catch(
       (e: unknown) => e,
     )) as ApiError;
@@ -200,7 +181,7 @@ describe("askChat", () => {
         choices: [{ index: 0, delta, finish_reason: finish }],
       })}\n\n`;
     mockFetch(
-      sseResponse([chunk({ role: "assistant" }), chunk({ content: "Hello" }), chunk({}, "length"), "data: [DONE]\n\n"]),
+      sse([chunk({ role: "assistant" }), chunk({ content: "Hello" }), chunk({}, "length"), "data: [DONE]\n\n"]),
     );
     const events = await collect(askChat(config, { messages: [{ role: "user", content: "hi" }], stream: true }));
     expect(events.map((e) => e.kind)).toEqual(["meta", "delta", "done"]);
@@ -209,7 +190,7 @@ describe("askChat", () => {
 
   it("returns a buffered completion when not streaming", async () => {
     mockFetch(
-      jsonResponse(
+      json(
         {
           id: "chatcmpl-1",
           object: "chat.completion",
@@ -227,7 +208,7 @@ describe("askChat", () => {
   });
 
   it("raises on an error chunk inside the stream", async () => {
-    mockFetch(sseResponse(['data: {"error": {"message": "Generation failed", "type": "server_error"}}\n\n']));
+    mockFetch(sse(['data: {"error": {"message": "Generation failed", "type": "server_error"}}\n\n']));
     const error = (await collect(askChat(config, { messages: [], stream: true })).catch((e: unknown) => e)) as ApiError;
     expect(error.errorType).toBe("server_error");
   });
@@ -235,7 +216,7 @@ describe("askChat", () => {
 
 describe("feedback and health", () => {
   it("posts feedback with the key and returns response metadata", async () => {
-    const fetchMock = mockFetch(jsonResponse({ status: "recorded" }, { headers: { "x-request-id": "f1" } }));
+    const fetchMock = mockFetch(json({ status: "recorded" }, { headers: { "x-request-id": "f1" } }));
     const meta = await sendFeedback(config, { request_id: "abc", rating: 1 });
     expect(meta.requestId).toBe("f1");
     const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
@@ -245,7 +226,7 @@ describe("feedback and health", () => {
 
   it("reads health and rate-limit headers", async () => {
     mockFetch(
-      jsonResponse(
+      json(
         { status: "ok", model_loaded: false, uses_adapter: true, backend: "llamacpp", model_version: "v1", load_state: "loading" },
         { headers: { "x-ratelimit-limit": "10", "x-ratelimit-remaining": "9", "x-ratelimit-reset": "1798200060" } },
       ),

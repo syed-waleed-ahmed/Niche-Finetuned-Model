@@ -66,7 +66,7 @@ function wait(ms: number, signal: AbortSignal): Promise<boolean> {
 }
 
 export function useConversation(settings: Settings): Conversation {
-  // The finished part of the conversation survives a reload of this tab (#41).
+  // The finished part of the conversation survives a reload of this tab.
   const [turns, dispatch] = useReducer(conversationReducer, null, () =>
     loadTurns(safeSessionStorage()),
   );

@@ -1,6 +1,6 @@
 /**
- * Export the conversation as a Markdown file (#42). Pure functions, plus one that
- * triggers the browser download, so the formatting is easy to test.
+ * Export the conversation as a Markdown file. Pure functions, plus one that triggers
+ * the browser download, so the formatting is easy to test.
  */
 
 import { finishedPairs, type Turn } from "./conversation";

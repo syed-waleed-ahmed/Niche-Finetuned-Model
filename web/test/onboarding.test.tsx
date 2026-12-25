@@ -1,6 +1,6 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { PUBLIC_DEMO_TEXT } from "../src/components/AccessNotice";
@@ -25,10 +25,6 @@ function answerStream(requestId: string) {
       "x-request-id": requestId,
     });
 }
-
-beforeEach(() => {
-  Element.prototype.scrollIntoView = vi.fn();
-});
 
 afterEach(() => {
   vi.unstubAllGlobals();

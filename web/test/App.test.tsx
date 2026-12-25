@@ -4,66 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { STORAGE_KEY } from "../src/state/settings";
-
-type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
-
-const HEALTH = {
-  status: "ok",
-  model_loaded: true,
-  uses_adapter: true,
-  backend: "llamacpp",
-  model_version: "v2026.11.12",
-  load_state: "loaded",
-};
-
-function json(body: unknown, init: ResponseInit = {}): Response {
-  const headers = new Headers(init.headers);
-  headers.set("content-type", "application/json");
-  return new Response(JSON.stringify(body), { ...init, headers });
-}
-
-function sse(chunks: string[], headers: Record<string, string> = {}): Response {
-  const encoder = new TextEncoder();
-  const stream = new ReadableStream<Uint8Array>({
-    start(controller) {
-      for (const chunk of chunks) controller.enqueue(encoder.encode(chunk));
-      controller.close();
-    },
-  });
-  return new Response(stream, {
-    status: 200,
-    headers: { "content-type": "text/event-stream", ...headers },
-  });
-}
-
-function install(handlers: Record<string, Handler>) {
-  const calls: { url: string; init: RequestInit }[] = [];
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
-      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
-      calls.push({ url, init });
-      const handler = handlers[url];
-      if (!handler) return new Response("not found", { status: 404 });
-      return handler(url, init);
-    }),
-  );
-  return calls;
-}
-
-function doneEvent(requestId: string) {
-  return `event: done\ndata: ${JSON.stringify({
-    finish_reason: "stop",
-    usage: { prompt_tokens: 40, completion_tokens: 12, total_tokens: 52 },
-    sources: [{ url: "https://fastapi.tiangolo.com/tutorial/response-status-code/", heading: "Response Status Code", score: 0.81 }],
-    request_id: requestId,
-    model_version: "v2026.11.12",
-  })}\n\n`;
-}
+import { EXAMPLE, HEALTH, doneEvent, install, json, sse } from "./helpers";
 
 beforeEach(() => {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test" }));
-  Element.prototype.scrollIntoView = vi.fn();
 });
 
 afterEach(() => {
@@ -234,9 +178,7 @@ describe("App", () => {
   });
 });
 
-const EXAMPLE = "How do I return a 201 status code from a POST endpoint?";
-
-describe("App across a page reload (#41)", () => {
+describe("App across a page reload", () => {
   it("shows the finished conversation again, and never stores the API key with it", async () => {
     install({
       "/health": () => json(HEALTH),

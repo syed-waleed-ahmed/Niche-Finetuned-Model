@@ -20,6 +20,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `fastapi-assistant data merge` and `data generate` start a new line when the file they
   add to does not end with one. The first new row was joined to the last old one, and the
   file could not be read any more.
+- With `ENGINE_BACKEND=remote`, an answer that vLLM aborted (`finish_reason: "abort"`) is
+  reported as `cancelled`, `length` on the OpenAI API, and kept out of the edge cache. It
+  was served as a complete answer.
 
 ## [2.4.7] - 2026-12-25
 

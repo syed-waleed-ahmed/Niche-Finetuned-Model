@@ -27,6 +27,8 @@ from .base import (
 
 
 def _finish(value: str | None) -> FinishReason:
+    if value == "abort":  # vLLM stopped the request before the answer was complete
+        return "cancelled"
     return "length" if value == "length" else "stop"
 
 

@@ -299,6 +299,30 @@ def test_remote_engine_generate_reports_the_upstream_error():
         _remote(handler).generate([{"role": "user", "content": "q"}], GenerationParams())
 
 
+def test_an_answer_the_upstream_aborted_is_not_a_complete_one(make_settings):
+    choice = {"message": {"content": "Use"}, "finish_reason": "abort"}  # vLLM
+
+    def handler(request):
+        return httpx.Response(200, json={"data": [], "choices": [choice]})
+
+    app = create_app(settings=make_settings(public_demo=True), engine=_remote(handler))
+    with TestClient(app) as client:
+        native = client.post("/generate", json={"question": "q"})
+        chat = client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "q"}]}
+        )
+    assert native.json()["finish_reason"] == "cancelled"
+    assert chat.json()["choices"][0]["finish_reason"] == "length"
+    # Neither may be served again from a cache.
+    assert native.headers["cache-control"] == chat.headers["cache-control"] == "no-store"
+
+    end = 'data: {"choices":[{"delta":{},"finish_reason":"abort"}]}\n\n' + _DONE
+    events = list(
+        _remote_stream(_TEXT + end).stream([{"role": "user", "content": "q"}], GenerationParams())
+    )
+    assert events[-1].finish_reason == "cancelled"
+
+
 def test_remote_engine_unreachable_is_not_ready():
     from fastapi_assistant.engines import ModelNotReadyError
 

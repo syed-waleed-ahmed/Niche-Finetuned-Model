@@ -17,33 +17,46 @@ from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
 from .admission import AdmissionController, QueueFullError, QueueTimeoutError, Slot
 from .config import Settings
-from .engines.base import Engine, GenerationParams, GenerationResult, Message, StreamEvent
+from .engines.base import (
+    Engine,
+    GenerationParams,
+    GenerationResult,
+    Message,
+    PromptTooLongError,
+    StreamEvent,
+)
 from .metrics import Metrics
+from .prompts import without_oldest_turn
 from .retrieval import Passage, Retriever, format_context
 from .storage import Store, UsageEvent
 
 log = logging.getLogger(__name__)
 
 
-async def _cancel_on_disconnect(
-    client_gone: Callable[[], Awaitable[None]], cancel: threading.Event
-) -> None:
-    """Set ``cancel`` once ``client_gone()`` returns, which it does when the caller left.
+# After a streaming caller disconnects, how long the consumer of the stream gets to end
+# it by itself before the watch stops the engine and releases the slot.
+DISCONNECT_GRACE_S = 1.0
 
-    A watch that fails ends without cancelling: the generation then runs to its normal
-    end, as it did before this watch existed.
+# Returns once the caller has disconnected.
+ClientGone = Callable[[], Awaitable[None]]
+
+
+async def _disconnected(client_gone: ClientGone) -> bool:
+    """Wait until the caller has left. False when that cannot be watched any more.
+
+    The generation then runs to its normal end.
     """
     try:
         await client_gone()
     except Exception:
         log.debug("Disconnect watch failed; the generation will not be cancelled", exc_info=True)
-        return
-    cancel.set()
+        return False
+    return True
 
 
-# After a streaming caller disconnects, how long the consumer of the stream gets to end
-# it by itself before the watch stops the engine and releases the slot.
-DISCONNECT_GRACE_S = 1.0
+async def _cancel_on_disconnect(client_gone: ClientGone, cancel: threading.Event) -> None:
+    if await _disconnected(client_gone):
+        cancel.set()
 
 
 def _close_when_idle(gen) -> None:
@@ -138,6 +151,19 @@ class AssistantService:
         """
         return await run_in_threadpool(self.engine.fit, messages, params)
 
+    async def fit_chat(
+        self, messages: list[Message], params: GenerationParams
+    ) -> tuple[list[Message], GenerationParams]:
+        """:meth:`fit` for a conversation, which goes on without its oldest turns if need be."""
+        while True:
+            try:
+                return messages, await self.fit(messages, params)
+            except PromptTooLongError:
+                shorter = without_oldest_turn(messages)
+                if len(shorter) == len(messages):
+                    raise
+                messages = shorter
+
     # -- admission ---------------------------------------------------------------
     async def admit(self) -> Slot:
         started = time.perf_counter()
@@ -175,7 +201,7 @@ class AssistantService:
         messages: Sequence[Message],
         params: GenerationParams,
         endpoint: str,
-        client_gone: Callable[[], Awaitable[None]] | None = None,
+        client_gone: ClientGone | None = None,
     ) -> GenerationResult:
         """Generate a whole answer while holding a slot; always releases it.
 
@@ -217,7 +243,7 @@ class AssistantService:
         params: GenerationParams,
         slot: Slot,
         endpoint: str,
-        client_gone: Callable[[], Awaitable[None]] | None = None,
+        client_gone: ClientGone | None = None,
     ) -> AsyncIterator[StreamEvent]:
         """Yield stream events while holding ``slot``; always releases it.
 
@@ -249,12 +275,7 @@ class AssistantService:
 
         async def watch() -> None:
             assert client_gone is not None
-            try:
-                await client_gone()
-            except Exception:
-                log.debug(
-                    "Disconnect watch failed; the stream will not be cancelled", exc_info=True
-                )
+            if not await _disconnected(client_gone):
                 return
             cancel.set()
             # A consumer that is still iterating ends the stream itself within a token.

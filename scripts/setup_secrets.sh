@@ -145,7 +145,7 @@ if [ -n "$upstash_url" ]; then
   to_github UPSTASH_REDIS_REST_TOKEN "$upstash_token"
   unset upstash_token
 else
-  echo "  Skipped: the edge runs without cache and rate limits until you add it."
+  echo "  Skipped: until you add it, the edge has no cache and each isolate counts its rate limits alone."
 fi
 unset upstash_url
 

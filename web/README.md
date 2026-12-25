@@ -61,6 +61,8 @@ npm run build        # writes dist/
   (`POST /items/`, read from its `@app.post(...)` decorators); cited sources as a
   numbered list; copy, rating and an optional comment, then a compact line of model,
   time, tokens, speed and cache status with the rest behind Details.
+- **Conversation.** Kept in `sessionStorage`, so it survives a reload and ends with
+  the tab. The Status tab downloads it as a Markdown file.
 - **Accessibility.** Visible focus rings, labelled controls, arrow-key tabs, and one
   polite live region that announces when an answer starts and finishes rather than
   every token. Animations stop under `prefers-reduced-motion`.
@@ -101,17 +103,21 @@ src/
   api/client.ts      askNative (/generate), askChat (/v1/chat/completions), feedback, health,
                      ApiError with status/Retry-After/request id; one AnswerEvent stream for both APIs
   api/snippets.ts    curl / Python / JavaScript snippet builders
+  links.ts           the docs site and the GitHub repository
   state/settings.ts  persisted settings, bounded to the API's limits
   state/theme.ts     theme preference: load, save, apply (data-theme on <html>)
   state/access.ts    access mode from /health (absent means "key")
   state/conversation.ts  turn model and reducer (streaming, done, error, stopped, feedback)
+  state/export.ts    the conversation as a Markdown file
+  state/storage.ts   localStorage and sessionStorage, or null where they are blocked
   hooks/             useSettings, useTheme, useMediaQuery, useHealth (30 s poll, paused when
                      hidden), useConversation (send, stop, retry on 429/503, rate)
-  components/        Header (health badge, theme toggle), Welcome (first-run screen),
+  components/        Header (health badge), ThemeToggle, Welcome (first-run screen),
                      AccessNotice (public note, key card), MessageList, Message (Markdown,
                      sources, meta row, feedback), Markdown (code blocks and their path
                      operations), Composer, RetryBanner, SidePanel (inline panel or
-                     drawer: Settings, Status, Code), Icons
+                     drawer) with its tabs SettingsPanel, StatusPanel and SnippetsPanel,
+                     CopyButton, ExternalLink, Icons
 test/                unit tests for the API layer, reducer, theme, access and code block
                      labels; App, onboarding and shell (theme, drawer) tests with mocked
                      fetch and matchMedia

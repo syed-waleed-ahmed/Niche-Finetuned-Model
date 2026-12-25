@@ -154,8 +154,7 @@ def _eval(args, settings) -> int:
     if args.rag:
         from .retrieval import create_retriever
 
-        retriever = create_retriever(settings.model_copy(update={"rag_enabled": True}))
-        assert retriever is not None  # rag_enabled=True always builds one
+        retriever = create_retriever(settings)
     report = run_eval(
         engine,
         items,
@@ -298,8 +297,7 @@ def _rag(args, settings) -> int:
     if args.rag_command == "query":
         from .retrieval import create_retriever
 
-        retriever = create_retriever(settings.model_copy(update={"rag_enabled": True}))
-        assert retriever is not None  # rag_enabled=True always builds one
+        retriever = create_retriever(settings)
         for p in retriever.retrieve(args.question, settings.rag_top_k):
             print(f"{p.score:.3f}  {p.heading}  {p.url}")
         return 0

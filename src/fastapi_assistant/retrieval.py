@@ -197,9 +197,11 @@ def build_pgvector_index(
     return len(chunks)
 
 
-def create_retriever(settings: Settings, embedder: Embedder | None = None) -> Retriever | None:
-    if not settings.rag_enabled:
-        return None
+def create_retriever(settings: Settings, embedder: Embedder | None = None) -> Retriever:
+    """The retriever for ``RAG_BACKEND``, whether or not ``RAG_ENABLED`` is set.
+
+    ``RAG_ENABLED`` is only the default for requests that do not say ``use_retrieval``.
+    """
     embedder = embedder or FastEmbedEmbedder(settings.embedding_model, settings.embedding_cache_dir)
     if settings.rag_backend == "pgvector":
         if not settings.database_url:

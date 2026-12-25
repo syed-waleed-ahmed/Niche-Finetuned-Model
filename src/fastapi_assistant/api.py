@@ -176,9 +176,7 @@ def create_app(
         )
         if service.retriever is None and (settings.rag_enabled or index_available):
             try:
-                service.retriever = await run_in_threadpool(
-                    create_retriever, settings.model_copy(update={"rag_enabled": True})
-                )
+                service.retriever = await run_in_threadpool(create_retriever, settings)
             except Exception:
                 log.exception("Retrieval disabled: failed to initialize the index")
         yield

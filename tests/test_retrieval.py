@@ -292,13 +292,9 @@ def test_index_loads_for_opt_in_even_when_rag_disabled(make_settings, tmp_path, 
     import fastapi_assistant.api as api_module
 
     index_dir = _index(tmp_path)
-    seen = {}
-
-    def fake_create(settings):
-        seen["rag_enabled"] = settings.rag_enabled
-        return LocalIndexRetriever(index_dir, HashEmbedder())
-
-    monkeypatch.setattr(api_module, "create_retriever", fake_create)
+    monkeypatch.setattr(
+        api_module, "create_retriever", lambda _: LocalIndexRetriever(index_dir, HashEmbedder())
+    )
     engine = FakeEngine()
     app = create_app(
         settings=make_settings(rag_enabled=False, rag_index_dir=index_dir), engine=engine
@@ -308,7 +304,6 @@ def test_index_loads_for_opt_in_even_when_rag_disabled(make_settings, tmp_path, 
         opted = client.post(
             "/generate", json={"question": "cors middleware origins", "use_retrieval": True}
         ).json()
-    assert seen == {"rag_enabled": True}
     assert default["sources"] == []
     assert opted["sources"][0]["url"] == "https://d/cors/"
 

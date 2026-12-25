@@ -24,6 +24,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   usage is recorded after the response, as it is without `stream`. While the database was
   unreachable, each streamed answer kept the slot and the client waiting for another 10
   seconds.
+- With `ENGINE_BACKEND=remote`, a stream that the upstream server ends with an error, or
+  that breaks off, ends with an error event and counts in
+  `assistant_generation_errors_total`. The part that had arrived was served as a complete
+  answer.
 
 ## [2.4.6] - 2026-12-24
 

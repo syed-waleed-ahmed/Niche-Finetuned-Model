@@ -8,8 +8,30 @@ By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md). Re
 security vulnerabilities privately as described in [SECURITY.md](SECURITY.md), never in
 a public issue.
 
+## Questions, bugs and ideas
+
+[Open an issue](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose)
+for a bug, a feature request or a question. Before you do:
+
+- Look in the [documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/),
+  the [runbook](docs/operations/RUNBOOK.md) and the
+  [existing issues](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues?q=is%3Aissue),
+  closed ones included.
+- Add the `X-Request-ID` of a failed request if you have it. Every response carries one,
+  and it connects the logs of the edge and the origin.
+- For a wrong answer of the model, add the question and the answer. The served model is
+  small (1.5B parameters), so wrong answers are expected; they are evaluation data, not
+  bugs, unless the service itself misbehaves.
+- Never paste API keys, tokens or other secrets.
+
+The project is maintained in spare time, so there is no guaranteed response time.
+
 ## Before you start
 
+- Issues labelled
+  [good first issue](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/labels/good%20first%20issue)
+  are small and self-contained; the [roadmap](docs/project/roadmap.md) shows what is
+  planned.
 - For anything larger than a small fix, open an issue first so the approach can be
   agreed before you write code.
 - Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the design and the
@@ -82,10 +104,9 @@ cd deploy/cloudflare-worker && npm ci && npm run typecheck && npm test && cd ../
 cd web && npm ci && npm run typecheck && npm test && npm run build && cd ..
 ```
 
-Optional suites:
-
-- `TEST_DATABASE_URL=postgresql://... pytest -m postgres` runs the Postgres and
-  pgvector integration tests (CI runs them against `pgvector/pgvector:pg16`).
+The Postgres and pgvector integration tests are skipped without a database. To run
+them, set `TEST_DATABASE_URL=postgresql://...` and run `pytest -m postgres`; CI uses
+`pgvector/pgvector:pg16`.
 
 CI also builds the container image, boots it, answers a real question, scans the
 image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The
@@ -223,9 +244,11 @@ come with an updated [MODEL_CARD.md](MODEL_CARD.md).
 
 - Branch from `main` with a short descriptive name, for example `feat/...`, `fix/...`
   or `docs/...`, and target `main`.
-- Write commit subjects in the imperative mood and sentence case, about 72 characters
-  at most, with no trailing period (for example "Add a non-interactive mode to the
-  secrets script"). Use the body to explain what changed and why.
+- Start the subject of a commit and the title of a pull request with a type (`feat:`,
+  `fix:`, `docs:`, `refactor:`, `test:`, `ci:` or `chore:`), then the imperative mood,
+  about 72 characters at most and no final period, for example "fix: count user
+  requests, not startup probes, in the error rate". Use the body to explain what
+  changed and why.
 - Fill in the pull request template. Link the issue (`Fixes #123`).
 - Update the documentation the change affects (README, `docs/`, `.env.example`, the
   model card) and add a line to the `Unreleased` section of

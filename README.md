@@ -1,11 +1,8 @@
 # FastAPI Niche Assistant
 
-A small language model specialised in FastAPI, run as a production service on
-free-tier infrastructure: an OpenAI-compatible API with streaming, retrieval over the
-official documentation, per-user API keys, back-pressure, an edge layer with
-rate limiting, caching and origin failover, and a model-release pipeline with
-**two evaluation gates**: a fine-tune must beat its own base model, and a release may
-score no more than 0.02 below the model it replaces.
+A small language model specialised in FastAPI, served through an OpenAI-compatible API
+on free-tier infrastructure. A new model is released only after it has passed two
+evaluation gates.
 
 [![CI](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/ci.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/ci.yml)
 [![Coverage](https://codecov.io/gh/syed-waleed-ahmed/Niche-Finetuned-Model/graph/badge.svg)](https://codecov.io/gh/syed-waleed-ahmed/Niche-Finetuned-Model)
@@ -16,12 +13,9 @@ score no more than 0.02 below the model it replaces.
 [![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-**[Live demo](https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev)** (no key needed) ·
-**[Documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/)** ·
-[Examples](examples/) · [Model card](MODEL_CARD.md) ·
-[Architecture](docs/architecture/SYSTEM_ARCHITECTURE.md) ·
-[Changelog](CHANGELOG.md) · [Roadmap](ROADMAP.md) · [Contributing](CONTRIBUTING.md) ·
-[Discussions](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/discussions)
+[Live demo](https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev) ·
+[Documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/) ·
+[Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ![The web UI welcome screen: the fine-tuned model v2026.11.14-72d6b37 is ready, the public demo needs no key, with example questions and the settings panel](docs/assets/web-ui.jpg)
 
@@ -34,6 +28,26 @@ score no more than 0.02 below the model it replaces.
 > [LoRA adapter](https://huggingface.co/syed-waleed-ahmed/fastapi-assistant-lora).
 > At 1.5B parameters it is still often wrong, so check its answers. What is live and
 > what is optional is tracked in [docs/IMPLEMENTATION_STATUS.md](docs/IMPLEMENTATION_STATUS.md).
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Architecture](#architecture)
+- [Quickstart](#quickstart)
+- [API](#api)
+- [Web UI](#web-ui)
+- [Evaluation](#evaluation)
+- [Model lifecycle](#model-lifecycle)
+- [Free-tier deployment](#free-tier-deployment)
+- [Configuration](#configuration)
+- [Project structure](#project-structure)
+- [Documentation](#documentation)
+- [Development](#development)
+- [Citation](#citation)
+- [Acknowledgements](#acknowledgements)
+- [Contributing](#contributing)
+- [Security](#security)
+- [License](#license)
 
 ## What it does
 
@@ -50,7 +64,8 @@ score no more than 0.02 below the model it replaces.
   sources. It is opt-in per request because the eval showed a trade-off (below).
 - **Fails predictably under load.** Bounded concurrency and a bounded queue answer
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
-  out; a Cloudflare Worker fails over to the next origin.
+  out. A Cloudflare Worker in front limits the request rate, answers repeated requests
+  from a cache and fails over to the next origin.
 - **Treats model quality as a release gate.** A 108-item held-out eval (with required
   API identifiers per answer) scores every candidate with the production backend; the
   deployed weights are pinned in `model-release.json` and roll back with a revert.
@@ -82,7 +97,7 @@ flowchart LR
 
 ## Quickstart
 
-Requires Python 3.10-3.12.
+Requires Python 3.10 to 3.12.
 
 ```bash
 git clone https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model.git
@@ -93,7 +108,7 @@ pip install -e ".[serve]"
 # Serve the currently released model (downloads the pinned 1 GB GGUF once).
 fastapi-assistant export env model-release.json > .env
 fastapi-assistant rag build            # optional: docs index for grounded answers
-fastapi-assistant serve             # add "use_retrieval": true per request
+fastapi-assistant serve                # add "use_retrieval": true per request
 ```
 
 Open http://localhost:8000/docs. With Docker: `docker compose up --build` starts the
@@ -109,7 +124,7 @@ For development and training (torch, peft):
 
 ```bash
 pip install -e ".[dev,train,postgres]"
-pytest                                 # 180+ tests; no model, network, or DB needed
+pytest                                 # needs no model, network or database
 fastapi-assistant data validate        # dataset quality + train/eval leakage
 fastapi-assistant train                # GPU recommended; see kaggle/ for free GPUs
 ```
@@ -254,6 +269,7 @@ flowchart LR
 ```
 
 The two gates:
+
 - **Kaggle:** the fine-tune must beat the base model's composite score by at least 0.005.
 - **CI:** the quantized GGUF, run on llama.cpp as in production, must not fall more than
   0.02 below the model it replaces.
@@ -356,7 +372,7 @@ Dockerfile, docker-compose.yml       production image; local stack with Postgres
 | Operations | [Deployment](docs/DEPLOYMENT.md), [runbook](docs/operations/RUNBOOK.md), [incident response](docs/operations/INCIDENT_RESPONSE.md), [rollback](docs/operations/ROLLBACK.md), [cost management](docs/operations/COST_MANAGEMENT.md), [backup and recovery](docs/operations/BACKUP_AND_RECOVERY.md) |
 | Security | [Security policy](SECURITY.md), [security audit and threat model](docs/security/SECURITY_AUDIT.md), [license audit](docs/legal/LICENSE_AUDIT.md) |
 | Audit | [Initial audit](docs/audit/INITIAL_AUDIT.md), [performance baseline](docs/audit/PERFORMANCE_BASELINE.md), [final verification](docs/audit/FINAL_VERIFICATION.md), [implementation status](docs/IMPLEMENTATION_STATUS.md) |
-| Project | [Model card](MODEL_CARD.md), [roadmap](ROADMAP.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [support](SUPPORT.md), [changelog](CHANGELOG.md), [citation](CITATION.cff), [third-party notices](THIRD_PARTY_NOTICES.md) |
+| Project | [Model card](MODEL_CARD.md), [roadmap](docs/project/roadmap.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [changelog](CHANGELOG.md), [citation](CITATION.cff), [third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## Development
 
@@ -374,30 +390,6 @@ make eval               # score the configured model, gated vs eval/baseline.jso
 TEST_DATABASE_URL=postgresql://... pytest -m postgres   # Postgres integration tests
 ```
 
-## Contributing
-
-Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers:
-- the development setup;
-- the checks a pull request must pass;
-- the rules for the evaluation data (never edit the held-out set or the baselines to
-  improve a score);
-- how to propose a model release.
-
-New here? Issues labelled
-[good first issue](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/labels/good%20first%20issue)
-are small and self-contained, and the [roadmap](ROADMAP.md) shows where the project is
-heading. Questions and ideas go to
-[Discussions](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/discussions).
-
-Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
-
-## Security
-
-Please report vulnerabilities privately through
-[GitHub private vulnerability reporting](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/security/advisories/new),
-not in public issues. See [SECURITY.md](SECURITY.md) for scope and response targets,
-and [the security audit](docs/security/SECURITY_AUDIT.md) for the threat model.
-
 ## Citation
 
 If you use this project in your work, cite it with the metadata in
@@ -406,6 +398,7 @@ If you use this project in your work, cite it with the metadata in
 ## Acknowledgements
 
 This project builds on:
+
 - [Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct)
   by the Qwen team, Alibaba Cloud (Apache-2.0), the base of the deployed model;
 - [TinyLlama](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0) (Apache-2.0),
@@ -419,6 +412,32 @@ This project builds on:
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
 [the license audit](docs/legal/LICENSE_AUDIT.md) list every third-party component and
 its license.
+
+## Contributing
+
+Contributions are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) covers:
+
+- where questions, bugs and ideas go;
+- the development setup;
+- the checks a pull request must pass;
+- the rules for the evaluation data (never edit the held-out set or the baselines to
+  improve a score);
+- how to propose a model release.
+
+New here? Issues labelled
+[good first issue](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/labels/good%20first%20issue)
+are small and self-contained, and the [roadmap](docs/project/roadmap.md) shows where the
+project is heading. Questions and ideas are welcome as
+[issues](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
+
+Everyone taking part agrees to the [Code of Conduct](CODE_OF_CONDUCT.md).
+
+## Security
+
+Please report vulnerabilities privately through
+[GitHub private vulnerability reporting](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/security/advisories/new),
+not in public issues. See [SECURITY.md](SECURITY.md) for scope and response targets,
+and [the security audit](docs/security/SECURITY_AUDIT.md) for the threat model.
 
 ## License
 

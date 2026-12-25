@@ -26,7 +26,6 @@ watch:
   - CHANGELOG.md
   - MODEL_CARD.md
   - CODE_OF_CONDUCT.md
-  - SUPPORT.md
 
 theme:
   name: material
@@ -149,4 +148,3 @@ nav:
       - Changelog: project/changelog.md
       - Contributing: project/contributing.md
       - Code of conduct: project/code-of-conduct.md
-      - Support: project/support.md

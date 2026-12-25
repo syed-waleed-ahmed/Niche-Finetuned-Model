@@ -15,8 +15,15 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Added
+
+- Each entry of `sources` in the `/generate` response has a `number`: the number of the
+  passage in the prompt, which the answer may refer to as `[1]`.
+
 ### Fixed
 
+- The web UI shows the sources with these numbers. It counted them itself, so a passage of
+  which only the heading fitted into the prompt moved all later numbers.
 - `fastapi-assistant data merge` and `data generate` start a new line when the file they
   add to does not end with one. The first new row was joined to the last old one, and the
   file could not be read any more.

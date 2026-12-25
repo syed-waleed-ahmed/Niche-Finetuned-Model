@@ -136,7 +136,7 @@ curl -s localhost:8000/generate -H 'X-API-Key: <key>' -H 'Content-Type: applicat
   "model_version": "v2026.11.14-72d6b37",
   "finish_reason": "stop",
   "usage": {"prompt_tokens": 560, "completion_tokens": 141, "total_tokens": 701},
-  "sources": [{"url": "https://fastapi.tiangolo.com/tutorial/response-status-code/", "heading": "Response Status Code", "score": 0.81}],
+  "sources": [{"number": 1, "url": "https://fastapi.tiangolo.com/tutorial/response-status-code/", "heading": "Response Status Code", "score": 0.81}],
   "request_id": "5f0c2a9e1b7d4c3a"
 }
 ```

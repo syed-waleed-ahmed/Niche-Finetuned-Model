@@ -109,8 +109,11 @@ def _openai_finish(reason: str) -> Literal["stop", "length"]:
     return "length" if reason in ("length", "timeout", "cancelled") else "stop"
 
 
-def _sources(passages: list[Passage]) -> list[Source]:
-    return [Source(url=p.url, heading=p.heading, score=round(p.score, 4)) for p in passages]
+def _sources(passages: dict[int, Passage]) -> list[Source]:
+    return [
+        Source(number=number, url=p.url, heading=p.heading, score=round(p.score, 4))
+        for number, p in passages.items()
+    ]
 
 
 def _init_sentry(settings: Settings) -> None:

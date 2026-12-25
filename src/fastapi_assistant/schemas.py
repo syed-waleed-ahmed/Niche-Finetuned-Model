@@ -62,6 +62,7 @@ class Usage(_Model):
 
 
 class Source(_Model):
+    number: int = Field(description="The passage's number in the prompt, as in `[1]`.")
     url: str
     heading: str
     score: float

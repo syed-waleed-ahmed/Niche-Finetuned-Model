@@ -123,10 +123,10 @@ class AssistantService:
         finally:
             self.metrics.retrieval_seconds.observe(time.perf_counter() - started)
 
-    def context(self, passages: list[Passage]) -> tuple[str | None, list[Passage]]:
-        """The prompt's context block, and the passages that are in it."""
+    def context(self, passages: list[Passage]) -> tuple[str | None, dict[int, Passage]]:
+        """The prompt's context block, and the passages in it by their number there."""
         if not passages:
-            return None, []
+            return None, {}
         return format_context(passages, self.settings.rag_max_context_chars)
 
     # -- context budget ---------------------------------------------------------

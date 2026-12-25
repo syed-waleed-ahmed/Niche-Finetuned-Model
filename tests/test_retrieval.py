@@ -166,7 +166,7 @@ def test_format_context_budget():
     ctx, used = format_context(passages, max_chars=1200)
     assert ctx.startswith("[1] H0")
     assert len(ctx) <= 1300
-    assert used == passages[:2]
+    assert used == {1: passages[0], 2: passages[1]}
 
 
 def test_format_context_returns_the_passages_it_used():
@@ -178,10 +178,10 @@ def test_format_context_returns_the_passages_it_used():
     text, used = format_context([full, cut, dropped], max_chars=800)
     # The second passage is cut at the end of a line and still counts.
     assert text == f"[1] Full\n{full.text}\n\n[2] Cut\n" + "\n".join([line] * 5)
-    assert used == [full, cut]
+    assert used == {1: full, 2: cut}
 
-    assert format_context([full, cut, dropped], max_chars=100) == ("", [])
-    assert format_context([], max_chars=800) == ("", [])
+    assert format_context([full, cut, dropped], max_chars=100) == ("", {})
+    assert format_context([], max_chars=800) == ("", {})
 
 
 def test_a_passage_with_only_its_heading_in_the_context_is_not_used():
@@ -191,7 +191,23 @@ def test_a_passage_with_only_its_heading_in_the_context_is_not_used():
     # No line of the second passage fits, but the third passage does.
     text, used = format_context([first, one_line, short], max_chars=800)
     assert text == f"[1] First\n{first.text}\n\n[2] One line\n\n[3] Short\n{short.text}"
-    assert used == [first, short]
+    assert used == {1: first, 3: short}
+
+
+def test_a_source_has_its_number_from_the_prompt(make_settings):
+    class Fixed:
+        def retrieve(self, query, k):
+            return [
+                Passage("https://d/1/", "First", "a" * 500, 0.9),
+                Passage("https://d/2/", "One line", "b" * 900, 0.8),
+                Passage("https://d/3/", "Short", "c" * 80, 0.7),
+            ]
+
+    settings = make_settings(rag_enabled=True, rag_max_context_chars=800)
+    app = create_app(settings=settings, engine=FakeEngine(), retriever=Fixed())
+    with TestClient(app) as client:
+        body = client.post("/generate", json={"question": "How?"}).json()
+    assert [(s["number"], s["heading"]) for s in body["sources"]] == [(1, "First"), (3, "Short")]
 
 
 def test_generate_with_retrieval(make_settings, tmp_path):

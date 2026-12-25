@@ -12,6 +12,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("App", () => {
@@ -89,13 +90,18 @@ describe("App", () => {
         });
       },
     });
-    const user = userEvent.setup();
+    // The second of waiting passes when the test says so. On the real clock, a slow
+    // computer looks for the banner after it is gone.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
     render(<App />);
 
     await user.click(screen.getByRole("button", { name: EXAMPLE }));
 
     expect(await screen.findByRole("status")).toHaveTextContent(/at capacity/);
-    expect(await screen.findByText("After the wait.", {}, { timeout: 4000 })).toBeInTheDocument();
+    expect(attempts).toBe(1);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(await screen.findByText("After the wait.")).toBeInTheDocument();
     expect(attempts).toBe(2);
     expect(screen.queryByRole("status")).toBeNull();
   });

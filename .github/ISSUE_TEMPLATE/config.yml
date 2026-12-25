@@ -1,14 +1,9 @@
-blank_issues_enabled: false
+# A question goes into a blank issue. GitHub adds the entry for private security reports itself.
+blank_issues_enabled: true
 contact_links:
-  - name: Report a security vulnerability
-    url: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/security/advisories/new
-    about: Report vulnerabilities privately through GitHub private vulnerability reporting. Do not open a public issue. See SECURITY.md.
-  - name: Questions and ideas
-    url: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/discussions
-    about: Ask how something works, or share an idea before it becomes a feature request.
-  - name: Where to get help
-    url: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/blob/main/SUPPORT.md
-    about: Where to look first and how to ask a question that gets answered.
-  - name: Code of conduct concerns
-    url: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/blob/main/CODE_OF_CONDUCT.md
-    about: Report conduct issues privately to the maintainer, as described in CODE_OF_CONDUCT.md.
+  - name: Documentation
+    url: https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/
+    about: Guides, the API reference and the runbook.
+  - name: Live demo
+    url: https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev
+    about: Ask the assistant a question, without a key.

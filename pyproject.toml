@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fastapi-assistant"
 version = "2.4.7"
-description = "Fine-tuned small language model specialized in FastAPI, served as a scalable, OpenAI-compatible HTTP service."
+description = "Fine-tuned small language model specialised in FastAPI, served through an OpenAI-compatible HTTP API."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Syed Waleed Ahmed" }]
 keywords = ["fastapi", "llm", "lora", "peft", "gguf", "llama-cpp", "rag", "fine-tuning", "inference", "mlops"]
 classifiers = [
@@ -16,7 +16,6 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]

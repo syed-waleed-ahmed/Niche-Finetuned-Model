@@ -40,8 +40,8 @@ jobs:
       #   No fixed release. Pulled in by llama-cpp-python for LlamaDiskCache, which the
       #   service never constructs, so the vulnerable code path is unreachable.
       #   GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940)  Pillow 13.0.0, PIL.ImageMath integer
-      #   division can raise a hardware exception. No fixed release. Pulled in by
-      #   huggingface-hub and onnxruntime; the service never calls ImageMath.
+      #   division can raise a hardware exception. Fixed upstream, not released yet.
+      #   Pulled in by fastembed; the service never calls ImageMath.
       - run: >-
           pip-audit --disable-pip --progress-spinner off
           -r requirements/serve.txt

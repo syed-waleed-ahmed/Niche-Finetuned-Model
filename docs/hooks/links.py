@@ -133,7 +133,7 @@ def on_page_content(html: str, page: Page, config: MkDocsConfig, files: Files) -
 
 
 class _RepoLinksExtension(Extension):
-    def extendMarkdown(self, md: Markdown) -> None:  # noqa: N802 (Markdown API name)
+    def extendMarkdown(self, md: Markdown) -> None:
         # After pymdownx.snippets (32), before normalize_whitespace (30).
         md.preprocessors.register(_IncludedFrontMatterStripper(md), "repo_links_front_matter", 31)
         # After the inline patterns (20) create the links, before MkDocs' relpath (0).

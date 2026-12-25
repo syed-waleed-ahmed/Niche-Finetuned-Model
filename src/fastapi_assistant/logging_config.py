@@ -19,7 +19,7 @@ _EXTRA_FIELDS = ("request_id", "method", "path", "status_code", "duration_ms")
 class JsonFormatter(logging.Formatter):
     """Render each log record as a single-line JSON object."""
 
-    def format(self, record: logging.LogRecord) -> str:  # noqa: A003 - stdlib name
+    def format(self, record: logging.LogRecord) -> str:
         payload: dict[str, object] = {
             "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(record.created)),
             "level": record.levelname,

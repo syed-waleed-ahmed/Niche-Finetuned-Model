@@ -86,7 +86,6 @@ Optional suites:
 
 - `TEST_DATABASE_URL=postgresql://... pytest -m postgres` runs the Postgres and
   pgvector integration tests (CI runs them against `pgvector/pgvector:pg16`).
-- `pytest -m slow` downloads a real model.
 
 CI also builds the container image, boots it, answers a real question, scans the
 image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The

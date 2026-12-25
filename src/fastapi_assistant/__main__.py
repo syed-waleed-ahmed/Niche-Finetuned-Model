@@ -240,13 +240,11 @@ def _data(args, settings) -> int:
         return 0 if report.ok else 1
     if args.data_command == "stats":
         print(json.dumps(tools.stats(settings.train_path, settings.eval_path), indent=2))
-        return 0
-    if args.data_command == "merge":
+    elif args.data_command == "merge":
         target = settings.train_path if args.split == "train" else settings.eval_path
         added, skipped = tools.merge_shards(target, args.shards, split=args.split)
         print(f"Added {added} rows to {target} ({skipped} duplicates skipped)")
-        return 0
-    if args.data_command == "generate":
+    elif args.data_command == "generate":
         from .datagen import generate_dataset
 
         n = generate_dataset(
@@ -258,8 +256,7 @@ def _data(args, settings) -> int:
             seed=args.seed,
         )
         print(f"Wrote {n} draft rows to {args.out}. Review them before merging.")
-        return 0
-    return 2
+    return 0
 
 
 def _rag(args, settings) -> int:
@@ -294,15 +291,13 @@ def _rag(args, settings) -> int:
                 {"fastapi_ref": ref, "embedding_model": settings.embedding_model},
             )
             print(f"Wrote local index to {out}")
-        return 0
-    if args.rag_command == "query":
+    elif args.rag_command == "query":
         from .retrieval import create_retriever
 
         retriever = create_retriever(settings)
         for p in retriever.retrieve(args.question, settings.rag_top_k):
             print(f"{p.score:.3f}  {p.heading}  {p.url}")
-        return 0
-    return 2
+    return 0
 
 
 def _store(settings):

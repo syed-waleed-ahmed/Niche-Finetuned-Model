@@ -24,6 +24,12 @@ from .prompts import STOP_SEQUENCES, SYSTEM_PROMPT
 
 log = logging.getLogger(__name__)
 
+# Linked from published model cards. A fork that publishes its own releases should
+# point these at its own repository, demo and documentation.
+PROJECT_URL = "https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model"
+DEMO_URL = "https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev"
+DOCS_URL = "https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/"
+
 
 def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     """Load base + adapter, merge LoRA weights into the base, save a full model."""
@@ -49,12 +55,6 @@ def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     log.info("Merged model written to %s", out_dir)
     return out_dir
 
-
-PROJECT_URL = "https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model"
-# The upstream project's live demo and documentation, linked from published model
-# cards. A fork that publishes its own releases should point these at its own.
-DEMO_URL = "https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev"
-DOCS_URL = "https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/"
 
 _CARD_METRICS = (
     ("score", "Composite score"),

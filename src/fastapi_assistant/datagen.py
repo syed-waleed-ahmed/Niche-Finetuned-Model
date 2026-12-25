@@ -18,6 +18,7 @@ import ast
 import json
 import logging
 import random
+from collections import Counter
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -129,11 +130,13 @@ def _api_errors() -> tuple[tuple[type[BaseException], ...], tuple[type[BaseExcep
         import anthropic
     except ImportError:
         return (), ()
+    # The next chunk would fail as well: the first three are a wrong configuration, and
+    # the SDK has already retried a rate limit with backoff.
     fatal = (
-        anthropic.BadRequestError,  # configuration problems: stop instead of burning
-        anthropic.AuthenticationError,  # through every chunk
+        anthropic.BadRequestError,
+        anthropic.AuthenticationError,
         anthropic.PermissionDeniedError,
-        anthropic.RateLimitError,  # the SDK already retried with backoff; rerun later
+        anthropic.RateLimitError,
     )
     return fatal, (anthropic.APIStatusError, anthropic.APIConnectionError)
 
@@ -211,7 +214,7 @@ def generate_dataset(
             existing.update(row_key(r) for r in read_rows(path))
 
     written = 0
-    rejected: dict[str, int] = {}
+    rejected: Counter[str] = Counter()
     out_path.parent.mkdir(parents=True, exist_ok=True)
     with open_for_append(out_path) as fh:
         for i, chunk in enumerate(sample, start=1):
@@ -224,7 +227,8 @@ def generate_dataset(
                 if reason is None and key in existing:
                     reason = "duplicate of an existing row"
                 if reason:
-                    rejected[reason.split(" (")[0]] = rejected.get(reason.split(" (")[0], 0) + 1
+                    # Counted without the details in brackets, such as the length.
+                    rejected[reason.split(" (")[0]] += 1
                     continue
                 existing.add(key)
                 row = {
@@ -236,5 +240,5 @@ def generate_dataset(
                 written += 1
             log.info("[%d/%d] %s -> %d kept so far", i, len(sample), chunk.url, written)
     if rejected:
-        log.info("Rejected drafts: %s", rejected)
+        log.info("Rejected drafts: %s", dict(rejected))
     return written

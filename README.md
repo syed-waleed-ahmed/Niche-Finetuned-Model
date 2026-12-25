@@ -195,7 +195,7 @@ serves via Workers Static Assets. The release workflow builds it before deployin
 the Worker. The live deployment runs as a public demo (`PUBLIC_DEMO=true`): visitors
 ask without a key, limited per IP at the edge, and the UI says so. With the default
 `PUBLIC_DEMO=false`, the UI asks for a key before the first question instead; see
-[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md) section 5.
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md#edge-cloudflare-worker-and-upstash).
 
 ## Evaluation
 

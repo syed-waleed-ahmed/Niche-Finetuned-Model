@@ -4,7 +4,8 @@ Date: 2026-11-13. This document is the security view of the system. It covers:
 
 - the trust boundaries;
 - a STRIDE threat model, with mitigations and residual risk;
-- the status of every finding from [../audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md);
+- the status of every finding from
+  [../audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md);
 - new observations from this review;
 - prompt-injection and model-output risks;
 - recommendations, ordered by value.
@@ -15,7 +16,7 @@ without a key, limited to 10 a minute per IP per isolate, and `maxScale` was low
 from 2 to 1. Rows S1, D1 and D7 say what that changes. The first fine-tuned model was
 deployed (F-04, #33).
 
-## 1. Scope and method
+## Scope and method
 
 **In scope:**
 
@@ -38,7 +39,8 @@ change that rewrites non-JSON 429 and 5xx responses from the origin's platform. 
 branch was merged into `main` in PR #13 (`b146406`) and deployed, and the follow-ups
 #14 to #16 are merged too. The statuses below were updated after those merges.
 
-**Live state.** As recorded in INITIAL_AUDIT section 3 and in
+**Live state.** As recorded in
+[INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md#live-deployment-baseline) and in
 [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).
 
 **Method.**
@@ -65,7 +67,7 @@ Residual risk is rated **Low**, **Medium** or **High**, from likelihood and impa
 this deployment: a public demo API on free tiers, with no personal data stored by
 default.
 
-## 2. Assets
+## Assets
 
 | Asset | Why it matters |
 |---|---|
@@ -78,7 +80,7 @@ default.
 | Availability and the billing account | Compute is shared by all users and costs money beyond free tiers |
 | User inputs and outputs | Questions, answers and feedback comments. Not stored by default (`STORE_TRANSCRIPTS=false`, no database), but feedback comments are logged (O-7). |
 
-## 3. Trust boundaries
+## Trust boundaries
 
 ```mermaid
 flowchart LR
@@ -140,9 +142,9 @@ flowchart LR
 | TB3: Origin to Hugging Face Hub | The GGUF weights, downloaded at cold start | Pinned commit `revision` and a SHA-256 checked before load, which fails closed on a mismatch (`hub.verify_sha256`) |
 | TB4: CI/CD to Google Cloud | Images, Cloud Run revisions, secret values | Workload Identity Federation: no long-lived keys; the provider accepts only this repository on `refs/heads/main`. Hash-pinned Python dependencies. Third-party actions pinned to commit SHAs. Trivy gate on fixable HIGH and CRITICAL. |
 | TB5: Operator to secret stores | Generated secrets | `setup_secrets.sh` generates the values locally and pipes them to `gh` and `wrangler`, printing only the API key once |
-| TB6: Model output to the browser (not drawn) | Answer text rendered as Markdown | `react-markdown` without raw HTML; strict `img-src`; links open with `noopener noreferrer` (section 8) |
+| TB6: Model output to the browser (not drawn) | Answer text rendered as Markdown | `react-markdown` without raw HTML; strict `img-src`; links open with `noopener noreferrer` ([Prompt injection and model-output risks](#prompt-injection-and-model-output-risks)) |
 
-## 4. STRIDE threat model
+## STRIDE threat model
 
 Statuses refer to `main` after the merge of #13, which is deployed to Cloud Run and to
 the Worker. Items marked "edge" are enforced by the deployed Worker.
@@ -202,13 +204,13 @@ the Worker. Items marked "edge" are enforced by the deployed Worker.
 | ID | Threat | Mitigations | Residual risk |
 |---|---|---|---|
 | E1 | Code execution in the origin container | Non-root uid 10001. No compiler, pip, setuptools or wheel in the image. Debian security updates applied at build. Release fails on fixable HIGH and CRITICAL CVEs (F-20). gen2 sandbox. | **Low.** If code does run, the runtime service account can read every secret in the project (project-level `secretAccessor`). The secrets are also in the process environment. |
-| E2 | Unsafe deserialisation (`diskcache`, PYSEC-2026-2447) | Unreachable (section 7) | **Low** |
+| E2 | Unsafe deserialisation (`diskcache`, PYSEC-2026-2447) | [Unreachable](#accepted-advisory-diskcache-pysec-2026-2447) | **Low** |
 | E3 | Abuse of CI deploy rights | WIF limited to `main` | **Medium.** The deployer account has project-level `run.admin`, `artifactregistry.writer` and `secretmanager.admin`, and can act as the runtime account (`bootstrap.sh`). A merged workflow change can read or replace every secret (O-4). |
-| E4 | Prompt injection gaining capabilities | The model has no tools, no network access and no write access. Retrieval reads only the documentation index baked at build time. Client `system` messages are dropped (`prompts.normalize_chat`). | **Low.** The only effect is on the answer text (section 8). |
+| E4 | Prompt injection gaining capabilities | The model has no tools, no network access and no write access. Retrieval reads only the documentation index baked at build time. Client `system` messages are dropped (`prompts.normalize_chat`). | **Low.** The only effect is on [the answer text](#prompt-injection-and-model-output-risks). |
 | E5 | Authentication silently disabled | Release refuses an empty `API_KEY` | **Low.** The settings loader treats `""`, `disabled`, `none` and `null` as unset for `API_KEY`. With no `DATABASE_URL`, the origin then accepts any caller. The edge still demands that some key header is present, but any string passes (O-3). |
 | E6 | Key minting by anyone holding `DATABASE_URL` | `keys create` needs a direct database connection | **Low.** Treat `DATABASE_URL` as an administrator credential once Neon exists. |
 
-## 5. Findings from the initial audit
+## Findings from the initial audit
 
 Source: [../audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md).
 
@@ -231,8 +233,8 @@ deploys the Worker on every run (F-10), so edge fixes no longer need a manual de
 | F-06 | P2 | Cold start downloads the GGUF unchecked | Fixed for integrity | SHA-256 recorded and verified. The runtime dependency on Hugging Face remains by choice (baking costs storage); see D6. |
 | F-07 | P2 | No browser security headers; trace header leaked | Fixed | UI: CSP, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP. API: `nosniff`, `X-Frame-Options`, `Referrer-Policy`. Edge strips `x-cloud-trace-context`. |
 | F-08 | P2 | Type checking not enforced | Fixed | mypy runs in CI |
-| F-09 | P2 | Dependency audit not in CI | Fixed | `security.yml`: `pip-audit`, `npm audit`, dependency review on PRs, weekly schedule. Dependabot alert #1 (`diskcache`) is dismissed with the reason in section 7. |
-| F-10 | P2 | Edge deploys are manual | Fixed | The `CLOUDFLARE_API_TOKEN` secret and `CLOUDFLARE_ACCOUNT_ID` variable are set. Release deploys the Worker (`deploy-edge`) and runs the k6 smoke test (`smoke-edge`); both succeeded in Release run 43460008003. A manual `wrangler deploy` is an emergency fallback (RUNBOOK 7.7). |
+| F-09 | P2 | Dependency audit not in CI | Fixed | `security.yml`: `pip-audit`, `npm audit`, dependency review on PRs, weekly schedule. Dependabot alert #1 (`diskcache`) is dismissed with [the reason](#accepted-advisory-diskcache-pysec-2026-2447). |
+| F-10 | P2 | Edge deploys are manual | Fixed | The `CLOUDFLARE_API_TOKEN` secret and `CLOUDFLARE_ACCOUNT_ID` variable are set. Release deploys the Worker (`deploy-edge`) and runs the k6 smoke test (`smoke-edge`); both succeeded in Release run 43460008003. A manual `wrangler deploy` is an emergency fallback ([RUNBOOK.md](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)). |
 | F-11 | P2 | Only one origin live | BLOCKED | The Hugging Face Space needs an HF token; the VM is optional. Failover code is unit-tested only. |
 | F-12 | P2 | A dead primary costs every request the full timeout; timeouts reported as 502 | Fixed | Circuit breaker (3 failures, 30 s); 504 `upstream_timeout` (edge) |
 | F-13 | P2 | No queue-wait or TTFT metrics | Fixed | `assistant_queue_wait_seconds`, `assistant_time_to_first_token_seconds`, plus `assistant_prompt_too_long_total` |
@@ -258,10 +260,10 @@ security fix. The probes are the only capacity evidence; no user capacity is cla
 | CodeQL #1 and #2 | Dismissed by the owner as "won't fix" (F-15) |
 | CodeQL #3 (`py/stack-trace-exposure`) | Introduced and fixed within #14; closed as fixed |
 | Trivy #7 to #20 (image) | All 14 closed as fixed by the scan of the deployed image (F-20) |
-| Dependabot #1 (`diskcache`, PYSEC-2026-2447) | Dismissed (section 7) |
+| Dependabot #1 (`diskcache`, PYSEC-2026-2447) | [Dismissed](#accepted-advisory-diskcache-pysec-2026-2447) |
 | Private vulnerability reporting | Enabled |
 
-## 6. Observations from this review
+## Observations from this review
 
 These are not in the initial audit. Each one cites the code that shows it.
 
@@ -278,7 +280,7 @@ These are not in the initial audit. Each one cites the code that shows it.
 | O-9 | Low | The uptime probe checks only `/health`, which is exempt from the origin secret. An origin-secret mismatch or broken authentication does not fail it. **Status:** Fixed (merged in #13): the uptime workflow also calls the authenticated `/v1/models` through the edge with `SMOKE_API_KEY`. Generation failures are still not probed. | `uptime.yml`; `api.py` `_OPEN_PATHS` |
 | O-10 | Low | First-party actions are pinned to major-version tags, not SHAs. This is consistent with the initial audit, which claims SHA pinning for third-party actions only. **Status:** Fixed (#40): every action, first- and third-party, is pinned to a full commit SHA with its version in a comment, and Dependabot's `github-actions` updates keep the pins current. | `.github/workflows/*.yml` |
 
-## 7. Accepted advisory: `diskcache` PYSEC-2026-2447
+## Accepted advisory: `diskcache` PYSEC-2026-2447
 
 | | |
 |---|---|
@@ -289,7 +291,7 @@ These are not in the initial audit. Each one cites the code that shows it.
 | How it is recorded | `security.yml` runs `pip-audit ... --ignore-vuln PYSEC-2026-2447`, with the reason written next to the flag. Dependabot alert #1 for this advisory is dismissed. |
 | Revisit when | A fixed `diskcache` release ships (then upgrade and remove the ignore); any code starts using a llama.cpp cache; or `llama-cpp-python` drops or replaces the dependency |
 
-## 8. Prompt injection and model-output risks
+## Prompt injection and model-output risks
 
 **Inputs the model sees:**
 
@@ -309,8 +311,9 @@ file or database access. Injection can therefore only change the text returned t
 same user, or, with the shared cache, to someone who sends a byte-identical request.
 
 **Answers are untrusted text.** The deployed model is a fine-tuned
-Qwen2.5-Coder-1.5B-Instruct and is known to give wrong FastAPI answers, including in code that parses
-([MODEL_CARD.md](../../MODEL_CARD.md)). Treat every answer, especially code, as untrusted:
+Qwen2.5-Coder-1.5B-Instruct and is known to give wrong FastAPI answers, including in
+code that parses ([MODEL_CARD.md](../../MODEL_CARD.md)). Treat every answer, especially
+code, as untrusted:
 
 - review it before running;
 - never pipe it into a shell or `eval`.
@@ -336,13 +339,14 @@ as untrusted input.
 **No content moderation** is applied. That is acceptable for a technical Q&A
 demonstration. Add a usage policy before opening the service more widely.
 
-## 9. Recommendations, ordered by value
+## Recommendations, ordered by value
 
 Items marked **Done** were completed after this review; they stay in the list so the
 numbering does not change.
 
 1. **Done: merge the hardening branch and deploy it.** Merged in #13 and deployed to
-   Cloud Run and the Worker the same day; the fixes in section 5 are live.
+   Cloud Run and the Worker the same day; the [fixes](#findings-from-the-initial-audit)
+   are live.
 2. **Partly done: protect `main` and the `production` environment.** Merging to
    `main` is equivalent to deploying with secret-administrator rights (S4, E3, O-4).
    The "Protect main" ruleset is active:
@@ -387,7 +391,8 @@ numbering does not change.
     logging feedback comment text** when there is no database (O-7). Both merged in
     #13.
 13. **Set a rotation schedule** for the origin secret and the API key. Destroy
-    superseded Secret Manager versions (RUNBOOK 7.2 and 7.3).
+    superseded Secret Manager versions
+    ([RUNBOOK.md](../operations/RUNBOOK.md#rotate-one-secret)).
 14. **Pin first-party GitHub Actions to commit SHAs** (O-10). Done: **treat Upstash
     pipeline command errors like transport errors** in the edge limiter (O-6, merged in
     #13).

@@ -2,7 +2,7 @@
 
 Short records of the decisions that shape the system. Each states the context, the
 decision, and its consequences, with the files that implement it. Earlier design
-notes are in [docs/ARCHITECTURE.md](../ARCHITECTURE.md), section 13; the findings
+notes are in [docs/ARCHITECTURE.md](../ARCHITECTURE.md#decision-log); the findings
 referenced as F-nn are in [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md).
 
 | ADR | Decision | Status |
@@ -86,8 +86,8 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 
 **Consequences.**
 - The image has no torch and no compiler.
-- Measured decode is about 8 to 10 tokens/s per request on Cloud Run (audit
-  section 3).
+- Measured decode is about 8 to 10 tokens/s per request on Cloud Run
+  ([audit](../audit/INITIAL_AUDIT.md#live-deployment-baseline)).
 - One generation runs at a time per process (an engine lock), so
   `MAX_CONCURRENCY=1`. Capacity grows only with instances or origins.
 - The context is 2,048 tokens (`LLAMACPP_N_CTX`), which makes prompt budgeting
@@ -118,8 +118,9 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 **Consequences.**
 - Worst-case spend is bounded by `maxScale`. Lowering it to 1 is the emergency
   brake.
-- Documented capacity is about two concurrent generations; further requests queue up
-  to `MAX_QUEUE` and are then rejected with 429 (audit section 7).
+- Documented capacity is about two concurrent generations; further requests queue up to
+  `MAX_QUEUE` and are then rejected with 429
+  ([audit](../audit/INITIAL_AUDIT.md#capacity-statement)).
 - Cold starts include the GGUF download, hash check and load. The startup probe
   allows up to 240 s. `uptime.yml` keeps one instance warm once `EDGE_URL` is set.
 - Scale-out is not instant. While a second instance starts, Cloud Run's front end
@@ -229,8 +230,8 @@ followed by an in-band error on streams, and wasted an admission slot (F-01).
 
 **Context.** The GGUF is about 1 GB (0.7 GB for the earlier TinyLlama releases), and
 Artifact Registry's free storage is 0.5 GB (F-06). Baking the weights in would make
-every stored image exceed it, a small recurring charge. Downloading at start makes the Hugging Face Hub a runtime
-dependency and lengthens cold starts.
+every stored image exceed it, a small recurring charge. Downloading at start makes the
+Hugging Face Hub a runtime dependency and lengthens cold starts.
 
 **Decision.**
 - Keep `BAKE_MODEL=false` (the `Dockerfile` default; Release does not override it).
@@ -275,17 +276,17 @@ admission queue, on a project with billing enabled (F-03).
     of the configured one;
   - counts reset when an isolate is recycled.
 - Upstash remains the recommended configuration.
-- This supersedes the "Redis unavailable: edge fails open" row in
-  [docs/ARCHITECTURE.md](../ARCHITECTURE.md), section 12.
 
 ## ADR-009: Serve the origin over HTTP/2 so that client disconnects reach the app
 
-**Context.** A generation is the expensive part of a request, and one instance runs
-one at a time. When a caller gives up (closes the tab, presses Stop, times out), the
+**Context.** A generation is the expensive part of a request, and one instance runs one
+at a time. When a caller gives up (closes the tab, presses Stop, times out), the
 generation should stop. The app could do that (#26), but on the live service it never
-learned that the caller had left: Cloud Run does not pass a client's disconnect on to the container over HTTP/1.1 ([Google's troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)); Google recommends HTTP/2 or WebSockets.
-Measured after #37, a request sent right behind an abandoned generation waited 59.8 s
-(non-streaming) and 58.4 s (streamed), the full `GENERATION_TIMEOUT_S`.
+learned that the caller had left: Cloud Run does not pass a client's disconnect on to
+the container over HTTP/1.1 ([Google's troubleshooting
+guide](https://cloud.google.com/run/docs/troubleshooting)); Google recommends HTTP/2 or
+WebSockets. Measured after #37, a request sent right behind an abandoned generation
+waited 59.8 s (non-streaming) and 58.4 s (streamed), the full `GENERATION_TIMEOUT_S`.
 
 **Decision.**
 - The image serves with Hypercorn (`HTTP_SERVER=hypercorn`), which speaks HTTP/1.1

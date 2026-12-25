@@ -7,37 +7,37 @@ This document covers:
 - the recovery targets;
 - how to recover, up to rebuilding the whole stack from an empty cloud account.
 
-Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md) section 2.
+Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md#session-setup).
 
 The service is designed to be close to stateless. Code, configuration and the model
 pin live in git. Weights live on the Hugging Face Hub, with a copy in a GitHub release.
 Running instances keep nothing that needs a backup. The state that matters is the
 secrets and the Neon database.
 
-## 1. State inventory
+## State inventory
 
 | State | Authoritative copy | History and backup | If it is lost |
 |---|---|---|---|
-| Source, workflows, deploy configuration, `model-release.json`, `eval/baseline.json`, datasets (`data/*.jsonl`), Grafana dashboard and alerts (`deploy/grafana/`) | The GitHub repository, `main` | Full git history; every clone is a copy. Keep a periodic mirror (section 4.1). | Restore from a mirror or any up-to-date clone |
+| Source, workflows, deploy configuration, `model-release.json`, `eval/baseline.json`, datasets (`data/*.jsonl`), Grafana dashboard and alerts (`deploy/grafana/`) | The GitHub repository, `main` | Full git history; every clone is a copy. Keep a periodic mirror ([Repository](#repository)). | Restore from a mirror or any up-to-date clone |
 | Container images | GHCR: multi-arch, tagged `sha-<12>` and `latest`. Artifact Registry: amd64, the two most recent versions. | Rebuildable from git. Dependencies are hash-pinned, but each build applies the Debian security updates available that day, so a rebuild is not byte-identical. | Re-run Release for the commit |
-| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by commit revision and SHA-256. Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts use the copy in the GitHub release. If that is gone too, they fail; running instances keep serving until they stop (section 4.3) |
+| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by commit revision and SHA-256. Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts use the copy in the GitHub release. If that is gone too, they fail; running instances keep serving until they stop ([Model weights unavailable on the Hugging Face Hub](#model-weights-unavailable-on-the-hugging-face-hub)) |
 | Fine-tuned adapter and GGUF (`v2026.11.13-2b04940`, the deployed `v2026.11.14-72d6b37`, and later releases) | The owner's Hugging Face namespace (`HF_NAMESPACE`), tagged per release | Hugging Face repository history; Kaggle kernel output; the `release` workflow artifact (short retention) | Retrain from git (data and code are versioned) with the "Train on Kaggle" workflow. The credentials are configured, and the first release was made this way (audit F-04). |
 | Documentation index for retrieval | Built at image build time from FastAPI docs `0.162.5` (`DEFAULT_FASTAPI_REF`) and baked into the image | Rebuildable: `fastapi-assistant rag build` | Rebuilt by the next image build |
-| Secrets: `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN`, `SMOKE_API_KEY`; optional `DATABASE_URL`, `SENTRY_DSN`, `UPSTASH_*` | GitHub Actions secrets. They are write-only: they cannot be read back. | Google Secret Manager keeps every version that Release synced until it is destroyed; readable by authorized accounts. The Worker holds its own write-only copies of `ORIGIN_SHARED_SECRET` and `UPSTASH_*`; the Upstash values are not in Secret Manager. `setup_secrets.sh` keeps local copies in `~/.config/fastapi-assistant/` (`metrics_token`, and `api_key` in non-interactive mode). | Recover from Secret Manager, or generate new values (section 4.4) |
+| Secrets: `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN`, `SMOKE_API_KEY`; optional `DATABASE_URL`, `SENTRY_DSN`, `UPSTASH_*` | GitHub Actions secrets. They are write-only: they cannot be read back. | Google Secret Manager keeps every version that Release synced until it is destroyed; readable by authorized accounts. The Worker holds its own write-only copies of `ORIGIN_SHARED_SECRET` and `UPSTASH_*`; the Upstash values are not in Secret Manager. `setup_secrets.sh` keeps local copies in `~/.config/fastapi-assistant/` (`metrics_token`, and `api_key` in non-interactive mode). | Recover from Secret Manager, or generate new values ([Secrets](#secrets)) |
 | CI credentials: the `CLOUDFLARE_API_TOKEN`, `KAGGLE_API_TOKEN` and `HF_TOKEN` GitHub secrets, and optionally `HF_TOKEN` attached to the Kaggle kernel | GitHub and Kaggle. They are write-only: they cannot be read back. | None. They are not synced to Secret Manager. | Issue a new token at the vendor (Cloudflare, Kaggle, Hugging Face) and set it again. Nothing that serves traffic depends on them. |
 | GitHub repository variables: `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA`, `EDGE_ORIGINS`, `EDGE_URL`, `CLOUDFLARE_ACCOUNT_ID`, `KAGGLE_USERNAME`, `HF_NAMESPACE`, optional `CLOUD_RUN_MAX_INSTANCES` and `PUBLIC_DEMO` | GitHub | `bootstrap.sh` prints the GCP values again when re-run. Keep a private record: `gh variable list` (the output contains the project id; store it privately). | Re-create with `gh variable set` |
 | GCP infrastructure: Artifact Registry repository and cleanup policy, service accounts, Workload Identity Federation, IAM bindings, budget | `deploy/gcp/bootstrap.sh`, safe to re-run | The script is the backup | Re-run `bootstrap.sh` |
 | Cloud Run service | `deploy/cloudrun/service.yaml`, rendered by Release | Revisions (see [ROLLBACK.md](ROLLBACK.md)) | Re-run Release |
-| Edge Worker and web UI | `deploy/cloudflare-worker/`, `web/`, plus deploy-time vars `ORIGINS` and `MODEL_VERSION` | Cloudflare keeps recent versions (`wr deployments list`) | Re-run Release, which deploys the Worker from git; or deploy by hand (RUNBOOK 7.7) |
-| Neon Postgres (configured since 2026-11-14): API key hashes, usage events, feedback, optional pgvector index | Neon | Neon's point-in-time restore, within the restore window of the plan in use [vendor, re-check]. Optionally, scheduled `pg_dump` exports kept elsewhere. | Restore with Neon (section 4.5). Keys can be re-issued. |
+| Edge Worker and web UI | `deploy/cloudflare-worker/`, `web/`, plus deploy-time vars `ORIGINS` and `MODEL_VERSION` | Cloudflare keeps recent versions (`wr deployments list`) | Re-run Release, which deploys the Worker from git; or deploy by hand ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)) |
+| Neon Postgres (configured since 2026-11-14): API key hashes, usage events, feedback, optional pgvector index | Neon | Neon's point-in-time restore, within the restore window of the plan in use [vendor, re-check]. Optionally, scheduled `pg_dump` exports kept elsewhere. | [Restore with Neon](#neon-database). Keys can be re-issued. |
 | Upstash Redis (configured since 2026-11-14): rate-limit counters, answer cache, verified-key markers | Upstash | None needed: all of it is disposable and rebuilt by traffic | Nothing to restore; the Worker runs without it |
 | Logs | Cloud Logging (the default bucket keeps logs for a limited period [vendor, re-check]); Workers Logs (a few days on the Free plan [vendor, re-check]); GitHub Actions run logs (time-limited retention [vendor, re-check]) | None | Export anything needed for an incident review promptly |
 | Metrics | Process memory on each Cloud Run instance, scraped every minute into Grafana Cloud | Grafana Cloud's retention for the plan in use [vendor, re-check] | Counters since the last scrape are lost when an instance stops. Not recoverable. |
 
-## 2. Recovery targets
+## Recovery targets
 
 These are **targets, not measurements**. No recovery drill has been run against this
-deployment, so the time each step takes is unknown. Run a drill (section 5) and
+deployment, so the time each step takes is unknown. Run a [drill](#restore-drill) and
 replace these with measured figures.
 
 - **RPO** (recovery point objective): how much data may be lost.
@@ -47,27 +47,27 @@ replace these with measured figures.
 |---|---|---|---|
 | Bad deploy (code, model or Worker) | None: no data involved | 15 minutes (revision or Worker rollback) | [ROLLBACK.md](ROLLBACK.md) |
 | Secret leaked or lost | None: values are regenerated | 1 hour, plus the time to give clients the new key | `setup_secrets.sh` and Release |
-| Hugging Face repository or revision unavailable | None, if a verified copy of the GGUF exists | Running instances are unaffected; new instances use the copy in the GitHub release, and are blocked only if that is gone too (section 4.3) | A copy of the weights you control |
+| Hugging Face repository or revision unavailable | None, if a verified copy of the GGUF exists | Running instances are unaffected; new instances use the copy in the GitHub release, and are blocked only if that is gone too ([Model weights unavailable on the Hugging Face Hub](#model-weights-unavailable-on-the-hugging-face-hub)) | A copy of the weights you control |
 | Cloudflare account or Worker lost | None | 1 hour (the edge URL changes if the account changes) | Git and Secret Manager |
 | GCP project lost | None for code; secrets survive in GitHub | 4 hours | Billing account, `bootstrap.sh`, Release |
-| Everything (new accounts) | Neon data since the last export | 1 working day | Section 4.7 |
+| Everything (new accounts) | Neon data since the last export | 1 working day | [Rebuild the whole stack from scratch](#rebuild-the-whole-stack-from-scratch) |
 | Neon data corruption or loss (when enabled) | Within Neon's point-in-time restore window | 1 hour | Neon console |
 | Upstash lost (when enabled) | Not applicable (disposable) | None: the service keeps working without it | |
 
-## 3. Routine protection
+## Routine protection
 
 | Task | When | How |
 |---|---|---|
-| Mirror the repository | Weekly, and before risky repository operations | Section 4.1 |
+| Mirror the repository | Weekly, and before risky repository operations | [Repository](#repository) |
 | Record repository variables privately | After any change to them | `gh variable list` to a private file |
-| Keep a verified copy of the deployed GGUF | When `model-release.json` changes | Download the pinned revision, check the SHA-256 (RUNBOOK 7.6), store it somewhere you control |
-| Keep Secret Manager versions for one rotation cycle, then destroy them | After each rotation | RUNBOOK 7.3 |
+| Keep a verified copy of the deployed GGUF | When `model-release.json` changes | Download the pinned revision, check the SHA-256 ([RUNBOOK.md](RUNBOOK.md#deploy-a-new-model-release)), store it somewhere you control |
+| Keep Secret Manager versions for one rotation cycle, then destroy them | After each rotation | [RUNBOOK.md](RUNBOOK.md#clean-up-old-secret-manager-versions) |
 | Export Neon data (once enabled) | On a schedule chosen by the owner | `pg_dump` with the Neon connection string, kept outside Neon |
-| Rehearse a restore | Twice a year, or after major changes | Section 5 |
+| Rehearse a restore | Twice a year, or after major changes | [Restore drill](#restore-drill) |
 
-## 4. Recovery procedures
+## Recovery procedures
 
-### 4.1 Repository
+### Repository
 
 - **Mirror:**
 
@@ -84,9 +84,9 @@ replace these with measured figures.
 
 After restoring into a repository with a different owner or name:
 
-1. **Recreate the variables and secrets.** Secrets come from section 4.4 (with
-   `REPO=<owner>/<name>` set for `setup_secrets.sh`, because the script has a default
-   repository).
+1. **Recreate the variables and secrets.** Secrets come from [the steps for
+   secrets](#secrets) (with `REPO=<owner>/<name>` set for `setup_secrets.sh`, because
+   the script has a default repository).
 2. **Re-point Workload Identity Federation.** `bootstrap.sh` does not change an
    existing provider, so update its condition, then re-run `bootstrap.sh` with the new
    `GITHUB_REPO` to bind the deployer account:
@@ -102,13 +102,13 @@ After restoring into a repository with a different owner or name:
    `gcloud iam service-accounts remove-iam-policy-binding` for the old repository's
    principal set.
 
-### 4.2 Images
+### Images
 
-Nothing to restore by hand. Re-run Release for the commit you want (ROLLBACK.md,
-section 3). It rebuilds the image, pushes it to GHCR and copies the amd64 image into
-Artifact Registry.
+Nothing to restore by hand. Re-run Release for the commit you want
+([ROLLBACK.md](ROLLBACK.md#redeploy-an-older-commit-through-release)). It rebuilds the
+image, pushes it to GHCR and copies the amd64 image into Artifact Registry.
 
-### 4.3 Model weights unavailable on the Hugging Face Hub
+### Model weights unavailable on the Hugging Face Hub
 
 The service first tries the copy in the GitHub release `weights-<model version>`, so
 this matters only when that copy is missing or damaged too.
@@ -125,7 +125,8 @@ Instances that are already running keep serving until Cloud Run stops them.
    - the Hugging Face cache on a workstation that has served the model
      (`~/.cache/huggingface/hub`).
 
-   Check it with `sha256sum`, or `"$PY" -c "from pathlib import Path; from fastapi_assistant.hub import sha256_file; print(sha256_file(Path('<file>')))"`.
+   Check it with `sha256sum`, or
+   `"$PY" -c "from pathlib import Path; from fastapi_assistant.hub import sha256_file; print(sha256_file(Path('<file>')))"`.
 3. Publish it where the service can fetch it, then pin the new location in
    `model-release.json`:
    - Normal route: upload it to a Hugging Face repository the owner controls, under
@@ -138,10 +139,12 @@ Instances that are already running keep serving until Cloud Run stops them.
 4. Keeping the same `sha256` proves the replacement is the same model. Never change
    the hash to fit a file you have not verified.
 
-### 4.4 Secrets
+### Secrets
 
-- **A secret leaked.** Rotate it: RUNBOOK 7.1 (all) or 7.2 (one). Then destroy the old
-  Secret Manager versions (RUNBOOK 7.3).
+- **A secret leaked.** Rotate [all generated
+  secrets](RUNBOOK.md#rotate-all-generated-secrets) or [only this
+  one](RUNBOOK.md#rotate-one-secret). Then destroy the old Secret Manager versions
+  ([RUNBOOK.md](RUNBOOK.md#clean-up-old-secret-manager-versions)).
 - **GitHub secrets lost** (for example, a new repository) **but Secret Manager
   intact.** Copy the values across without displaying them:
 
@@ -170,7 +173,7 @@ Instances that are already running keep serving until Cloud Run stops them.
 
   Then run Release.
 
-### 4.5 Neon database (once enabled)
+### Neon database
 
 1. Use Neon's point-in-time restore (console, project, branch restore) to a moment
    before the damage, within the plan's restore window [vendor, re-check].
@@ -186,13 +189,14 @@ While the database is down, the static `API_KEY` keeps working. A database key l
 raises an error and the request fails with a server error instead of being admitted
 (fail closed). Usage writes fail and are logged.
 
-### 4.6 Cloudflare Worker or account
+### Cloudflare Worker or account
 
 - **Same account.** Re-run Release (`gh workflow run release.yml --ref main`). Its
-  `deploy-edge` job deploys the Worker from git and uploads `ORIGIN_SHARED_SECRET`
-  from the GitHub secret. If the Worker was deleted and that job fails, re-create the
-  secret from Secret Manager first (this also creates the Worker), then re-run Release
-  or deploy by hand (RUNBOOK 7.7):
+  `deploy-edge` job deploys the Worker from git and uploads `ORIGIN_SHARED_SECRET` from
+  the GitHub secret. If the Worker was deleted and that job fails, re-create the secret
+  from Secret Manager first (this also creates the Worker), then re-run Release or
+  deploy by hand
+  ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)):
 
   ```bash
   gcloud secrets versions access latest --secret origin-shared-secret | wr secret put ORIGIN_SHARED_SECRET
@@ -205,11 +209,12 @@ raises an error and the request fails with a server error instead of being admit
      template. Store it with `gh secret set CLOUDFLARE_API_TOKEN`, and the account id
      with `gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>`, so Release
      deploys to the new account.
-  4. Re-run Release, or deploy by hand (RUNBOOK 7.7).
+  4. Re-run Release, or deploy by hand
+     ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)).
   5. The Worker gets a new `workers.dev` URL. Update it with
      `gh variable set EDGE_URL --body <new URL>`, and tell API clients.
 
-### 4.7 Rebuild the whole stack from scratch
+### Rebuild the whole stack from scratch
 
 Use this after losing the GCP project, or to stand up a fresh copy. Allow for some
 downtime.
@@ -218,14 +223,16 @@ downtime.
 
 - the owner's Google Cloud billing account;
 - a Cloudflare account, with the `CLOUDFLARE_API_TOKEN` secret and the
-  `CLOUDFLARE_ACCOUNT_ID` variable set so Release can deploy the Worker (section 4.6);
+  `CLOUDFLARE_ACCOUNT_ID` variable set so Release can deploy the Worker ([Cloudflare
+  Worker or account](#cloudflare-worker-or-account));
 - admin access to the GitHub repository;
 - `gcloud`, `gh`, Node 22, and a Python 3.11 virtualenv with the project installed
   (`pip install -e .`);
 - bash (Git Bash on Windows).
 
 1. **Project and billing.** Create a project and link billing (Cloud console, or
-   `gcloud projects create <id>` and `gcloud billing projects link <id> --billing-account <account>`).
+   `gcloud projects create <id>` and
+   `gcloud billing projects link <id> --billing-account <account>`).
 2. **Bootstrap Google Cloud.** It creates the APIs, Artifact Registry with its cleanup
    policy, the runtime and deployer service accounts, Workload Identity Federation
    limited to `main`, the Secret Manager roles, and the budget alert.
@@ -271,21 +278,24 @@ downtime.
 
 7. **Deploy the Worker and web UI.** Re-run Release
    (`gh workflow run release.yml --ref main`) so `deploy-edge` uses the new
-   `EDGE_ORIGINS`, or deploy by hand (RUNBOOK 7.7). If the Worker URL changed, set
-   `gh variable set EDGE_URL --body <worker URL>`. That enables the Uptime workflow
-   and the edge smoke test.
-8. **Verify.** Run RUNBOOK section 4, checks 1 to 6, then
+   `EDGE_ORIGINS`, or deploy by hand
+   ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)). If the
+   Worker URL changed, set `gh variable set EDGE_URL --body <worker URL>`. That enables
+   the Uptime workflow and the edge smoke test.
+8. **Verify.** Run checks 1 to 6 of
+   [RUNBOOK.md](RUNBOOK.md#checking-the-edge-and-the-origin), then
    `gh workflow run uptime.yml`.
 9. **Give API clients the new key** (and the new URL if it changed).
 
-## 5. Restore drill
+## Restore drill
 
-A drill turns the targets in section 2 into measurements. Suggested scope, in a
-separate GCP project and on a separate Worker name, so production is untouched:
+A drill turns the [recovery targets](#recovery-targets) into measurements. Suggested
+scope, in a separate GCP project and on a separate Worker name, so production is
+untouched:
 
-1. Time steps 1 to 8 of section 4.7.
+1. Time steps 1 to 8 of [the rebuild](#rebuild-the-whole-stack-from-scratch).
 2. Time a revision rollback and a Worker rollback in the drill environment.
 3. With Neon enabled: restore a branch to a point in time, and confirm that the key
    revocations were re-applied.
-4. Record the measured times, and update section 2.
+4. Record the measured times, and update the targets.
 5. Delete the drill project and Worker afterwards, so they do not accrue cost.

@@ -5,14 +5,14 @@ logs and metrics are, and how to do the routine tasks. For outages use
 [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md); to undo a change use
 [ROLLBACK.md](ROLLBACK.md).
 
-## 1. What is running
+## What is running
 
 | Layer | What | Where it is defined |
 |---|---|---|
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
-| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only a few times a day (section 3): `GET /health`, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
+| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
 | Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
 
 **Connected since 2026-11-14:**
@@ -27,12 +27,12 @@ logs and metrics are, and how to do the routine tasks. For outages use
 
 **Not configured today:** Sentry (no error tracking).
 
-**Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI
-from `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
+**Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
+`main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
 `MODEL_VERSION` from `model-release.json`), then runs a k6 smoke test through the edge
-(`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the Worker
-together (audit finding F-10, resolved). A manual `wrangler deploy` (7.7) is an
-emergency fallback only.
+(`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the Worker together
+(audit finding F-10, resolved). A [manual
+deploy](#deploy-the-worker-by-hand-emergency-fallback) is an emergency fallback only.
 
 **Paging today.** Three signals reach a person, all by email:
 
@@ -40,7 +40,7 @@ emergency fallback only.
 - Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
 - the GCP budget alert emails (at 50% and 100% of the budget).
 
-## 2. Session setup
+## Session setup
 
 Run from the repository root in bash (Git Bash on Windows). Every command in the
 operations docs assumes these variables. None of them prints a secret, the GCP
@@ -79,13 +79,13 @@ Notes:
 - `curl -H "X-API-Key: $FA_API_KEY"` puts the key on the curl command line. Run these
   checks on a single-user machine.
 
-## 3. Health and readiness endpoints
+## Health and readiness endpoints
 
 | Endpoint | Through the edge | Direct to Cloud Run | Meaning |
 |---|---|---|---|
 | `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version` and `load_state` (`idle`, `loading`, `ready` or `failed`). Cloud Run's liveness probe calls it every 30 s. |
 | `GET /ready` | Public, same limit | Open | **Readiness.** 200 with `status: "ready"` once the GGUF has been downloaded, hash-checked and loaded. Otherwise 503 with `{"detail": "Model not ready: <load_state>"}`. A 503 call also starts a load if none is running, so a failed load is retried. Cloud Run's startup probe calls it every 5 s and allows 48 failures (240 s) before it restarts the instance. |
-| `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see section 6). |
+| `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see [Metrics](#metrics)). |
 
 **What the uptime probe covers.** `uptime.yml` runs
 `curl -fsS --retry 3 ... "$EDGE_URL/health"`, which proves that the edge, Cloud Run
@@ -109,7 +109,7 @@ probe is still running with `gh run list --workflow uptime.yml --limit 5`.
 **Other `/health` traffic.** The web UI calls `/health` every 30 seconds per open tab
 (`web/src/hooks/useHealth.ts`), so `/health` traffic in the logs is normal.
 
-## 4. Checking the edge and the origin
+## Checking the edge and the origin
 
 Run these in order. The expected results are what a healthy deployment returns.
 
@@ -152,8 +152,8 @@ curl -sS -o /dev/null -w 'metrics at edge: %{http_code}\n' "$EDGE_URL/metrics"
 **Cold starts.** The first request after an idle period starts a new instance. The
 instance downloads the 1 GB GGUF, verifies its SHA-256 and loads it before Cloud Run
 routes traffic to it. The edge waits at most 150 s (`ORIGIN_TIMEOUT_MS`) for response
-headers, so a cold start slower than that shows up as a 504. Check 2 is the cheapest way to
-warm an instance before testing.
+headers, so a cold start slower than that shows up as a 504. Check 2 is the cheapest way
+to warm an instance before testing.
 
 The instance downloads the copy in the GitHub release `weights-<model version>`
 (`GGUF_MIRROR_URL`) and falls back to the Hub. The Hub limits downloads per IP address,
@@ -165,9 +165,9 @@ starts were first answered with 429 and a wait of 7 to 269 s, and the two longes
 in [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md) (one-off
 probes).
 
-## 5. Logs
+## Logs
 
-### 5.1 Correlating a request
+### Correlating a request
 
 Every request has one id across both layers:
 
@@ -178,7 +178,7 @@ Every request has one id across both layers:
 
 Start from the `x-request-id` the client saw.
 
-### 5.2 Worker logs
+### Worker logs
 
 Workers observability is enabled (`[observability]` in `wrangler.toml`). Recent history
 is in the Cloudflare dashboard (Workers, `fastapi-assistant-edge`, Logs). For live
@@ -214,7 +214,7 @@ The Worker writes one JSON line per request (`event: "request"`):
 A separate `event: "cache_write_error"` line means an answer could not be written to
 the cache (only with Upstash).
 
-### 5.3 Cloud Run logs
+### Cloud Run logs
 
 The image sets `LOG_JSON=true`, so each application log line is a JSON object on
 stdout. Its fields are:
@@ -251,7 +251,7 @@ Useful application messages:
 | `Fetching the GGUF from the mirror <url>` | Cold-start download started. |
 | `The GGUF mirror failed, using the Hub instead` | The copy was missing, unreachable or did not match its SHA-256. |
 | `Fetching <file> from <repo>@<revision>` | Download from the Hub started. |
-| `Rate limited. Waiting N s before retry` | The Hub answered 429; see Cold starts in section 4. |
+| `Rate limited. Waiting N s before retry` | The Hub answered 429; see "Cold starts" under [Checking the edge and the origin](#checking-the-edge-and-the-origin). |
 | `Verified sha256 of <file> in N s` | Integrity check passed. |
 | `Model ready (backend=llamacpp, ...) in N s` | Instance can serve. |
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
@@ -259,7 +259,7 @@ Useful application messages:
 | `Retrieval failed; answering without context` | Retrieval degraded; the answer was still produced. |
 | `feedback rating=... comment_chars=...` | Feedback, logged only when no database is connected. Only the rating and the comment length are logged, never the comment text. |
 
-## 6. Metrics
+## Metrics
 
 Grafana Cloud scrapes `/metrics` every minute, so use its dashboard for trends. For a
 reading right now, ask Cloud Run directly:
@@ -303,9 +303,9 @@ Cloud Run's request log.
 **Cloud Run's own metrics** (request count, latencies, instance count, billable
 instance time) are in Cloud Monitoring and need no setup.
 
-## 7. Routine tasks
+## Routine tasks
 
-### 7.1 Rotate all generated secrets
+### Rotate all generated secrets
 
 `scripts/setup_secrets.sh` generates **new** values every time it runs:
 
@@ -333,14 +333,15 @@ values in place.
    Between step 3 and the end of this Release, the Worker already sends the new origin
    secret but Cloud Run still expects the old one. Every API call gets 403 during that
    window, while `/health` stays green. Do this in a quiet period.
-5. Verify with section 4. Check 4 must return 200 with the new key.
-6. Clean up old secret versions (7.3).
+5. Verify with [the checks](#checking-the-edge-and-the-origin). Check 4 must return 200
+   with the new key.
+6. [Clean up old secret versions](#clean-up-old-secret-manager-versions).
 
 If the Release fails before `Deploy Cloud Run` (build, or the Trivy gate), the 403s
 continue. Fix the Release, or restore the previous origin secret as described in
-[ROLLBACK.md](ROLLBACK.md) section 6.
+[ROLLBACK.md](ROLLBACK.md#secret-rotation-rollback).
 
-### 7.2 Rotate one secret
+### Rotate one secret
 
 The script cannot rotate a single value. To rotate one, do by hand what it does.
 Example for the origin secret:
@@ -359,22 +360,23 @@ token, set `METRICS_TOKEN`.
 
 Release adds a Secret Manager version only when a value changed.
 
-### 7.3 Clean up old Secret Manager versions
+### Clean up old Secret Manager versions
 
 Rotation leaves earlier versions enabled. The Secret Manager free tier counts active
 versions (see [COST_MANAGEMENT.md](COST_MANAGEMENT.md)), and old values remain
 readable while they exist.
 
 1. List the versions: `gcloud secrets versions list origin-shared-secret`.
-2. Disable the older ones: `gcloud secrets versions disable <N> --secret origin-shared-secret`.
+2. Disable the older ones:
+   `gcloud secrets versions disable <N> --secret origin-shared-secret`.
 3. After a day without problems, destroy them:
    `gcloud secrets versions destroy <N> --secret origin-shared-secret`.
 
 Destroying is permanent and removes the option to restore that value
-([ROLLBACK.md](ROLLBACK.md) section 6). The secrets are `origin-shared-secret`,
-`api-key`, `metrics-token`, `database-url` and `sentry-dsn`.
+([ROLLBACK.md](ROLLBACK.md#secret-rotation-rollback)). The secrets are
+`origin-shared-secret`, `api-key`, `metrics-token`, `database-url` and `sentry-dsn`.
 
-### 7.4 Issue and revoke database keys
+### Issue and revoke database keys
 
 Neon is configured (`DATABASE_URL` in Secret Manager). Locally the CLI needs the
 same URL in `DATABASE_URL`, or it exits with `DATABASE_URL is not set`.
@@ -394,9 +396,9 @@ How long a revoked key keeps working:
 - with Upstash, the edge may serve cached answers to that key for up to
   `KEY_VERIFIED_TTL_SECONDS` (300 s).
 
-The static `API_KEY` cannot be revoked. Rotate it instead (7.2).
+The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
 
-### 7.5 Deploy a code change
+### Deploy a code change
 
 1. Merge the PR to `main`. The Release workflow then:
    - builds and scans the image (it fails on fixable HIGH or CRITICAL CVEs);
@@ -410,15 +412,15 @@ The static `API_KEY` cannot be revoked. Rotate it instead (7.2).
    Merges that change only `**.md`, `docs/**`, `eval/**`, `graphify-out/**` or
    `tests/load/**` do not trigger it.
 2. Watch it: `gh run list --workflow release.yml --limit 3`, then `gh run watch <id>`.
-3. Verify with section 4.
+3. Verify with [the checks](#checking-the-edge-and-the-origin).
 
-### 7.6 Deploy a new model release
+### Deploy a new model release
 
 1. Normal path (credentials configured; the first release, #33, was made this way):
    1. Run the "Train on Kaggle" workflow. It trains, publishes the GGUF and runs the
       eval gate. It publishes with the `HF_TOKEN` GitHub secret; attaching the token to
       the kernel on Kaggle as well is optional
-      ([../DEPLOYMENT.md](../DEPLOYMENT.md) section 2).
+      ([../DEPLOYMENT.md](../DEPLOYMENT.md#accounts-and-where-each-value-goes)).
    2. It opens a PR that changes `model-release.json` and `eval/baseline.json`.
    3. Review the eval table and merge. Release deploys it.
 2. Manual pin, for example a different published GGUF:
@@ -440,7 +442,7 @@ The static `API_KEY` cannot be revoked. Rotate it instead (7.2).
    it on the Worker from `model-release.json`, so no manual step is needed.
 5. Verify. `curl -sS "$EDGE_URL/health"` must show the new `model_version`.
 
-### 7.7 Deploy the Worker by hand (emergency fallback)
+### Deploy the Worker by hand (emergency fallback)
 
 Release deploys the Worker on every run. Deploy by hand only when Release cannot, for
 example during a Cloudflare token problem or a CI outage. The next Release run
@@ -468,12 +470,12 @@ unset ORIGINS
 Then:
 
 1. Run `wr deployments list` and confirm the new version.
-2. Rerun section 4.
+2. Rerun [the checks](#checking-the-edge-and-the-origin).
 
 The `--message` records which commit is live, so a manual deploy can be told apart
 from a Release deploy in `wr deployments list`. Secrets carry over between deploys.
 
-### 7.8 Change the instance cap
+### Change the instance cap
 
 The cap is the repository variable `CLOUD_RUN_MAX_INSTANCES` (default 2). It is the
 only hard spending limit. Raising it costs money beyond the free tier and needs owner
@@ -487,12 +489,13 @@ gcloud run services update "$SERVICE" --region "$REGION" --max-instances 1   # a
 A manual `gcloud` change alone is overwritten by the next Release. Set the variable as
 well.
 
-## 8. Known gaps
+## Known gaps
 
 - **Metric alerts only send email.** There is no phone or chat paging, and the rules
   in Grafana are a copy of `deploy/grafana/alerts.yaml`: reload them after changing it.
-- **The uptime probe does not exercise generation** (section 3).
-- **Metrics are per instance and short-lived** (section 6).
+- **The uptime probe does not exercise generation** ([Health and readiness
+  endpoints](#health-and-readiness-endpoints)).
+- **Metrics are per instance and short-lived** ([Metrics](#metrics)).
 - **A manual Worker deploy drifts from `main` until the next Release.** Use
   `wr deployments list` and the deploy message to see what is live.
 - **Keyless abuse cannot be attributed.** Worker logs record part of a key's hash

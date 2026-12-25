@@ -8,7 +8,7 @@ Defaults in this document are the values in `deploy/cloudflare-worker/wrangler.t
 `deploy/cloudflare-worker/src/config.ts`, `src/fastapi_assistant/config.py`, and
 the Cloud Run overrides in `deploy/cloudrun/service.yaml`.
 
-## 1. Sequence
+## Sequence
 
 ```mermaid
 sequenceDiagram
@@ -91,7 +91,7 @@ rewritten into the edge's JSON error shape only if it is a non-JSON platform err
 Today `ORIGINS` lists only Cloud Run (audit F-11), so origin 429 and 503 responses
 reach the client directly.
 
-## 2. Edge steps
+## Edge steps
 
 All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 
@@ -104,7 +104,7 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 5. Redis pipeline | One Upstash `/pipeline` call: `INCR rl:<id>:<minute>`, `EXPIRE ... 70`, and for cacheable requests `GET c:<model>:<hash>` and `GET kv:<id>`. 2 s timeout. | `src/ratelimit.ts`, `src/cache.ts`, `src/upstash.ts` |
 | 6. Fallback limit | When Upstash is not configured or the pipeline throws, the same fixed window is counted in isolate memory. Rate limiting never turns off. | `src/ratelimit.ts` `LocalRateLimiter` |
 | 7. 429 | Count above the limit: 429 `rate_limited`, `Retry-After` (seconds to the end of the window), `X-RateLimit-Limit`, `-Remaining`, `-Reset`. | `src/ratelimit.ts` |
-| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, and `stream` is absent, null or false. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` step 5b |
+| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, and `stream` is absent, null or false. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` |
 | 9. Forward | Origins tried in order. Open circuits are skipped while another origin is available; if every circuit is open, all are tried. The timeout (`ORIGIN_TIMEOUT_MS`, 150 s as deployed; 60 s code default) covers the wait for response headers only, never a streaming body. | `src/proxy.ts` `forwardWithFailover` |
 | 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
 | 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer cut off by the time limit). Both writes go in one pipeline inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts` |
@@ -114,9 +114,9 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 Upstash is configured on the deployed Worker (since 2026-11-14), so limits are shared
 and deterministic requests can be cache hits. If Upstash fails, a request is
 `X-Cache: BYPASS` and rate limiting runs in the per-isolate fallback; see
-[DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md), section 1.
+[DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md#live-versus-configured).
 
-## 3. Origin steps
+## Origin steps
 
 Middleware order was confirmed by building the app and reading
 `app.user_middleware`: the `request_context` HTTP middleware is outermost, then
@@ -135,14 +135,14 @@ Middleware order was confirmed by building the app and reading
 | 9. Token budget | `service.fit` runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
 | 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full: 429; wait expired: 503. Both use type `overloaded` and a `Retry-After` from a moving average of service time. | `admission.py`, `api.py` `admission_error` |
 | 11. Generation | Runs in a worker thread holding the slot. `GENERATION_TIMEOUT_S` (60 s on Cloud Run, 120 s default) is checked per token and ends the answer with `finish_reason` `length` on the OpenAI API (`timeout` internally). A JSON answer that was cut off this way carries `Cache-Control: no-store`. | `service.py`, `engines/base.py` `Deadline` |
-| 12. Response | Non-streaming: JSON `chat.completion`. Streaming: see section 5. Usage is recorded in a background task after the response, so a slow write delays neither the client nor the next request. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
+| 12. Response | Non-streaming: JSON `chat.completion`. Streaming: see [Streaming](#streaming). Usage is recorded in a background task after the response, so a slow write delays neither the client nor the next request. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
 
 A request that arrives while the model is still loading waits inside step 9:
 `count_prompt_tokens` calls `load()`, which blocks on the load lock until the weights
 are ready. If the load fails, the request gets 503 `model_not_ready` with
 `Retry-After: 30`.
 
-## 4. Status codes
+## Status codes
 
 Edge errors use `{"error": {"message", "type"}}` (`src/http.ts`). Origin errors on
 `/v1/*` use the OpenAI envelope `{"error": {"message", "type", "code"}}`; on other
@@ -185,7 +185,7 @@ plain-text `429 Rate exceeded.` while a second instance starts
 ([docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md)). Through the
 edge, clients receive those as the normalised edge errors in the table above.
 
-## 5. Streaming
+## Streaming
 
 - The Worker never caches a streaming request (`wantsStream` in `src/cache.ts`), and
   passes the origin's body through unbuffered (`src/proxy.ts`).
@@ -199,9 +199,9 @@ edge, clients receive those as the normalised edge errors in the table above.
   "server_error"}}`, followed by `[DONE]`.
 - When the client's disconnect reaches the app, `service.stream` sets the cancel
   event, the engine stops at the next token (`Deadline`), and the slot is released
-  (see "Timeouts" below for what that takes on Cloud Run).
+  ([Timeouts and budgets](#timeouts-and-budgets) says what that takes on Cloud Run).
 
-## 6. Timeouts and budgets
+## Timeouts and budgets
 
 | Budget | Value | Covers | Code |
 | --- | --- | --- | --- |
@@ -226,9 +226,9 @@ on the live path, and after #37 none was:
 
 - **The edge passes the disconnect on.** The Worker aborts its origin request when
   the incoming request's `signal` aborts, and logs `client_gone` with status 499.
-- **Cloud Run tells the container.** Over HTTP/1.1 it does not
-  ([Google's troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)). Over HTTP/2 it resets the
-  request's stream, so the image serves h2c with Hypercorn
+- **Cloud Run tells the container.** Over HTTP/1.1 it does not ([Google's
+  troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)). Over
+  HTTP/2 it resets the request's stream, so the image serves h2c with Hypercorn
   ([DECISIONS.md](DECISIONS.md), ADR-009).
 - **The app acts on it.** The response layer alone does not: behind the
   request-context middleware it either keeps writing a stream nobody reads, or

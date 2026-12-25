@@ -3,7 +3,7 @@
 How training data becomes deployed weights, which gates a candidate must pass, and
 how a model release rolls out and rolls back.
 
-## 1. Current state
+## Current state
 
 **The deployed model is `v2026.11.14-72d6b37`, a LoRA fine-tune of
 Qwen2.5-Coder-1.5B-Instruct**, live since 2026-11-15. This pipeline produced it end to
@@ -38,7 +38,7 @@ base TinyLlama's 0.4023 in Gate 2. Before it, `base-tinyllama-q4km` served the b
 TinyLlama (audit finding F-04). The first training runs exposed environment problems
 in the Kaggle image, fixed in #15 and #16.
 
-## 2. Pipeline
+## Pipeline
 
 ```mermaid
 flowchart LR
@@ -68,7 +68,7 @@ flowchart LR
 | Release PR | GitHub Actions | `train.yml` `pull-request` job |
 | Rollout | GitHub Actions to Cloud Run | `.github/workflows/release.yml` |
 
-## 3. Data
+## Data
 
 | File | Rows | Fields |
 | --- | --- | --- |
@@ -92,7 +92,7 @@ More pairs can be drafted from the FastAPI documentation with
 `fastapi-assistant data generate` (`datagen.py`, Claude), then reviewed by hand and
 merged with `data merge`.
 
-## 4. Training on Kaggle
+## Training on Kaggle
 
 `train.yml` (manual dispatch, inputs `base_model`, `num_epochs`, `learning_rate`,
 `push_only` and `publish_only`) renders `kaggle/pipeline.py` with the first three, the
@@ -133,7 +133,7 @@ Credentials needed (all configured for this repository):
 If the kernel has no `HF_TOKEN`, it trains and evaluates, and `train.yml` publishes its
 output. If the GitHub secret or the namespace is missing as well, `train.yml` stops.
 
-## 5. Gate 1: beat the base model
+## Gate 1: beat the base model
 
 On the GPU, the pipeline scores the base model (`eval --no-adapter`) and the
 fine-tune on the 108-item eval set, then gates the fine-tune against the base
@@ -146,7 +146,7 @@ Training never reads the eval file. `data.load_raw_dataset` splits a seeded
 validation slice (`VALIDATION_FRACTION`, default 0.1) off the *training* file, and the
 trainer selects its best checkpoint by loss on that slice.
 
-## 6. Merge, GGUF export and quantisation
+## Merge, GGUF export and quantisation
 
 1. `export merge` loads the base model in fp16, applies the adapter, and calls
    `merge_and_unload`, writing a full model plus tokenizer.
@@ -159,7 +159,7 @@ trainer selects its best checkpoint by loss on that slice.
 3. The pipeline computes the SHA-256 of `model-Q4_K_M.gguf` (`hub.sha256_file`) and
    writes it into the release manifest.
 
-## 7. Publishing to Hugging Face
+## Publishing to Hugging Face
 
 `export push` uploads the adapter to `<HF_NAMESPACE>/fastapi-assistant-lora` and the
 GGUF to `<HF_NAMESPACE>/fastapi-assistant-gguf`, with a generated model card
@@ -171,7 +171,7 @@ tooling fails rather than move an existing tag. The manifest pins
 A candidate is published before Gate 2. One that fails Gate 2 stays on the Hub under
 its tag but is never named by `model-release.json`, so it is never deployed.
 
-## 8. Gate 2: production backend eval
+## Gate 2: production backend eval
 
 `eval.yml` scores what will actually be served: the GGUF on llama.cpp, greedy
 decoding, 256 new tokens, on the eval set.
@@ -186,7 +186,7 @@ decoding, 256 new tokens, on the eval set.
 validity (every Python block parses), and ROUGE-L against the reference. The
 composite is their mean over the items where each applies.
 
-## 9. Release manifest
+## Release manifest
 
 `model-release.json` is the only source of truth for deployed weights. The release
 PR replaces it together with `eval/baseline.json` and `eval/baseline.md`.
@@ -205,7 +205,7 @@ PR replaces it together with `eval/baseline.json` and `eval/baseline.md`.
 The translation is `export.manifest_env`, exposed as
 `fastapi-assistant export env model-release.json`.
 
-## 10. Rollout
+## Rollout
 
 1. Merging the release PR pushes `model-release.json` to `main`, which triggers
    `release.yml`.
@@ -220,27 +220,15 @@ The translation is `export.manifest_env`, exposed as
    the shared answer cache to a new namespace so answers from the previous model are
    never served.
 
-## 11. Rollback
+## Rollback
 
 Revert the release PR. Release redeploys with the previous manifest, and the
 previous weights are still on the Hub under their tag, so nothing is retrained or
 re-exported. The previous release's `eval/baseline.json` returns with the revert,
 so the gate compares future candidates against the restored model.
 
-## 12. Known gaps
+## Known gaps
 
-- Two fine-tuned releases exist. The first did not improve keyword recall on its base
-  model; the Qwen release raised it to 0.6852, but its answers are still often wrong,
-  and retrieval has not been measured with either ([ROADMAP.md](../../ROADMAP.md)).
-- **Fixed during this review.** `train.yml` passes the commit SHA as `ref`, but
-  `kaggle/pipeline.py` used to clone with `git clone --branch <ref>`, which rejects a
-  commit hash. The pipeline now runs `git init`, `git fetch --depth 1 origin <ref>`
-  and `git checkout FETCH_HEAD`. That form was checked to work against GitHub with
-  both a commit SHA and a branch name.
-- **Fixed after the first runs.** The Kaggle CLI 2.2.5 imports `six` without declaring
-  it, so `train.yml` installs it (#15). After a Dependabot floor bump, installing the
-  `train` extra replaced the image's CUDA `torch` and broke its `torchvision`; then the
-  image's `torchao` made `peft` refuse to apply LoRA. The pipeline now pins the
-  preinstalled `torch`, `torchvision` and `torchaudio`, uninstalls `torchao`, and the
-  `torch` floor is back to `>=2.2.0` (#16). Train run 43622001406 has since completed
-  the whole pipeline on Kaggle (section 1).
+Two fine-tuned releases exist. The first did not improve keyword recall on its base
+model; the Qwen release raised it to 0.6852, but its answers are still often wrong, and
+retrieval has not been measured with either (see the [roadmap](../project/roadmap.md)).

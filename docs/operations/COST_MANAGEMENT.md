@@ -7,7 +7,7 @@ The deployment is built to run inside free tiers. This document lists:
 - how to watch spend;
 - which changes cost money.
 
-Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md) section 2.
+Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md#session-setup).
 
 **How to read the numbers.**
 
@@ -22,7 +22,7 @@ Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md) section 2.
 service supports. The only capacity evidence is the set of one-off probes in
 [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).
 
-## 1. The one hard limit
+## The one hard limit
 
 **`maxScale` is the only setting that caps spend.**
 
@@ -35,17 +35,17 @@ service supports. The only capacity evidence is the set of one-off probes in
   - it never stops spending.
 - Nothing caps spend on the other vendors except their own free-plan behaviour.
 
-## 2. Free-tier limits that matter
+## Free-tier limits that matter
 
 | Service | Free allowance | What uses it here | When exceeded |
 |---|---|---|---|
-| Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, `/health` from the uptime probe and from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. Section 3 has the arithmetic. |
+| Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, `/health` from the uptime probe and from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. [The arithmetic](#cloud-run-what-consumes-the-allowance) is below. |
 | Cloudflare Workers, Free plan | 100,000 requests per day, 10 ms CPU per invocation [vendor, re-check]. Requests that Workers Static Assets serves (the web UI files) are free and do not count [vendor, re-check]. Workers Logs has a daily event allowance and a few days of retention [vendor, re-check]. | Every API call, `/health` and `/ready` call, and edge-generated 401, 404, 413 or 429 counts as one Worker request | Not billed on the Free plan. Further requests fail until the daily reset [vendor, re-check], and the whole edge goes down with them: API and probe. |
 | Artifact Registry | 0.5 GB of storage per month [vendor, re-check] | One amd64 image per Release. The cleanup policy keeps the two most recent versions and deletes older ones after a day. | Billed per GB-month above 0.5 GB |
 | Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
 | Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
 | Cloud Billing budgets | Free | One budget | |
-| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see section 5 |
+| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see [Watching spend](#watching-spend) |
 | GitHub Container Registry | Free for public packages [vendor, re-check] | Multi-arch images, tagged `sha-<12>` and `latest` | Private packages count against account storage [vendor, re-check] |
 | Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
 | Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1 hour per run. Credentials are configured; the first release took one run. | The kernel stops |
@@ -60,7 +60,7 @@ since 2026-11-14, on their free plans. Sentry is not configured.
 | Sentry | Developer plan event quota [vendor, re-check] | Unhandled errors only; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
 | Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 17 metric families in `metrics.py`, each with a few bounded labels |
 
-## 3. Cloud Run: what consumes the allowance
+## Cloud Run: what consumes the allowance
 
 The configuration (`deploy/cloudrun/service.yaml`) is:
 
@@ -128,7 +128,7 @@ abandoned request (streamed or not) ran and billed to the end of its budget. #38
 serves the origin over HTTP/2 so that Cloud Run reports disconnects; measured
 after #38, an abandoned generation now stops within about two seconds.
 
-## 4. Guardrails in this repository
+## Guardrails in this repository
 
 | Guardrail | Where | What it protects |
 |---|---|---|
@@ -148,7 +148,7 @@ after #38, an abandoned generation now stops within about two seconds.
 | Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to at most about 4,300 runs per month (two requests each with `SMOKE_API_KEY` set) |
 | Build artifacts kept for 1 day | `release.yml` (`retention-days: 1`) | Minimal artifact storage |
 
-## 5. Watching spend
+## Watching spend
 
 **GCP billing.**
 
@@ -166,13 +166,16 @@ after #38, an abandoned generation now stops within about two seconds.
    service.
 3. In Cloud Monitoring, chart the Cloud Run metric
    `run.googleapis.com/container/billable_instance_time` for the service. Billable
-   instance time is the quantity in section 3.
+   instance time is [what consumes the
+   allowance](#cloud-run-what-consumes-the-allowance).
 
-**Artifact Registry.** `gcloud artifacts repositories describe fastapi-assistant --location us-central1`
+**Artifact Registry.**
+`gcloud artifacts repositories describe fastapi-assistant --location us-central1`
 reports the repository size. Compare it with 0.5 GB.
 
-**Secret Manager.** Count enabled versions per secret (RUNBOOK 7.3 explains how to
-clean up):
+**Secret Manager.** Count enabled versions per secret
+([RUNBOOK.md](RUNBOOK.md#clean-up-old-secret-manager-versions) explains how to clean
+up):
 
 ```bash
 for s in origin-shared-secret api-key metrics-token database-url sentry-dsn; do
@@ -191,7 +194,7 @@ shows daily requests, errors and CPU time. Compare daily requests with 100,000.
 
 In that case, lower the probe frequency or move the probe elsewhere first.
 
-## 6. When a budget alert fires
+## When a budget alert fires
 
 1. **50% alert.** Find the cause:
    - which service (billing report);
@@ -204,13 +207,13 @@ In that case, lower the probe frequency or move the probe elsewhere first.
 2. **100% alert, or a 50% alert with no explanation and usage still rising.** Contain
    first:
    - cap at one instance, or remove public invocation
-     ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md) section 4);
+     ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md#containment-switches));
    - then fix the cause: rotate a leaked key, lower edge rate limits, or delete images
      and secret versions.
 3. Record what happened. If the budget amount no longer fits, raise `BUDGET_USD`
    deliberately. That is an owner decision.
 
-## 7. Changes that cost money
+## Changes that cost money
 
 Each of these needs owner approval, because it moves usage beyond the free tiers or
 raises the worst case.
@@ -218,7 +221,7 @@ raises the worst case.
 | Change | Benefit | Cost effect |
 |---|---|---|
 | `minScale 1` | No cold start for the first instance | One instance kept running, and billed, while idle |
-| `maxScale` above 2 | More parallel generations during bursts. The measured burst 429s came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises the worst case linearly (section 3) |
+| `maxScale` above 2 | More parallel generations during bursts. The measured burst 429s came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises [the worst case](#cloud-run-what-consumes-the-allowance) linearly |
 | Bake weights into the image (`BAKE_MODEL=true`, needs a Release change) | Faster cold starts; no download at start | Image storage above 0.5 GB |
 | More CPU or memory per instance | Faster generation per request | Fewer free billable hours (the 25-hour figure shrinks) |
 | Workers Paid plan | Removes the 100,000-requests-per-day ceiling | Monthly plan fee |

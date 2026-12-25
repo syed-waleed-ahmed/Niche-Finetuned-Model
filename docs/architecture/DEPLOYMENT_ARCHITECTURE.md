@@ -4,7 +4,7 @@ What runs where, how a commit on `main` becomes a running revision, and which pa
 are configured but not deployed. Step-by-step setup lives in
 [docs/DEPLOYMENT.md](../DEPLOYMENT.md); this document describes the result.
 
-## 1. Live versus configured
+## Live versus configured
 
 Status as recorded on 2026-11-13 in
 [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md),
@@ -22,20 +22,20 @@ deploys both Cloud Run and the Worker from `main`.
 | Cloud Run service `fastapi-assistant` | Live, deployed by Release from `main` | Audit header; `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB), live since 2026-11-15 (#53). It replaced `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune | `model-release.json` (`"finetuned": true`); F-04 (resolved in #33) |
 | Authentication | Static owner key from Secret Manager; origin locked to the edge | Implementation status |
-| Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | Audit section 5; `deploy/gcp/bootstrap.sh` |
+| Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | [Audit](../audit/INITIAL_AUDIT.md#strengths-confirmed); `deploy/gcp/bootstrap.sh` |
 | Upstash Redis (shared rate limit and cache) | Live since 2026-11-14 (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | F-03; implementation status |
 | Neon Postgres (per-user keys, usage, feedback) | Live since 2026-11-14 (database `fastapi_assistant`, free plan) | Implementation status |
-| Grafana Cloud | Live since 2026-11-14: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md) section 1 |
+| Grafana Cloud | Live since 2026-11-14: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
 | Sentry | Not connected (`sentry-dsn` holds the `disabled` placeholder) | Implementation status |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. Both jobs succeeded in Release run 43460008003 (the merge of #15). | F-10 (resolved); `release.yml` |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
 | Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. The first runs exposed Kaggle environment problems, fixed in #15 and #16. Later runs trained `v2026.11.13-2b04940` (deployed in #33) and `v2026.11.14-72d6b37` (Train run 43622001406, deployed in #53). | F-04; `.github/workflows/train.yml` |
 
-## 2. Delivery pipeline
+## Delivery pipeline
 
 All the jobs below run on every Release today. A deploy job is skipped only when its
-platform variable is not set (section 3).
+platform variable is not set ([Release workflow stages](#release-workflow-stages)).
 
 ```mermaid
 flowchart TB
@@ -77,7 +77,7 @@ flowchart TB
 Since #15, `deploy-edge` and `smoke-edge` run on every Release (first success: run
 43460008003).
 
-## 3. Release workflow stages
+## Release workflow stages
 
 `.github/workflows/release.yml` runs on every push to `main` (skipped when every
 changed file is Markdown or under `docs/`, `graphify-out/`, `eval/` or `tests/load/`)
@@ -115,7 +115,7 @@ the value changed. Cloud Run reads them as environment variables.
 service account only `roles/secretmanager.secretAccessor`. The Workload Identity
 provider accepts tokens only from this repository's `refs/heads/main`.
 
-## 4. Cloud Run service
+## Cloud Run service
 
 Values from `deploy/cloudrun/service.yaml` after rendering.
 
@@ -142,7 +142,7 @@ Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVIS
 `model-release.json` through `export.manifest_env`. `GGUF_MIRROR_URL` is built in
 `release.yml` from the model version; it names the copy that `mirror-weights` keeps.
 
-## 5. Container image
+## Container image
 
 `Dockerfile`, two stages:
 
@@ -152,13 +152,13 @@ Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVIS
 | `runtime` (`python:3.11-slim`) | Debian security updates applied (CI and Release pass the date as `SECURITY_UPDATES_DATE`, so the build cache reuses that layer for one day at most); `libgomp1`; wheels installed offline; documentation index baked at `/models/rag_index` (`BAKE_RAG_INDEX=true`); GGUF not baked (`BAKE_MODEL=false`); pip, setuptools and wheel uninstalled; runs as uid 10001; `HEALTHCHECK` on `/health`. |
 
 Defaults baked into the image name the official Qwen Q4_K_M GGUF
-(`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, the base model without a fine-tune), with
-its revision and SHA-256, so the image boots without extra configuration (CI relies
-on this in its container smoke test). Release overrides them with the values from
-`model-release.json`, which names the fine-tuned GGUF. Why weights are downloaded rather than baked:
-[DECISIONS.md](DECISIONS.md), ADR-007.
+(`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, the base model without a fine-tune), with its
+revision and SHA-256, so the image boots without extra configuration (CI relies on this
+in its container smoke test). Release overrides them with the values from
+`model-release.json`, which names the fine-tuned GGUF. Why weights are downloaded rather
+than baked: [DECISIONS.md](DECISIONS.md), ADR-007.
 
-## 6. Edge deployment
+## Edge deployment
 
 `deploy/cloudflare-worker/wrangler.toml` defines the Worker, its `[vars]` defaults
 (`RATE_LIMIT_PER_MINUTE` 20, `RATE_LIMIT_PER_MINUTE_ANON` 10, `CACHE_TTL_SECONDS`
@@ -172,10 +172,10 @@ Release deploys the Worker on every run (F-10, resolved in #15), passing `ORIGIN
 `MODEL_VERSION` and `REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live
 Worker and its cache namespace track `main`. A manual `wrangler deploy` is an emergency
 fallback only; it must pass the same vars
-([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md) section 7.7), and the next
-Release replaces it.
+([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)),
+and the next Release replaces it.
 
-## 7. Backup origins (not deployed)
+## Backup origins (not deployed)
 
 | Origin | Files | Shape |
 | --- | --- | --- |
@@ -187,7 +187,7 @@ the Worker. The
 Worker's failover and circuit breaker are unit-tested
 (`deploy/cloudflare-worker/test/`) but have not run in production (F-11).
 
-## 8. Other workflows
+## Other workflows
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
@@ -199,7 +199,7 @@ Worker's failover and circuit breaker are unit-tested
 | `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
 | `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set |
 
-## 9. Rollout and rollback of service code
+## Rollout and rollback of service code
 
 A merge to `main` produces a new image tagged `sha-<12>` and a new Cloud Run
 revision. Release deploys a revision only after the Trivy gate passes, and the job

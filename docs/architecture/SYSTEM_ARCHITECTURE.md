@@ -24,7 +24,7 @@ These documents describe the code on `main`. The hardening changes described her
 were merged in PR #13 and are live, together with the follow-ups #14 to #16: the
 Release workflow deploys both Cloud Run and the edge Worker from `main`.
 
-## 1. What the system is
+## What the system is
 
 A FastAPI-specialised small language model served as an HTTP service with a native
 API (`POST /generate`) and an OpenAI-compatible API (`/v1/chat/completions`,
@@ -36,7 +36,7 @@ The deployed model is `v2026.11.14-72d6b37` (`"finetuned": true` in
 release, `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune that resolved audit
 finding F-04 in #33. See [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
 
-## 2. Context diagram
+## Context diagram
 
 Dashed nodes and links are optional and not deployed. Solid nodes and links are live
 or in use, according to the implementation status (Upstash and Neon since
@@ -92,7 +92,7 @@ flowchart LR
     class Backup optional
 ```
 
-## 3. Components and responsibilities
+## Components and responsibilities
 
 ### Edge (Cloudflare Worker)
 
@@ -151,7 +151,7 @@ flowchart LR
 | `kaggle/pipeline.py`, `scripts/export_gguf.sh` | GPU training, merge, GGUF conversion and quantisation. |
 | `model-release.json` | The deployed weights, pinned to a Hub revision and SHA-256. |
 
-## 4. Runtime topology and state
+## Runtime topology and state
 
 | Tier | Where it runs | State it holds | Scaling unit |
 | --- | --- | --- | --- |
@@ -167,7 +167,7 @@ origins. Inside one instance, one generation runs at a time: `MAX_CONCURRENCY=1`
 `deploy/cloudrun/service.yaml`, and `LlamaCppEngine` holds a lock around each
 generation.
 
-## 5. Invariants
+## Invariants
 
 1. The prompt format lives only in `src/fastapi_assistant/prompts.py`. Training,
    evaluation and serving all call it; the GGUF converter embeds the same tokenizer
@@ -181,7 +181,7 @@ generation.
 5. Overload is answered quickly with 429 or 503 and `Retry-After`, never with an
    unbounded queue (`admission.py`).
 
-## 6. Measured performance and capacity
+## Measured performance and capacity
 
 From the audit's live baseline (single requests, Cloud Run, 2 vCPU, Q4_K_M, measured
 on TinyLlama; only the decode rate has a figure for the deployed Qwen model):

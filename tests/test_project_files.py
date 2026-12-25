@@ -27,7 +27,7 @@ def test_license_audit_lists_every_package_of_the_image():
     """
     lock = (ROOT / "requirements" / "serve.txt").read_text(encoding="utf-8")
     audit = (ROOT / "docs" / "legal" / "LICENSE_AUDIT.md").read_text(encoding="utf-8")
-    section = audit.split("\n## 6. ")[1].split("\n## 7. ")[0]
+    section = audit.split("\n## Python dependencies in the container image")[1].split("\n## ")[0]
     pinned = set(re.findall(r"^([a-z0-9-]+)==", lock, re.M))
     listed = set(re.findall(r"^\| ([a-z0-9-]+) \|", section, re.M))
     assert pinned and not pinned - listed, f"check the license of {sorted(pinned - listed)}"

@@ -24,6 +24,12 @@ from .prompts import STOP_SEQUENCES, SYSTEM_PROMPT
 
 log = logging.getLogger(__name__)
 
+# Linked from published model cards. A fork that publishes its own releases should
+# point these at its own repository, demo and documentation.
+PROJECT_URL = "https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model"
+DEMO_URL = "https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev"
+DOCS_URL = "https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/"
+
 
 def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     """Load base + adapter, merge LoRA weights into the base, save a full model."""
@@ -31,16 +37,12 @@ def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    from ._compat import dtype_kwargs
-
     adapter_dir = resolve_adapter_dir(settings)
     if adapter_dir is None:
         raise FileNotFoundError("No adapter to merge; train one or set ADAPTER_REPO_ID")
     log.info("Merging %s into %s", adapter_dir, settings.base_model_name)
     # fp16 halves the artifact; GGUF conversion re-quantizes anyway.
-    base = AutoModelForCausalLM.from_pretrained(
-        settings.base_model_name, **dtype_kwargs(torch.float16)
-    )
+    base = AutoModelForCausalLM.from_pretrained(settings.base_model_name, dtype=torch.float16)
     merged = PeftModel.from_pretrained(base, str(adapter_dir)).merge_and_unload()
     out_dir.mkdir(parents=True, exist_ok=True)
     merged.save_pretrained(str(out_dir), safe_serialization=True)
@@ -53,12 +55,6 @@ def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     log.info("Merged model written to %s", out_dir)
     return out_dir
 
-
-PROJECT_URL = "https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model"
-# The upstream project's live demo and documentation, linked from published model
-# cards. A fork that publishes its own releases should point these at its own.
-DEMO_URL = "https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev"
-DOCS_URL = "https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/"
 
 _CARD_METRICS = (
     ("score", "Composite score"),

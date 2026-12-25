@@ -20,11 +20,10 @@ its scaling path), [docs/DEPLOYMENT.md](../DEPLOYMENT.md) (the setup runbook),
 [docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md) (what is live today),
 [README.md](../../README.md) (quickstart and API).
 
-These documents describe the code on `main`. The hardening changes described here
-were merged in PR #13 and are live, together with the follow-ups #14 to #16: the
-Release workflow deploys both Cloud Run and the edge Worker from `main`.
+These documents describe the code on `main`. The Release workflow deploys both Cloud
+Run and the edge Worker from there.
 
-## 1. What the system is
+## What the system is
 
 A FastAPI-specialised small language model served as an HTTP service with a native
 API (`POST /generate`) and an OpenAI-compatible API (`/v1/chat/completions`,
@@ -36,7 +35,7 @@ The deployed model is `v2026.11.14-72d6b37` (`"finetuned": true` in
 release, `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune that resolved audit
 finding F-04 in #33. See [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
 
-## 2. Context diagram
+## Context diagram
 
 Dashed nodes and links are optional and not deployed. Solid nodes and links are live
 or in use, according to the implementation status (Upstash and Neon since
@@ -92,7 +91,7 @@ flowchart LR
     class Backup optional
 ```
 
-## 3. Components and responsibilities
+## Components and responsibilities
 
 ### Edge (Cloudflare Worker)
 
@@ -124,7 +123,7 @@ flowchart LR
 | `api.py` | App factory `create_app`, routes, middleware (origin lock, request id, access log, metrics, security headers), error mapping to the native or OpenAI envelope. |
 | `limits.py` | `BodySizeLimitMiddleware`: 413 before the body is parsed. |
 | `auth.py`, `storage/` | Static `API_KEY` (constant-time compare) and per-user keys stored as SHA-256 hashes in Postgres, with an in-process TTL cache. Usage events and feedback. SQL migrations in `storage/migrations/`. |
-| `service.py` | One code path for both APIs: retrieval, token budget (`fit`), admission, generation, metrics, usage accounting. |
+| `service.py` | One code path for both APIs: retrieval, token budget (`fit`, `fit_chat`), admission, generation, metrics, usage accounting. |
 | `admission.py` | Bounded concurrency plus a bounded wait queue. 429 or 503 with `Retry-After`. |
 | `engines/base.py` | `Engine` contract, load-once lifecycle, `Deadline` (timeout and cancellation), `fit` (prompt token budget). |
 | `engines/llamacpp_engine.py` | Production backend: GGUF on CPU, real tokenizer for `fit`, one generation at a time under a lock. |
@@ -151,7 +150,7 @@ flowchart LR
 | `kaggle/pipeline.py`, `scripts/export_gguf.sh` | GPU training, merge, GGUF conversion and quantisation. |
 | `model-release.json` | The deployed weights, pinned to a Hub revision and SHA-256. |
 
-## 4. Runtime topology and state
+## Runtime topology and state
 
 | Tier | Where it runs | State it holds | Scaling unit |
 | --- | --- | --- | --- |
@@ -167,21 +166,22 @@ origins. Inside one instance, one generation runs at a time: `MAX_CONCURRENCY=1`
 `deploy/cloudrun/service.yaml`, and `LlamaCppEngine` holds a lock around each
 generation.
 
-## 5. Invariants
+## Invariants
 
 1. The prompt format lives only in `src/fastapi_assistant/prompts.py`. Training,
    evaluation and serving all call it; the GGUF converter embeds the same tokenizer
    chat template (`scripts/export_gguf.sh`).
 2. Every request to an origin, except `/health`, `/ready` and `/metrics`, must carry
    the shared `X-Origin-Secret` when `ORIGIN_SHARED_SECRET` is set (`api.py`).
-3. A prompt is measured in tokens and rejected or clamped before it takes an
-   admission slot (`service.fit`, `engines/base.py`).
+3. A prompt is measured in tokens before it takes an admission slot: it is rejected,
+   or shortened if it is a chat, and its answer budget is clamped (`service.fit`,
+   `service.fit_chat`, `engines/base.py`).
 4. Deployed weights are named only by `model-release.json` (repository, file,
    revision, SHA-256). Weights are never committed to git.
 5. Overload is answered quickly with 429 or 503 and `Retry-After`, never with an
    unbounded queue (`admission.py`).
 
-## 6. Measured performance and capacity
+## Measured performance and capacity
 
 From the audit's live baseline (single requests, Cloud Run, 2 vCPU, Q4_K_M, measured
 on TinyLlama; only the decode rate has a figure for the deployed Qwen model):

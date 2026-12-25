@@ -58,7 +58,7 @@ def download_fastapi_repo(ref: str, dest: Path) -> Path:
     dest.mkdir(parents=True, exist_ok=True)
     url = f"https://codeload.github.com/fastapi/fastapi/tar.gz/refs/tags/{ref}"
     log.info("Downloading %s", url)
-    with urllib.request.urlopen(url, timeout=120) as resp:  # noqa: S310 - fixed https URL
+    with urllib.request.urlopen(url, timeout=120) as resp:
         payload = resp.read()
     root_name = None
     with tarfile.open(fileobj=io.BytesIO(payload), mode="r:gz") as tar:
@@ -187,17 +187,14 @@ def _window(text: str, max_chars: int, overlap: int) -> list[str]:
     Code fences are kept intact even if that exceeds the budget.
     """
     blocks: list[str] = []
-    buf: list[str] = []
     in_fence = False
     for para in text.split("\n\n"):
-        fences = para.count("```")
         if in_fence:
-            buf[-1] = buf[-1] + "\n\n" + para
-            in_fence = fences % 2 == 0
-            continue
-        buf.append(para)
-        in_fence = fences % 2 == 1
-    blocks = buf
+            blocks[-1] += "\n\n" + para
+        else:
+            blocks.append(para)
+        if para.count("```") % 2 == 1:
+            in_fence = not in_fence
     windows: list[str] = []
     current = ""
     for block in blocks:

@@ -25,9 +25,6 @@ class MemoryStore:
         self.usage: list[UsageEvent] = []
         self.feedback: list[Feedback] = []
 
-    def ping(self) -> bool:
-        return True
-
     def lookup_key(self, key_hash: str) -> Principal | None:
         record = self._keys.get(key_hash)
         if record is None or not record.active:

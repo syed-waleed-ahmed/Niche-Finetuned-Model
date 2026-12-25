@@ -18,6 +18,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TextIO
 
 from .evaluation import extract_code_blocks
 
@@ -100,6 +101,19 @@ def read_rows(path: Path) -> list[dict]:
             except json.JSONDecodeError as exc:
                 raise ValueError(f"{path}:{n}: invalid JSON ({exc})") from exc
     return rows
+
+
+def open_for_append(path: Path) -> TextIO:
+    """Open a JSONL file to add rows to it.
+
+    A last line without its newline, as many editors leave it, is ended first: the next
+    row would otherwise join it on one line, and neither could be read again.
+    """
+    unfinished = path.exists() and path.read_bytes()[-1:] not in (b"", b"\n")
+    fh = path.open("a", encoding="utf-8", newline="\n")
+    if unfinished:
+        fh.write("\n")
+    return fh
 
 
 @dataclass
@@ -254,7 +268,7 @@ def merge_shards(target: Path, shards: list[Path], *, split: str) -> tuple[int, 
                     "must_include": row.get("must_include", []),
                 }
             added.append(row)
-    with target.open("a", encoding="utf-8", newline="\n") as fh:
+    with open_for_append(target) as fh:
         for row in added:
             fh.write(json.dumps(row, ensure_ascii=False) + "\n")
     return len(added), skipped

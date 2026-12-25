@@ -21,6 +21,7 @@ from fastapi_assistant.evaluation import (
     run_eval,
     score_answer,
 )
+from fastapi_assistant.retrieval import Passage
 from tests.conftest import FakeEngine
 
 REFERENCE = (
@@ -167,8 +168,6 @@ def test_gate():
 
 
 def test_eval_with_retrieval_attaches_docs_like_serving():
-    from fastapi_assistant.retrieval import Passage
-
     class OneDoc:
         def retrieve(self, query, k):
             return [Passage("https://d/x/", "Status codes", "Use status_code=201.", 0.9)]

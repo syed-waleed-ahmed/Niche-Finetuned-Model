@@ -20,6 +20,8 @@ export interface Usage {
 }
 
 export interface Source {
+  /** The passage's number in the prompt, as in `[1]`. Older servers leave it out. */
+  number?: number;
   url: string;
   heading: string;
   score: number;

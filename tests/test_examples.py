@@ -10,35 +10,24 @@ import http.server
 import json
 import os
 import shutil
-import socket
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-import httpx
 import pytest
-import uvicorn
 
 from fastapi_assistant.api import create_app
-
-from .conftest import FakeEngine
+from fastapi_assistant.config import Settings
+from tests.conftest import FakeEngine, uvicorn_server
 
 EXAMPLES = Path(__file__).resolve().parent.parent / "examples"
 API_KEY = "fa_example_test_key"
 
 
-def _free_port() -> int:
-    with socket.socket() as s:
-        s.bind(("127.0.0.1", 0))
-        return int(s.getsockname()[1])
-
-
 @pytest.fixture(scope="module")
 def server_url(tmp_path_factory):
-    from fastapi_assistant.config import Settings
-
     settings = Settings(
         _env_file=None,
         warmup_on_startup=False,
@@ -47,23 +36,8 @@ def server_url(tmp_path_factory):
         rag_index_dir=tmp_path_factory.mktemp("no_index"),
     )
     app = create_app(settings=settings, engine=FakeEngine())
-    port = _free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(f"{url}/health", timeout=1).status_code == 200:
-                break
-        except httpx.HTTPError:
-            time.sleep(0.1)
-    else:  # pragma: no cover
-        pytest.fail("example server did not start")
-    yield url
-    server.should_exit = True
-    thread.join(timeout=10)
+    with uvicorn_server(app) as port:
+        yield f"http://127.0.0.1:{port}"
 
 
 def _run(cmd: list[str], url: str, key: str | None = API_KEY) -> subprocess.CompletedProcess:

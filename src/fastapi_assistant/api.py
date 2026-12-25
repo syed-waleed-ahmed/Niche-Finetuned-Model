@@ -19,26 +19,35 @@ import json
 import logging
 import time
 import uuid
+from collections.abc import AsyncIterator, Awaitable, Callable, Mapping, Sequence
 from contextlib import asynccontextmanager
 from functools import partial
 from typing import Any, Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
 from .admission import AdmissionController, AdmissionRejected, QueueFullError
 from .auth import Authenticator, AuthError, extract_api_key, secrets_match
 from .config import Settings, get_settings
 from .engines import Engine, ModelNotReadyError, create_engine
-from .engines.base import PromptTooLongError
+from .engines.base import (
+    GenerationParams,
+    GenerationResult,
+    Message,
+    PromptTooLongError,
+    StreamEvent,
+)
 from .limits import BodySizeLimitMiddleware
 from .metrics import Metrics
-from .prompts import build_messages, normalize_chat, without_oldest_turn
+from .prompts import build_messages, normalize_chat
 from .retrieval import Passage, Retriever, create_retriever
 from .schemas import (
     ChatChoice,
@@ -65,68 +74,17 @@ PUBLIC_MODEL_ID = "fastapi-assistant"
 _OPEN_PATHS = frozenset({"/health", "/ready", "/metrics"})
 # The API returns JSON and SSE only; these stop a browser from sniffing a response
 # into something executable or framing the interactive docs.
-# Streams report an overflow found mid-generation (a rare backstop; `fit` rejects
-# over-long prompts with a precise 400 before admission) with fixed text, so no
-# exception text ever reaches a client.
-_PROMPT_TOO_LONG_IN_STREAM = "The prompt does not fit the model's context window"
 _SECURITY_HEADERS = {
     "x-content-type-options": "nosniff",
     "x-frame-options": "DENY",
     "referrer-policy": "no-referrer",
 }
+# Streams report an overflow found mid-generation (a rare backstop; `fit` rejects
+# over-long prompts with a precise 400 before admission) with fixed text, so no
+# exception text ever reaches a client.
+_PROMPT_TOO_LONG_IN_STREAM = "The prompt does not fit the model's context window"
 
-
-async def _client_gone(request: Request) -> None:
-    """Return once the client has disconnected.
-
-    Waits on the connection's receive channel, as Starlette's streaming responses do.
-    ``request.is_disconnected()`` is not used: it polls without waiting, and behind the
-    request-context middleware that poll never sees the disconnect message.
-    """
-    while True:
-        message = await request.receive()
-        if message["type"] == "http.disconnect":
-            return
-
-
-def _sse(data: Any, event: str | None = None) -> str:
-    payload = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
-    prefix = f"event: {event}\n" if event else ""
-    return f"{prefix}data: {payload}\n\n"
-
-
-def _mark_unfinished(response: Response, reason: str) -> None:
-    """Keep an answer that was cut off out of every cache.
-
-    How far a generation gets within its time limit depends on the load, so the next
-    request may well get the whole answer.
-    """
-    if reason in ("timeout", "cancelled"):
-        response.headers["Cache-Control"] = "no-store"
-
-
-def _openai_finish(reason: str) -> Literal["stop", "length"]:
-    return "length" if reason in ("length", "timeout", "cancelled") else "stop"
-
-
-def _sources(passages: list[Passage]) -> list[Source]:
-    return [Source(url=p.url, heading=p.heading, score=round(p.score, 4)) for p in passages]
-
-
-def _init_sentry(settings: Settings) -> None:
-    # Anything that is not a DSN URL (unset, "", or a "disabled" placeholder kept in
-    # Secret Manager so the Cloud Run spec stays valid) leaves Sentry off.
-    if not (settings.sentry_dsn or "").startswith(("https://", "http://")):
-        return
-    import sentry_sdk
-
-    sentry_sdk.init(
-        dsn=settings.sentry_dsn,
-        environment=settings.sentry_environment,
-        release=f"fastapi-assistant@{__version__}+{settings.model_version}",
-        traces_sample_rate=settings.sentry_traces_sample_rate,
-        send_default_pii=False,
-    )
+RequirePrincipal = Callable[..., Awaitable[Principal]]
 
 
 def create_app(
@@ -157,25 +115,16 @@ def create_app(
     _init_sentry(settings)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI):
+    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         if settings.warmup_on_startup:
             # Load in the background so the server accepts probes immediately;
             # /ready reports 503 until the weights are in memory.
             engine.start_background_load()
         # Load the index whenever one is available: RAG_ENABLED only sets the
         # per-request default, and clients can opt in with use_retrieval=true.
-        index_available = (
-            settings.rag_backend == "pgvector"
-            and bool(settings.database_url)
-            or (
-                settings.rag_backend == "local" and (settings.rag_index_dir / "meta.json").is_file()
-            )
-        )
-        if service.retriever is None and (settings.rag_enabled or index_available):
+        if service.retriever is None and (settings.rag_enabled or _index_available(settings)):
             try:
-                service.retriever = await run_in_threadpool(
-                    create_retriever, settings.model_copy(update={"rag_enabled": True})
-                )
+                service.retriever = await run_in_threadpool(create_retriever, settings)
             except Exception:
                 log.exception("Retrieval disabled: failed to initialize the index")
         yield
@@ -203,6 +152,40 @@ def create_app(
     app.state.metrics = metrics
     app.state.store = store
 
+    _add_middleware(app, settings, metrics)
+    _add_error_handlers(app, metrics)
+    require_principal = _principal_dependency(authenticator, store)
+    app.include_router(_ops_routes(service, authenticator))
+    app.include_router(_native_routes(service, require_principal))
+    app.include_router(_openai_routes(service, require_principal))
+    return app
+
+
+def _init_sentry(settings: Settings) -> None:
+    # Anything that is not a DSN URL (unset, "", or a "disabled" placeholder kept in
+    # Secret Manager so the Cloud Run spec stays valid) leaves Sentry off.
+    if not (settings.sentry_dsn or "").startswith(("https://", "http://")):
+        return
+    import sentry_sdk
+
+    sentry_sdk.init(
+        dsn=settings.sentry_dsn,
+        environment=settings.sentry_environment,
+        release=f"fastapi-assistant@{__version__}+{settings.model_version}",
+        traces_sample_rate=settings.sentry_traces_sample_rate,
+        send_default_pii=False,
+    )
+
+
+def _index_available(settings: Settings) -> bool:
+    if settings.rag_backend == "pgvector":
+        return bool(settings.database_url)
+    return (settings.rag_index_dir / "meta.json").is_file()
+
+
+# -- middleware -----------------------------------------------------------------------
+def _add_middleware(app: FastAPI, settings: Settings, metrics: Metrics) -> None:
+    """Install the middleware, innermost first: CORS, the body cap, the request context."""
     if settings.cors_allow_origins:
         app.add_middleware(
             CORSMiddleware,
@@ -224,13 +207,11 @@ def create_app(
             ],
         )
     # Wraps ``receive``, so the cap applies before any handler reads or parses the
-    # body (and so before authentication). The ``request_context`` middleware below
-    # is registered later and runs outside it, so the origin-secret check comes first.
+    # body (and so before authentication), but after the origin-secret check.
     app.add_middleware(BodySizeLimitMiddleware, max_bytes=settings.max_request_bytes)
 
-    # -- middleware ---------------------------------------------------------------
     @app.middleware("http")
-    async def request_context(request: Request, call_next):
+    async def request_context(request: Request, call_next: RequestResponseEndpoint) -> Response:
         request_id = request.headers.get("x-request-id") or uuid.uuid4().hex[:16]
         request.state.request_id = request_id
         start = time.perf_counter()
@@ -283,75 +264,85 @@ def create_app(
         )
         return response
 
-    # -- error mapping -------------------------------------------------------------
-    def _error(
-        request: Request,
-        status: int,
-        message: str,
-        err_type: str,
-        headers=None,
-        code: str | int | None = None,
-    ):
-        if request.url.path.startswith("/v1/"):
-            body: dict[str, Any] = {
-                "error": {"message": message, "type": err_type, "code": code or status}
-            }
-        else:
-            body = {"detail": message}
-        return JSONResponse(body, status_code=status, headers=headers)
 
-    def _error_type(status: int) -> str:
-        if status >= 500:
-            return "server_error"
-        return {
-            401: "authentication_error",
-            403: "permission_error",
-            404: "not_found",
-            429: "rate_limit_error",
-        }.get(status, "invalid_request_error")
+# -- error mapping --------------------------------------------------------------------
+def _error(
+    request: Request,
+    status: int,
+    message: str,
+    err_type: str,
+    headers: Mapping[str, str] | None = None,
+    code: str | int | None = None,
+) -> JSONResponse:
+    """The OpenAI error shape on ``/v1/*``, FastAPI's ``{"detail": ...}`` elsewhere."""
+    if request.url.path.startswith("/v1/"):
+        body: dict[str, Any] = {
+            "error": {"message": message, "type": err_type, "code": code or status}
+        }
+    else:
+        body = {"detail": message}
+    return JSONResponse(body, status_code=status, headers=headers)
 
+
+def _error_type(status: int) -> str:
+    if status >= 500:
+        return "server_error"
+    return {
+        401: "authentication_error",
+        403: "permission_error",
+        404: "not_found",
+        429: "rate_limit_error",
+    }.get(status, "invalid_request_error")
+
+
+def _jsonable_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
+    """The validation errors as JSON, without an input that JSON cannot repeat."""
+    errors = jsonable_encoder(exc.errors())
+    for error in errors:
+        try:
+            json.dumps(error.get("input"), ensure_ascii=False, allow_nan=False).encode()
+        except ValueError:  # NaN, or half of a surrogate pair
+            del error["input"]
+    return errors
+
+
+def _add_error_handlers(app: FastAPI, metrics: Metrics) -> None:
     @app.exception_handler(StarletteHTTPException)
-    async def http_error(request: Request, exc: StarletteHTTPException):
+    async def http_error(request: Request, exc: StarletteHTTPException) -> JSONResponse:
         return _error(
-            request,
-            exc.status_code,
-            str(exc.detail),
-            _error_type(exc.status_code),
-            getattr(exc, "headers", None),
+            request, exc.status_code, str(exc.detail), _error_type(exc.status_code), exc.headers
         )
 
     @app.exception_handler(RequestValidationError)
-    async def validation_error(request: Request, exc: RequestValidationError):
+    async def validation_error(request: Request, exc: RequestValidationError) -> JSONResponse:
         if request.url.path.startswith("/v1/"):
             first = exc.errors()[0] if exc.errors() else {}
             loc = ".".join(str(p) for p in first.get("loc", ()))
-            return _error(
-                request,
-                400,
-                f"{loc}: {first.get('msg', 'invalid request')}",
-                "invalid_request_error",
-            )
-        return JSONResponse({"detail": jsonable_errors(exc)}, status_code=422)
+            message = f"{loc}: {first.get('msg', 'invalid request')}"
+            return _error(request, 400, message, "invalid_request_error")
+        return JSONResponse({"detail": _jsonable_errors(exc)}, status_code=422)
 
     @app.exception_handler(AdmissionRejected)
-    async def admission_error(request: Request, exc: AdmissionRejected):
+    async def admission_error(request: Request, exc: AdmissionRejected) -> JSONResponse:
         status = 429 if isinstance(exc, QueueFullError) else 503
         return _error(
             request, status, str(exc), "overloaded", {"Retry-After": str(exc.retry_after_s)}
         )
 
     @app.exception_handler(ModelNotReadyError)
-    async def not_ready_error(request: Request, exc: ModelNotReadyError):
+    async def not_ready_error(request: Request, exc: ModelNotReadyError) -> JSONResponse:
         return _error(request, 503, "Model not ready", "model_not_ready", {"Retry-After": "30"})
 
     @app.exception_handler(PromptTooLongError)
-    async def prompt_too_long_error(request: Request, exc: PromptTooLongError):
+    async def prompt_too_long_error(request: Request, exc: PromptTooLongError) -> JSONResponse:
         metrics.prompt_rejections.inc()
         return _error(
             request, 400, str(exc), "invalid_request_error", code="context_length_exceeded"
         )
 
-    # -- dependencies --------------------------------------------------------------
+
+# -- authentication -------------------------------------------------------------------
+def _principal_dependency(authenticator: Authenticator, store: Store | None) -> RequirePrincipal:
     async def require_principal(
         request: Request,
         x_api_key: str | None = Header(default=None, alias="X-API-Key"),
@@ -370,6 +361,107 @@ def create_app(
         request.state.principal = principal
         return principal
 
+    return require_principal
+
+
+# -- what the two inference APIs share ------------------------------------------------
+async def _client_gone(request: Request) -> None:
+    """Return once the client has disconnected.
+
+    Waits on the connection's receive channel, as Starlette's streaming responses do.
+    ``request.is_disconnected()`` is not used: it polls without waiting, and behind the
+    request-context middleware that poll never sees the disconnect message.
+    """
+    while True:
+        message = await request.receive()
+        if message["type"] == "http.disconnect":
+            return
+
+
+async def _complete(
+    service: AssistantService,
+    request: Request,
+    messages: Sequence[Message],
+    params: GenerationParams,
+    endpoint: str,
+) -> GenerationResult:
+    """Generate a whole answer. What went wrong in the engine stays in the log."""
+    try:
+        return await service.complete(
+            messages, params, endpoint, client_gone=partial(_client_gone, request)
+        )
+    except (AdmissionRejected, ModelNotReadyError, PromptTooLongError):
+        raise  # these have handlers of their own
+    except Exception as exc:
+        log.exception("Generation failed", extra={"request_id": request.state.request_id})
+        raise HTTPException(status_code=500, detail="Generation failed") from exc
+
+
+def _sse(data: Any, event: str | None = None) -> str:
+    payload = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False)
+    prefix = f"event: {event}\n" if event else ""
+    return f"{prefix}data: {payload}\n\n"
+
+
+def _event_stream(events: AsyncIterator[str], background: BackgroundTasks) -> StreamingResponse:
+    return StreamingResponse(
+        events,
+        media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
+        background=background,
+    )
+
+
+def _usage(result: GenerationResult | StreamEvent) -> Usage:
+    return Usage(
+        prompt_tokens=result.prompt_tokens,
+        completion_tokens=result.completion_tokens,
+        total_tokens=result.prompt_tokens + result.completion_tokens,
+    )
+
+
+def _usage_event(
+    result: GenerationResult | StreamEvent,
+    answer: str,
+    *,
+    request_id: str,
+    endpoint: str,
+    model_version: str,
+    key_id: int | None,
+    question: str,
+    started: float,
+) -> UsageEvent:
+    """The usage record of an answer that is complete now."""
+    return UsageEvent(
+        request_id=request_id,
+        endpoint=endpoint,
+        status_code=200,
+        latency_ms=(time.perf_counter() - started) * 1000,
+        model_version=model_version,
+        key_id=key_id,
+        prompt_tokens=result.prompt_tokens,
+        completion_tokens=result.completion_tokens,
+        finish_reason=result.finish_reason,
+        question=question,
+        answer=answer,
+    )
+
+
+def _mark_unfinished(response: Response, reason: str) -> None:
+    """Keep an answer that was cut off out of every cache.
+
+    How far a generation gets within its time limit depends on the load, so the next
+    request may well get the whole answer.
+    """
+    if reason in ("timeout", "cancelled"):
+        response.headers["Cache-Control"] = "no-store"
+
+
+# -- probes and metrics ---------------------------------------------------------------
+def _ops_routes(service: AssistantService, authenticator: Authenticator) -> APIRouter:
+    settings, engine = service.settings, service.engine
+    router = APIRouter(tags=["ops"])
+
     def _health(status: str) -> HealthResponse:
         return HealthResponse(
             status=status,
@@ -381,15 +473,14 @@ def create_app(
             access="public" if settings.public_demo or not authenticator.enabled else "key",
         )
 
-    # -- ops routes ------------------------------------------------------------------
-    ops = APIRouter(tags=["ops"])
-
-    @ops.get("/health", response_model=HealthResponse)
+    @router.get("/health", response_model=HealthResponse)
     def health() -> HealthResponse:
         """Liveness probe: the process is up. Never loads the model."""
         return _health("ok")
 
-    @ops.get("/ready", response_model=HealthResponse, responses={503: {"description": "Not ready"}})
+    @router.get(
+        "/ready", response_model=HealthResponse, responses={503: {"description": "Not ready"}}
+    )
     def ready() -> HealthResponse:
         """Readiness probe: 200 once the model is loaded; starts loading if idle.
 
@@ -401,7 +492,7 @@ def create_app(
         # The load error itself is logged server-side, never returned to clients.
         raise HTTPException(status_code=503, detail=f"Model not ready: {engine.load_state}")
 
-    @ops.get("/metrics", include_in_schema=False)
+    @router.get("/metrics", include_in_schema=False)
     def metrics_endpoint(authorization: str | None = Header(default=None)) -> Response:
         if not settings.enable_metrics:
             raise HTTPException(status_code=404, detail="Not Found")
@@ -409,13 +500,25 @@ def create_app(
             token = extract_api_key(None, authorization) or ""
             if not secrets_match(token, settings.metrics_token):
                 raise HTTPException(status_code=401, detail="Invalid metrics token")
-        body, content_type = metrics.render()
+        body, content_type = service.metrics.render()
         return Response(content=body, media_type=content_type)
 
-    # -- native API ------------------------------------------------------------------
-    inference = APIRouter(tags=["inference"])
+    return router
 
-    @inference.post(
+
+# -- native API -----------------------------------------------------------------------
+def _sources(passages: Mapping[int, Passage]) -> list[Source]:
+    return [
+        Source(number=number, url=p.url, heading=p.heading, score=round(p.score, 4))
+        for number, p in passages.items()
+    ]
+
+
+def _native_routes(service: AssistantService, require_principal: RequirePrincipal) -> APIRouter:
+    settings, engine = service.settings, service.engine
+    router = APIRouter(tags=["inference"])
+
+    @router.post(
         "/generate",
         response_model=GenerateResponse,
         responses={
@@ -434,10 +537,18 @@ def create_app(
         response: Response,
         background: BackgroundTasks,
         principal: Principal = Depends(require_principal),
-    ):
+    ) -> GenerateResponse | StreamingResponse:
         """Answer a FastAPI question."""
         request_id = request.state.request_id
-        started = time.perf_counter()
+        usage_event = partial(
+            _usage_event,
+            request_id=request_id,
+            endpoint="/generate",
+            model_version=settings.model_version,
+            key_id=principal.key_id,
+            question=payload.question,
+            started=time.perf_counter(),
+        )
         retrieved = await service.retrieve(payload.question, payload.use_retrieval)
         context, passages = service.context(retrieved)
         messages = build_messages(payload.question, context)
@@ -449,9 +560,9 @@ def create_app(
             slot = await service.admit()
             background.add_task(slot.release)
 
-            async def events():
+            async def events() -> AsyncIterator[str]:
                 parts: list[str] = []
-                final = None
+                final: StreamEvent | None = None
                 try:
                     async for event in service.stream(
                         messages, params, slot, "/generate", partial(_client_gone, request)
@@ -466,30 +577,12 @@ def create_app(
                     # next request. A client that leaves from here on is still counted.
                     if final is not None:
                         background.add_task(
-                            service.record_usage,
-                            UsageEvent(
-                                request_id=request_id,
-                                endpoint="/generate",
-                                status_code=200,
-                                latency_ms=(time.perf_counter() - started) * 1000,
-                                model_version=settings.model_version,
-                                key_id=principal.key_id,
-                                prompt_tokens=final.prompt_tokens,
-                                completion_tokens=final.completion_tokens,
-                                finish_reason=final.finish_reason,
-                                question=payload.question,
-                                answer="".join(parts),
-                            ),
-                        )
-                        usage = Usage(
-                            prompt_tokens=final.prompt_tokens,
-                            completion_tokens=final.completion_tokens,
-                            total_tokens=final.prompt_tokens + final.completion_tokens,
+                            service.record_usage, usage_event(final, "".join(parts))
                         )
                         yield _sse(
                             {
                                 "finish_reason": final.finish_reason,
-                                "usage": usage.model_dump(),
+                                "usage": _usage(final).model_dump(),
                                 "sources": [s.model_dump() for s in _sources(passages)],
                                 "request_id": request_id,
                                 "model_version": settings.model_version,
@@ -506,39 +599,10 @@ def create_app(
                         message = "Generation failed"
                     yield _sse({"message": message}, event="error")
 
-            return StreamingResponse(
-                events(),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                background=background,
-            )
+            return _event_stream(events(), background)
 
-        try:
-            result = await service.complete(
-                messages, params, "/generate", client_gone=partial(_client_gone, request)
-            )
-        except (AdmissionRejected, ModelNotReadyError, PromptTooLongError):
-            raise
-        except Exception as exc:
-            log.exception("Generation failed", extra={"request_id": request_id})
-            raise HTTPException(status_code=500, detail="Generation failed") from exc
-
-        background.add_task(
-            service.record_usage,
-            UsageEvent(
-                request_id=request_id,
-                endpoint="/generate",
-                status_code=200,
-                latency_ms=(time.perf_counter() - started) * 1000,
-                model_version=settings.model_version,
-                key_id=principal.key_id,
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                finish_reason=result.finish_reason,
-                question=payload.question,
-                answer=result.text,
-            ),
-        )
+        result = await _complete(service, request, messages, params, "/generate")
+        background.add_task(service.record_usage, usage_event(result, result.text))
         _mark_unfinished(response, result.finish_reason)
         return GenerateResponse(
             question=payload.question,
@@ -547,23 +611,28 @@ def create_app(
             model_version=settings.model_version,
             uses_adapter=engine.uses_adapter,
             finish_reason=result.finish_reason,
-            usage=Usage(
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                total_tokens=result.prompt_tokens + result.completion_tokens,
-            ),
+            usage=_usage(result),
             sources=_sources(passages),
             request_id=request_id,
         )
 
-    # -- OpenAI-compatible API -------------------------------------------------------
-    openai = APIRouter(prefix="/v1", tags=["openai-compatible"])
+    return router
 
-    @openai.get("/models", response_model=ModelList)
+
+# -- OpenAI-compatible API ------------------------------------------------------------
+def _openai_finish(reason: str) -> Literal["stop", "length"]:
+    return "length" if reason in ("length", "timeout", "cancelled") else "stop"
+
+
+def _openai_routes(service: AssistantService, require_principal: RequirePrincipal) -> APIRouter:
+    settings, store = service.settings, service.store
+    router = APIRouter(prefix="/v1", tags=["openai-compatible"])
+
+    @router.get("/models", response_model=ModelList)
     async def list_models(principal: Principal = Depends(require_principal)) -> ModelList:
         return ModelList(data=[ModelCard(id=PUBLIC_MODEL_ID)])
 
-    @openai.post(
+    @router.post(
         "/chat/completions",
         response_model=ChatCompletionResponse,
         responses={200: {"content": {"text/event-stream": {}}}},
@@ -574,7 +643,7 @@ def create_app(
         response: Response,
         background: BackgroundTasks,
         principal: Principal = Depends(require_principal),
-    ):
+    ) -> ChatCompletionResponse | StreamingResponse:
         """OpenAI Chat Completions compatible endpoint (supports ``stream``)."""
         request_id = request.state.request_id
         started = time.perf_counter()
@@ -585,6 +654,15 @@ def create_app(
                 status_code=400,
                 detail=f"The message is too long (at most {settings.max_input_chars:,} characters)",
             )
+        usage_event = partial(
+            _usage_event,
+            request_id=request_id,
+            endpoint="/v1/chat/completions",
+            model_version=settings.model_version,
+            key_id=principal.key_id,
+            question=last_user,
+            started=started,
+        )
         retrieved = await service.retrieve(last_user) if last_user else []
         context, _ = service.context(retrieved)
         try:
@@ -598,21 +676,14 @@ def create_app(
             raise HTTPException(
                 status_code=400, detail="The conversation must end with a user message"
             ) from exc
-        wanted = service.params(
-            payload.max_completion_tokens or payload.max_tokens,
-            payload.temperature,
-            payload.top_p,
+        messages, params = await service.fit_chat(
+            messages,
+            service.params(
+                payload.max_completion_tokens or payload.max_tokens,
+                payload.temperature,
+                payload.top_p,
+            ),
         )
-        while True:
-            try:
-                params = await service.fit(messages, wanted)
-                break
-            except PromptTooLongError:
-                # A long chat goes on without its oldest turns.
-                shorter = without_oldest_turn(messages)
-                if len(shorter) == len(messages):
-                    raise
-                messages = shorter
         completion_id = f"chatcmpl-{request_id}"
         created = int(time.time())
 
@@ -620,7 +691,7 @@ def create_app(
             slot = await service.admit()
             background.add_task(slot.release)
 
-            def chunk(delta: dict, finish: str | None = None) -> str:
+            def chunk(delta: dict[str, str], finish: str | None = None) -> str:
                 return _sse(
                     {
                         "id": completion_id,
@@ -631,9 +702,9 @@ def create_app(
                     }
                 )
 
-            async def events():
+            async def events() -> AsyncIterator[str]:
                 parts: list[str] = []
-                final = None
+                final: StreamEvent | None = None
                 yield chunk({"role": "assistant"})
                 try:
                     async for event in service.stream(
@@ -651,20 +722,7 @@ def create_app(
                     # As in /generate: the slot is free, and the record comes last.
                     if final is not None:
                         background.add_task(
-                            service.record_usage,
-                            UsageEvent(
-                                request_id=request_id,
-                                endpoint="/v1/chat/completions",
-                                status_code=200,
-                                latency_ms=(time.perf_counter() - started) * 1000,
-                                model_version=settings.model_version,
-                                key_id=principal.key_id,
-                                prompt_tokens=final.prompt_tokens,
-                                completion_tokens=final.completion_tokens,
-                                finish_reason=final.finish_reason,
-                                question=last_user,
-                                answer="".join(parts),
-                            ),
+                            service.record_usage, usage_event(final, "".join(parts))
                         )
                         yield chunk({}, _openai_finish(final.finish_reason or "stop"))
                 except PromptTooLongError:
@@ -682,42 +740,10 @@ def create_app(
                     yield _sse({"error": {"message": "Generation failed", "type": "server_error"}})
                 yield _sse("[DONE]")
 
-            return StreamingResponse(
-                events(),
-                media_type="text/event-stream",
-                headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
-                background=background,
-            )
+            return _event_stream(events(), background)
 
-        try:
-            result = await service.complete(
-                messages,
-                params,
-                "/v1/chat/completions",
-                client_gone=partial(_client_gone, request),
-            )
-        except (AdmissionRejected, ModelNotReadyError, PromptTooLongError):
-            raise
-        except Exception as exc:
-            log.exception("Generation failed", extra={"request_id": request_id})
-            raise HTTPException(status_code=500, detail="Generation failed") from exc
-
-        background.add_task(
-            service.record_usage,
-            UsageEvent(
-                request_id=request_id,
-                endpoint="/v1/chat/completions",
-                status_code=200,
-                latency_ms=(time.perf_counter() - started) * 1000,
-                model_version=settings.model_version,
-                key_id=principal.key_id,
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                finish_reason=result.finish_reason,
-                question=last_user,
-                answer=result.text,
-            ),
-        )
+        result = await _complete(service, request, messages, params, "/v1/chat/completions")
+        background.add_task(service.record_usage, usage_event(result, result.text))
         _mark_unfinished(response, result.finish_reason)
         return ChatCompletionResponse(
             id=completion_id,
@@ -729,14 +755,10 @@ def create_app(
                     finish_reason=_openai_finish(result.finish_reason),
                 )
             ],
-            usage=Usage(
-                prompt_tokens=result.prompt_tokens,
-                completion_tokens=result.completion_tokens,
-                total_tokens=result.prompt_tokens + result.completion_tokens,
-            ),
+            usage=_usage(result),
         )
 
-    @openai.post("/feedback", response_model=FeedbackResponse)
+    @router.post("/feedback", response_model=FeedbackResponse)
     async def feedback(
         payload: FeedbackRequest, principal: Principal = Depends(require_principal)
     ) -> FeedbackResponse:
@@ -760,28 +782,13 @@ def create_app(
             await run_in_threadpool(store.record_feedback, record)
         return FeedbackResponse()
 
-    app.include_router(ops)
-    app.include_router(inference)
-    app.include_router(openai)
-    return app
-
-
-def jsonable_errors(exc: RequestValidationError) -> list[dict[str, Any]]:
-    from fastapi.encoders import jsonable_encoder
-
-    errors = jsonable_encoder(exc.errors())
-    for error in errors:
-        try:
-            json.dumps(error.get("input"), ensure_ascii=False, allow_nan=False).encode()
-        except ValueError:  # NaN or half of a surrogate pair: JSON cannot repeat it
-            del error["input"]
-    return errors
+    return router
 
 
 app: FastAPI  # ``fastapi_assistant.api:app``, built on first access below
 
 
-def __getattr__(name: str):
+def __getattr__(name: str) -> Any:
     # ``fastapi_assistant.api:app`` for ASGI servers, built lazily so importing this
     # module (e.g. in tests) never constructs an engine from the environment.
     if name == "app":

@@ -17,7 +17,7 @@ function pair(question: string, answer: string, extra: Partial<ReturnType<typeof
   ];
 }
 
-describe("conversation export (#42)", () => {
+describe("conversation export", () => {
   it("names the file after the local date", () => {
     expect(exportFileName(NOW)).toBe("fastapi-assistant-2026-11-14.md");
   });

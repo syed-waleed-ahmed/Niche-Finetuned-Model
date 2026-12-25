@@ -9,17 +9,16 @@ interface Props {
   onSend: (question: string) => void;
   onStop: () => void;
   busy: boolean;
-  disabled: boolean;
   /** Replaces the keyboard hint, for example when a key must be added first. */
   hint?: string | null;
 }
 
 const KEYBOARD_HINT = "Enter to send, Shift+Enter for a new line.";
 
-export function Composer({ draft, onDraft, onSend, onStop, busy, disabled, hint = null }: Props) {
+export function Composer({ draft, onDraft, onSend, onStop, busy, hint = null }: Props) {
   const textarea = useRef<HTMLTextAreaElement>(null);
   const over = draft.length > LIMITS.questionChars;
-  const canSend = !busy && !disabled && draft.trim().length > 0 && !over;
+  const canSend = !busy && draft.trim().length > 0 && !over;
 
   useEffect(() => {
     const el = textarea.current;
@@ -60,7 +59,6 @@ export function Composer({ draft, onDraft, onSend, onStop, busy, disabled, hint 
             value={draft}
             onChange={(e) => onDraft(e.target.value)}
             onKeyDown={onKeyDown}
-            disabled={disabled}
             aria-describedby="composer-hint"
             autoFocus
           />

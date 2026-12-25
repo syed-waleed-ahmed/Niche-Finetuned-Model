@@ -39,7 +39,6 @@ def test_keys_usage_feedback(store):
     from fastapi_assistant.storage import Feedback, UsageEvent, hash_api_key
 
     key, record = store.create_key("ci")
-    assert store.ping()
     assert store.lookup_key(hash_api_key(key)).key_id == record.id
     assert [r.name for r in store.list_keys()] == ["ci"]
     store.record_usage(

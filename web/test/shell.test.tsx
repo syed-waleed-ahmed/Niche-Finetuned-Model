@@ -9,7 +9,6 @@ import { HEALTH, install, json, resetViewport, setViewport } from "./helpers";
 
 beforeEach(() => {
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test" }));
-  Element.prototype.scrollIntoView = vi.fn();
   install({ "/health": () => json(HEALTH) });
 });
 

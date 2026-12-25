@@ -27,7 +27,7 @@ export interface Config {
   /** Origin base URLs without trailing slash, primary first. */
   origins: string[];
   originSecret: string;
-  /** Null when either Upstash var is missing: rate limiting and caching are then disabled. */
+  /** Null when either Upstash var is missing: no cache, and each isolate counts requests itself. */
   upstash: { url: string; token: string } | null;
   rateLimitPerMinute: number;
   rateLimitPerMinuteAnon: number;

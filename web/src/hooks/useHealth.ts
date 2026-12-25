@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-import { ApiError, getHealth, type ClientConfig, type ResponseMeta } from "../api/client";
+import { ApiError, getHealth, type ClientConfig } from "../api/client";
 import type { HealthResponse } from "../api/types";
 
 export interface HealthState {
   health: HealthResponse | null;
-  meta: ResponseMeta | null;
   error: string | null;
   checkedAt: number | null;
   checking: boolean;
@@ -20,7 +19,6 @@ export type HealthHook = HealthState & { refresh: () => void };
 export function useHealth(config: ClientConfig): HealthHook {
   const [state, setState] = useState<HealthState>({
     health: null,
-    meta: null,
     error: null,
     checkedAt: null,
     checking: false,
@@ -47,8 +45,8 @@ export function useHealth(config: ClientConfig): HealthHook {
     setState((s) => ({ ...s, checking: true }));
     let nextDelay = HEALTH_INTERVAL_MS;
     try {
-      const { health, meta } = await getHealth(configRef.current, controller.signal);
-      setState({ health, meta, error: null, checkedAt: Date.now(), checking: false });
+      const { health } = await getHealth(configRef.current, controller.signal);
+      setState({ health, error: null, checkedAt: Date.now(), checking: false });
     } catch (err) {
       if (controller.signal.aborted) return;
       const message = err instanceof Error ? err.message : String(err);

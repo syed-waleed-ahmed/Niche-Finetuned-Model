@@ -68,6 +68,21 @@ export function install(handlers: Record<string, Handler>) {
   return calls;
 }
 
+/** A Storage that lives in memory, for the tests of what is saved. */
+export function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (k) => data.get(k) ?? null,
+    key: (i) => [...data.keys()][i] ?? null,
+    removeItem: (k) => void data.delete(k),
+    setItem: (k, v) => void data.set(k, String(v)),
+  };
+}
+
 /** jsdom has no matchMedia; emulate a narrow (drawer) or wide viewport. */
 export function setViewport(width: "narrow" | "wide") {
   Object.defineProperty(window, "matchMedia", {

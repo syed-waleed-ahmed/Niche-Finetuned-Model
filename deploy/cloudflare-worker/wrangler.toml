@@ -5,8 +5,8 @@
 #   npx wrangler secret put UPSTASH_REDIS_REST_URL     # https://<db>.upstash.io
 #   npx wrangler secret put UPSTASH_REDIS_REST_TOKEN   # Upstash REST token (read/write)
 # Without the two Upstash secrets the Worker still proxies: the shared answer cache
-# is off, and rate limiting falls back to per-isolate in-memory counters. For `wrangler dev`, put the same names in a local
-# `.dev.vars` file (git-ignored).
+# is off, and rate limiting falls back to per-isolate in-memory counters. For
+# `wrangler dev`, put the same names in a local `.dev.vars` file (git-ignored).
 
 name = "fastapi-assistant-edge"
 main = "src/index.ts"

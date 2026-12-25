@@ -1,7 +1,7 @@
 """Shared pytest fixtures.
 
-These tests never load a real model or hit the network — a lightweight fake engine
-stands in for the real backends, so the suite runs fast and deterministically in CI.
+The tests never load a real model or use the network: a fake engine stands in for the
+real backends, and the tests that need a server run it on this computer.
 """
 
 from __future__ import annotations
@@ -10,9 +10,12 @@ import socket
 import threading
 import time
 from collections.abc import Iterator, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 
+import httpx
 import pytest
+import uvicorn
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
@@ -124,6 +127,41 @@ def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return int(s.getsockname()[1])
+
+
+def wait_until_healthy(url: str) -> None:
+    deadline = time.monotonic() + 15
+    while time.monotonic() < deadline:
+        try:
+            if httpx.get(f"{url}/health", timeout=1).status_code == 200:
+                return
+        except httpx.HTTPError:
+            time.sleep(0.1)
+    pytest.fail(f"the server at {url} did not start")
+
+
+@contextmanager
+def uvicorn_server(app) -> Iterator[int]:
+    """Serve ``app`` with uvicorn in a thread; gives the port."""
+    port = free_port()
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    try:
+        wait_until_healthy(f"http://127.0.0.1:{port}")
+        yield port
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+
+
+def wait_for_free_slot(app) -> None:
+    """Wait until no generation holds a slot of the admission control."""
+    admission = app.state.service.admission
+    deadline = time.monotonic() + 5
+    while admission.inflight and time.monotonic() < deadline:
+        time.sleep(0.02)
+    assert admission.inflight == 0
 
 
 @pytest.fixture

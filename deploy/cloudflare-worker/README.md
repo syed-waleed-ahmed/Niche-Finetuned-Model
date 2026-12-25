@@ -4,11 +4,15 @@ Edge layer in front of the FastAPI inference service. Each origin replica runs a
 1.5B model on CPU, so an uncached answer takes many seconds: two live answers took
 14.2 s (104 tokens) and 26.3 s (192 tokens). The Worker:
 
-- **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute window;
-- serves a **shared answer cache** for non-streaming `POST /generate` and `POST /v1/chat/completions`;
+- **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute
+  window;
+- serves a **shared answer cache** for non-streaming `POST /generate` and
+  `POST /v1/chat/completions`;
 - **fails over** across `ORIGINS` in order (Cloud Run first, then backups);
-- **locks the origins**: it adds `X-Origin-Secret`, and origins reject requests without it;
-- **serves the web UI** (`web/dist`, see `web/README.md`) as static assets on the same hostname.
+- **locks the origins**: it adds `X-Origin-Secret`, and origins reject requests without
+  it;
+- **serves the web UI** (`web/dist`, see `web/README.md`) as static assets on the same
+  hostname.
 
 It fits the Workers free plan: one Upstash pipeline call before the origin, at most
 one after (inside `waitUntil`), and only hashing/small JSON work on the CPU path.
@@ -24,10 +28,12 @@ one after (inside `waitUntil`), and only hashing/small JSON work on the CPU path
    A body over `MAX_REQUEST_BYTES`: 413.
 3. One Upstash `/pipeline`: `INCR` + `EXPIRE 70` on `rl:{identity}:{epochMinute}`, plus
    `GET` of the cache entry and key marker for cacheable requests.
-4. Over the limit: 429 `{"error": {"message", "type": "rate_limited"}}` with `Retry-After`.
+4. Over the limit: 429 `{"error": {"message", "type": "rate_limited"}}` with
+   `Retry-After`.
 5. Cache hit allowed: answer from Redis (`X-Cache: HIT`).
 6. Otherwise forward. Failover on network error, timeout, 429, 502, 503, 504; any other
-   status (including 400/401/500) is returned as is. SSE bodies are streamed, never buffered.
+   status (including 400/401/500) is returned as is. SSE bodies are streamed, never
+   buffered.
 
 Identity is the first 32 hex chars of SHA-256(API key), or `ip:<CF-Connecting-IP>`;
 the raw key is never logged or stored. Public paths (`/health`, `/ready`, `/docs`,
@@ -73,8 +79,8 @@ The cache is shared across users, but only the origin can validate a key. So:
   revoked key loses cache access within that TTL. With `REQUIRE_API_KEY=false` hits
   are served to anyone.
 - Only `200` JSON responses up to 64 KB are stored. Error responses never are, and
-  neither is an answer the origin marks `Cache-Control: no-store` because its time
-  limit cut it off.
+  neither is an answer the origin marks `Cache-Control: no-store` because it was cut
+  off.
 - Cache hits are answered at the edge and carry no origin CORS headers.
 
 ## Upstash command budget per request
@@ -117,11 +123,12 @@ Upstash secrets when they are set), then runs a k6 smoke test through the edge
 (`smoke-edge`). It needs the `CLOUDFLARE_API_TOKEN` secret and the
 `CLOUDFLARE_ACCOUNT_ID` variable.
 
-Use the manual steps below for your own account, for local testing, or as an
-emergency fallback when Release cannot run. `wrangler deploy` replaces every var with
-the values in `wrangler.toml`, where `ORIGINS` is empty on purpose, so always pass
+Use the manual steps below for your own account, for local testing, or as an emergency
+fallback when Release cannot run. `wrangler deploy` replaces every var with the values
+in `wrangler.toml`, where `ORIGINS` is empty on purpose, so always pass
 `--var ORIGINS:...` and `--var MODEL_VERSION:...` (see
-`docs/operations/RUNBOOK.md`, section 7.7). The next Release replaces a manual deploy.
+[RUNBOOK.md](../../docs/operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)).
+The next Release replaces a manual deploy.
 
 1. Set `ORIGIN_SHARED_SECRET` on every origin replica (FastAPI setting
    `origin_shared_secret`).

@@ -12,13 +12,11 @@ padded per-batch by the data collator (see :mod:`fastapi_assistant.training`).
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
-
 from datasets import Dataset, DatasetDict
 from transformers import PreTrainedTokenizerBase
 
 from .config import Settings
+from .datasets_tools import read_rows
 from .prompts import build_messages, encode_chat
 
 # Loss ignore index used by PyTorch's cross-entropy and HF collators.
@@ -26,11 +24,6 @@ IGNORE_INDEX = -100
 
 # Training only needs these fields; eval rows also carry id/category/must_include.
 SFT_FIELDS = ("instruction", "input", "output")
-
-
-def read_jsonl(path: Path) -> list[dict]:
-    with path.open(encoding="utf-8") as fh:
-        return [json.loads(line) for line in fh if line.strip()]
 
 
 def load_raw_dataset(settings: Settings) -> DatasetDict:
@@ -44,7 +37,7 @@ def load_raw_dataset(settings: Settings) -> DatasetDict:
     With ``validation_fraction=0`` the result has no ``validation`` split.
     """
     rows = [
-        {k: str(row.get(k) or "") for k in SFT_FIELDS} for row in read_jsonl(settings.train_path)
+        {k: str(row.get(k) or "") for k in SFT_FIELDS} for row in read_rows(settings.train_path)
     ]
     full = Dataset.from_list(rows)
     if settings.validation_fraction <= 0 or len(rows) < 10:

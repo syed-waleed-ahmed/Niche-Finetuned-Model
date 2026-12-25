@@ -1,7 +1,7 @@
 # Prometheus alerting rules for the service (load into Grafana Cloud with
 # `mimirtool rules load deploy/grafana/alerts.yaml`, or recreate them as Grafana-managed
-# rules; see docs/DEPLOYMENT.md section 7). Thresholds assume one CPU replica serving
-# a 1B to 2B-parameter model.
+# rules; see "Observability" in docs/DEPLOYMENT.md). Thresholds assume one CPU replica
+# serving a 1B to 2B-parameter model.
 #
 # Each expression returns no series while the service is healthy, and the labelled
 # counters do not exist until their first increment. As Grafana-managed rules, set

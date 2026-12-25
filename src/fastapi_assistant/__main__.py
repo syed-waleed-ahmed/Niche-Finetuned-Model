@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from .config import get_settings
@@ -154,8 +155,7 @@ def _eval(args, settings) -> int:
     if args.rag:
         from .retrieval import create_retriever
 
-        retriever = create_retriever(settings.model_copy(update={"rag_enabled": True}))
-        assert retriever is not None  # rag_enabled=True always builds one
+        retriever = create_retriever(settings)
     report = run_eval(
         engine,
         items,
@@ -240,13 +240,11 @@ def _data(args, settings) -> int:
         return 0 if report.ok else 1
     if args.data_command == "stats":
         print(json.dumps(tools.stats(settings.train_path, settings.eval_path), indent=2))
-        return 0
-    if args.data_command == "merge":
+    elif args.data_command == "merge":
         target = settings.train_path if args.split == "train" else settings.eval_path
         added, skipped = tools.merge_shards(target, args.shards, split=args.split)
         print(f"Added {added} rows to {target} ({skipped} duplicates skipped)")
-        return 0
-    if args.data_command == "generate":
+    elif args.data_command == "generate":
         from .datagen import generate_dataset
 
         n = generate_dataset(
@@ -258,8 +256,7 @@ def _data(args, settings) -> int:
             seed=args.seed,
         )
         print(f"Wrote {n} draft rows to {args.out}. Review them before merging.")
-        return 0
-    return 2
+    return 0
 
 
 def _rag(args, settings) -> int:
@@ -294,16 +291,13 @@ def _rag(args, settings) -> int:
                 {"fastapi_ref": ref, "embedding_model": settings.embedding_model},
             )
             print(f"Wrote local index to {out}")
-        return 0
-    if args.rag_command == "query":
+    elif args.rag_command == "query":
         from .retrieval import create_retriever
 
-        retriever = create_retriever(settings.model_copy(update={"rag_enabled": True}))
-        assert retriever is not None  # rag_enabled=True always builds one
+        retriever = create_retriever(settings)
         for p in retriever.retrieve(args.question, settings.rag_top_k):
             print(f"{p.score:.3f}  {p.heading}  {p.url}")
-        return 0
-    return 2
+    return 0
 
 
 def _store(settings):
@@ -317,16 +311,14 @@ def _store(settings):
 
 
 def _db(args, settings) -> int:
-    store = _store(settings)
-    applied = store.migrate()
+    with closing(_store(settings)) as store:
+        applied = store.migrate()
     print("Applied: " + (", ".join(applied) if applied else "nothing (up to date)"))
-    store.close()
     return 0
 
 
 def _keys(args, settings) -> int:
-    store = _store(settings)
-    try:
+    with closing(_store(settings)) as store:
         if args.keys_command == "create":
             key, record = store.create_key(args.name)
             print(f"Created key {record.prefix}... for {record.name!r} (id {record.id}).")
@@ -337,8 +329,6 @@ def _keys(args, settings) -> int:
                 print(f"{r.id:>5}  {r.prefix}...  {'active ' if r.active else 'revoked'}  {r.name}")
         elif args.keys_command == "revoke":
             print(f"Revoked {store.revoke_key(args.prefix)} key(s)")
-    finally:
-        store.close()
     return 0
 
 

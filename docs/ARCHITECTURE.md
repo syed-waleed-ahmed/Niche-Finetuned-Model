@@ -1,4 +1,4 @@
-# Architecture (High-Level Design)
+# Architecture
 
 This document describes the FastAPI Assistant as a production system: a small
 fine-tuned language model served behind an edge layer, across several free-tier
@@ -15,7 +15,7 @@ Detailed companion documents live in [architecture/](architecture/):
 [decision records](architecture/DECISIONS.md). What is live today, as opposed to
 designed, is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
-## 1. Goals and non-goals
+## Goals and non-goals
 
 **Goals**
 
@@ -31,15 +31,15 @@ designed, is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 
 **Non-goals**
 
-- High-throughput multi-tenant inference on free hardware. One CPU replica
-  produces roughly 7-15 tokens/s (about 7.6 measured for the deployed Qwen model on a
-  2-vCPU Cloud Run instance; see
-  [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)); capacity grows with replicas or a GPU server
-  (section 8), not inside this process.
+- High-throughput multi-tenant inference on free hardware. One CPU replica produces
+  roughly 7-15 tokens/s (about 7.6 measured for the deployed Qwen model on a 2-vCPU
+  Cloud Run instance; see
+  [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)); capacity grows with
+  replicas or a GPU server ([Scaling path](#scaling-path)), not inside this process.
 - General-purpose chat. The service answers FastAPI questions with one system
   prompt.
 
-## 2. System overview
+## System overview
 
 ```mermaid
 flowchart LR
@@ -91,7 +91,7 @@ flowchart LR
     PR --> Deploy["merge = deploy"]
 ```
 
-## 3. Components
+## Components
 
 | Component | Responsibility |
 | --- | --- |
@@ -113,7 +113,7 @@ Training, evaluation, and serving all call `build_messages` / `normalize_chat`, 
 the GGUF converter embeds the same tokenizer chat template. If any of them diverged,
 quality would silently collapse.
 
-## 4. Request lifecycle
+## Request lifecycle
 
 ```mermaid
 sequenceDiagram
@@ -155,7 +155,7 @@ next token and the slot is released, for streamed and non-streaming requests ali
 On Cloud Run that needs HTTP/2 to the container
 ([architecture/DECISIONS.md](architecture/DECISIONS.md), ADR-009).
 
-## 5. Back-pressure and concurrency
+## Back-pressure and concurrency
 
 - An origin runs at most `MAX_CONCURRENCY` generations (1 on CPU) and lets at most
   `MAX_QUEUE` more wait, each for at most `QUEUE_TIMEOUT_S`. Anything beyond is
@@ -171,7 +171,7 @@ On Cloud Run that needs HTTP/2 to the container
   `/ready` is non-blocking: 503 until loaded, so platform probes never time out
   while weights download.
 
-## 6. Caching and its safety rule
+## Caching and its safety rule
 
 The edge caches non-streaming answers in Redis for `CACHE_TTL_SECONDS`, keyed by
 `MODEL_VERSION` and the canonical request body, and shared across users (answers do
@@ -180,7 +180,7 @@ so a hit is served only to a key the origin accepted within the last
 `KEY_VERIFIED_TTL_SECONDS`. Unknown keys always reach the origin. Releasing a new
 model changes `MODEL_VERSION`, which moves the cache namespace.
 
-## 7. Data model (Postgres)
+## Data model (Postgres)
 
 | Table | Purpose |
 | --- | --- |
@@ -191,7 +191,7 @@ model changes `MODEL_VERSION`, which moves the cache namespace.
 
 Migrations are ordered SQL files applied by `fastapi-assistant db migrate`.
 
-## 8. Scaling path
+## Scaling path
 
 The origins are stateless (the only in-memory state is the read-only model and
 short-lived auth cache), so capacity scales by replication. In order of cost:
@@ -206,7 +206,7 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 5. **Bigger base model**: the training pipeline is base-model agnostic
    (`BASE_MODEL_NAME`); the eval gate decides whether it ships.
 
-## 9. Model lifecycle and release gates
+## Model lifecycle and release gates
 
 1. Data: hand-written and Claude-drafted pairs from the pinned docs, reviewed, then
    `data validate` (schema, parseable code, duplicates, eval leakage) in CI.
@@ -219,7 +219,7 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 6. Release: a PR updates `model-release.json` (pinned revisions) and
    `eval/baseline.json`. Merging deploys; reverting rolls back.
 
-## 10. Observability
+## Observability
 
 - Metrics (`/metrics`, Prometheus): request rate/latency by route template,
   generation latency, tokens/s, prompt/completion tokens, finish reasons, queue
@@ -232,7 +232,7 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - Uptime: a synthetic probe through the edge (`uptime.yml`), scheduled every 10 minutes;
   GitHub skips most scheduled runs, so a few a day arrive.
 
-## 11. Security
+## Security
 
 - Edge rejects missing keys; origins validate keys (hashed, constant-time static
   comparison) and reject requests without the shared origin secret.
@@ -246,7 +246,7 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - Generated code is only executed by the evaluator when explicitly enabled
   (`--execute-code`), and only in disposable environments.
 
-## 12. Failure modes
+## Failure modes
 
 | Failure | Behavior |
 | --- | --- |
@@ -260,11 +260,12 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 | Generation exceeds budget | Truncated with `finish_reason: "timeout"`. |
 | Bad model release | Blocked by the eval gates; otherwise revert `model-release.json`. |
 
-## 13. Decision log
+## Decision log
 
-- **llama.cpp GGUF for production, torch for training.** Q4_K_M is about 1 GB for the deployed 1.5B model and
-  several times faster than fp32 torch on CPU, which is what makes free CPU
-  instances usable. torch remains the reference backend for training-time eval.
+- **llama.cpp GGUF for production, torch for training.** Q4_K_M is about 1 GB for the
+  deployed 1.5B model and several times faster than fp32 torch on CPU, which is what
+  makes free CPU instances usable. torch remains the reference backend for training-time
+  eval.
 - **Admission control over unbounded queuing.** Fast 429s keep latency honest and
   let the edge spread load; unbounded queues only move the timeout elsewhere.
 - **Shared edge cache with a verified-key rule.** Maximizes hit rate across users

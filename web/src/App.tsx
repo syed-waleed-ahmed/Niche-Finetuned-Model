@@ -5,7 +5,10 @@ import { Composer } from "./components/Composer";
 import { Header } from "./components/Header";
 import { MessageList } from "./components/MessageList";
 import { RetryBanner } from "./components/RetryBanner";
+import { SettingsPanel } from "./components/SettingsPanel";
 import { SIDE_PANEL_ID, SidePanel, type Tab } from "./components/SidePanel";
+import { SnippetsPanel } from "./components/SnippetsPanel";
+import { StatusPanel } from "./components/StatusPanel";
 import { Welcome } from "./components/Welcome";
 import { useConversation } from "./hooks/useConversation";
 import { useHealth } from "./hooks/useHealth";
@@ -188,7 +191,6 @@ export function App() {
               onSend={send}
               onStop={conversation.stop}
               busy={conversation.busy}
-              disabled={false}
               hint={needsKey ? "Add an API key in Settings to ask a question." : null}
             />
           </div>
@@ -204,26 +206,47 @@ export function App() {
         <SidePanel
           tab={tab}
           onTab={setTab}
-          settings={settings}
-          onSettings={updateSettings}
-          health={health}
-          access={access}
-          lastMeta={conversation.lastMeta}
-          draft={draft}
-          turnCount={conversation.turns.length}
-          onClear={conversation.clear}
-          onDownload={canExport(conversation.turns) ? () => downloadConversation(conversation.turns) : null}
-          authError={conversation.authError}
-          onDismissAuthError={conversation.dismissAuthError}
-          displayBaseUrl={displayBaseUrl}
           apiDocsUrl={apiDocsUrl}
-          theme={theme}
-          onTheme={setTheme}
           variant={narrow ? "drawer" : "inline"}
           open={drawerOpen}
           onClose={closeDrawer}
           closeRef={closeButtonRef}
-        />
+        >
+          {tab === "settings" ? (
+            <SettingsPanel
+              settings={settings}
+              onSettings={updateSettings}
+              access={access}
+              authError={conversation.authError}
+              onDismissAuthError={conversation.dismissAuthError}
+              theme={theme}
+              onTheme={setTheme}
+            />
+          ) : null}
+          {tab === "status" ? (
+            <StatusPanel
+              health={health}
+              access={access}
+              baseUrl={displayBaseUrl}
+              lastMeta={conversation.lastMeta}
+              turnCount={conversation.turns.length}
+              onClear={conversation.clear}
+              onDownload={
+                canExport(conversation.turns)
+                  ? () => downloadConversation(conversation.turns)
+                  : null
+              }
+            />
+          ) : null}
+          {tab === "code" ? (
+            <SnippetsPanel
+              settings={settings}
+              draft={draft}
+              baseUrl={displayBaseUrl}
+              access={access}
+            />
+          ) : null}
+        </SidePanel>
       </div>
       <div className="visually-hidden" aria-live="polite" aria-atomic="true">
         {announcement}

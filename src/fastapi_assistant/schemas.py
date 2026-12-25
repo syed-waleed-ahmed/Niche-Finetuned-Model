@@ -62,6 +62,7 @@ class Usage(_Model):
 
 
 class Source(_Model):
+    number: int = Field(description="The passage's number in the prompt, as in `[1]`.")
     url: str
     heading: str
     score: float
@@ -77,7 +78,7 @@ class GenerateResponse(_Model):
     uses_adapter: bool = Field(
         description="Whether fine-tuned weights (LoRA adapter or merged GGUF) are in use."
     )
-    finish_reason: str = Field(description="stop, length, or timeout.")
+    finish_reason: str = Field(description="stop, length, timeout, or cancelled.")
     usage: Usage
     sources: list[Source] = Field(
         default_factory=list, description="The documentation passages in the prompt."

@@ -21,7 +21,7 @@ reporting, which is enabled for this repository:
 2. Choose **Report a vulnerability**.
 3. Fill in the advisory form.
 
-Do not open a public issue, pull request or discussion that describes a vulnerability.
+Do not open a public issue or pull request that describes a vulnerability.
 If you cannot use GitHub's form, open a public issue titled "Security contact request"
 that contains no technical details. The maintainer will then set up a private channel.
 
@@ -79,8 +79,9 @@ In scope:
 Out of scope:
 
 - incorrect, low-quality, or made-up model answers. The model only produces text and
-  has no tools or data access, so a wrong answer is a quality bug: please open a bug
-  report. See [MODEL_CARD.md](MODEL_CARD.md) for known limitations;
+  has no tools or data access, so a wrong answer is no vulnerability: open an issue
+  with the question and the answer. See [MODEL_CARD.md](MODEL_CARD.md) for known
+  limitations;
 - prompt injection that only changes the text of the model's own answer, without
   crossing a security boundary;
 - `fastapi-assistant eval --execute-code`, which runs model-generated code by design

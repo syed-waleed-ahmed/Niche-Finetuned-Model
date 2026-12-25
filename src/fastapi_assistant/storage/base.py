@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import hashlib
 import secrets
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Protocol
 
@@ -72,12 +72,9 @@ class Feedback:
     rating: int  # -1 or 1
     key_id: int | None = None
     comment: str | None = None
-    extra: dict = field(default_factory=dict)
 
 
 class Store(Protocol):
-    def ping(self) -> bool: ...
-
     def lookup_key(self, key_hash: str) -> Principal | None: ...
 
     def create_key(self, name: str) -> tuple[str, ApiKeyRecord]: ...

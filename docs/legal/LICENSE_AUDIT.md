@@ -1,18 +1,20 @@
 # Third-party license audit
 
-Date: 2026-11-13. Audited on the hardening branch `feat/production-hardening` at
-commit `caad7bb`; that branch was merged into `main` in PR #13. Sections 5 to 8 were
-checked again on 2026-12-23 against the lockfiles on `main`: 39 of the 65 packages in
-`requirements/serve.txt` had moved to another version or were new. No license on record
-had changed, and `uvloop`, unverified until then, is MIT and Apache-2.0. The image tags
-in section 9 are current; those images were not audited.
+Date: 2026-11-13. Audited on the hardening branch `feat/production-hardening` at commit
+`caad7bb`; that branch was merged into `main` in PR #13. The inference runtime, the
+Python dependencies and the npm dependencies were checked again on 2026-12-23 against
+the lockfiles on `main`: 39 of the 65 packages in `requirements/serve.txt` had moved to
+another version or were new. No license on record had changed, and `uvloop`, unverified
+until then, is MIT and Apache-2.0. The tags of the [other
+images](#container-base-image-and-infrastructure-images) are current; those images were
+not audited.
 
 This audit lists every third-party component that the project distributes or uses,
 the license each one declares, and how that was checked. It is an engineering
 inventory, not legal advice. Anything that could not be checked from a primary source
 is marked **UNVERIFIED** rather than guessed.
 
-## 1. What the project distributes
+## What the project distributes
 
 | Artifact | Contents relevant to licensing |
 | --- | --- |
@@ -22,18 +24,18 @@ is marked **UNVERIFIED** rather than guessed.
 | Cloudflare Worker | Only this project's TypeScript source; it has no runtime npm dependencies. |
 | Model artifacts on the Hugging Face Hub (since #33) | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. Since 2.4.3, Release also keeps a copy of the deployed GGUF, with its NOTICE and the licence text, in a GitHub release. |
 
-## 2. Verification methods
+## Verification methods
 
 | Method | Used for |
 | --- | --- |
 | Hugging Face API, unauthenticated: `HfApi().model_info(repo, revision=...).card_data` and `dataset_info(...)` | Model and dataset licenses (card metadata `license` and `license:*` tags). The GGUF repository was checked at the pinned revision. |
 | `fastembed.TextEmbedding.list_supported_models()` (fastembed 0.9.1) | Which Hub repository the embedding model is actually downloaded from. |
 | Installed package metadata, `importlib.metadata` in the project's `.venv` (Python 3.11, Windows) | Python packages: `License-Expression`, `License`, license classifiers, and license files in `*.dist-info`. |
-| PyPI: the JSON API for the exact version (`license_expression`, `license`, classifiers), and `License-File` in the `METADATA` of one of its wheels | On 2026-12-23, the packages of sections 5 and 6 whose version had changed. Nothing was installed for it. |
+| PyPI: the JSON API for the exact version (`license_expression`, `license`, classifiers), and `License-File` in the `METADATA` of one of its wheels | On 2026-12-23, the packages of the inference runtime and of the image whose version had changed. Nothing was installed for it. |
 | `web/package-lock.json` and `deploy/cloudflare-worker/package-lock.json` (`license` field of every locked package), cross-checked against `node_modules/<pkg>/package.json` | npm packages. |
 | GitHub REST API `GET /repos/{owner}/{repo}/license`, and the `LICENSE` file at a specific tag | Upstream repositories (llama.cpp, FastAPI, pre-commit hooks). |
 
-## 3. Models
+## Models
 
 | Component | Role in this project | Distributed by this project? | License | How verified |
 | --- | --- | --- | --- | --- |
@@ -62,13 +64,13 @@ Notes on the base model:
   instead of the two HuggingFaceH4 datasets. This is a metadata difference between the
   two cards; it does not change the license of either model.
 
-## 4. Documentation used for retrieval and data drafting
+## Documentation used for retrieval and data drafting
 
 | Component | Role | Distributed? | License | How verified |
 | --- | --- | --- | --- | --- |
 | FastAPI documentation (`docs/en/docs` and `docs_src`) at tag `0.162.5`, downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus; grounding for `fastapi-assistant data generate` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tag `0.162.5`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
 
-## 5. Inference runtime
+## Inference runtime
 
 | Component | Version | License | How verified |
 | --- | --- | --- | --- |
@@ -77,7 +79,7 @@ Notes on the base model:
 | onnxruntime | 1.32.0 | MIT | PyPI metadata; the installed 1.31.1 shipped `LICENSE` and `ThirdPartyNotices.txt`. |
 | fastembed | 0.10.0 | Apache-2.0 | PyPI metadata; ships `LICENSE` and `NOTICE` ("This product includes software developed by Qdrant"). |
 
-## 6. Python dependencies in the container image (`requirements/serve.txt`)
+## Python dependencies in the container image (`requirements/serve.txt`)
 
 Verified from installed metadata in the project's `.venv`, and since 2026-12-23 from
 PyPI's metadata for the versions that had changed. "Files" means a license file is in
@@ -85,14 +87,14 @@ the package's `dist-info`, so it is carried into the image.
 
 The version is the one whose license was checked. Dependabot moves the pins in
 `requirements/serve.txt` more often than this table is read again, so a pin can be
-newer. A package that is missing here fails `tests/test_hardening.py`.
+newer. A package that is missing here fails `tests/test_project_files.py`.
 
 | Package | Version checked | License | Notes |
 | --- | --- | --- | --- |
 | annotated-doc | 0.0.7 | MIT | files |
 | annotated-types | 0.8.0 | MIT | files |
 | anyio | 4.16.0 | MIT | files |
-| certifi | 2026.11.20 | MPL-2.0 | files; file-level copyleft (see section 10) |
+| certifi | 2026.11.20 | MPL-2.0 | files; file-level copyleft (see the [obligations](#obligations-and-open-items)) |
 | charset-normalizer | 3.5.3 | MIT | files |
 | click | 8.5.1 | BSD-3-Clause | files |
 | colorama | 0.4.6 | BSD (classifier) | files; Windows only, not in the Linux image |
@@ -117,7 +119,7 @@ newer. A package that is missing here fails `tests/test_hardening.py`.
 | hyperframe | 6.2.1 | MIT | files |
 | idna | 3.22 | BSD-3-Clause | files |
 | jinja2 | 3.1.6 | BSD (classifier) | files |
-| llama-cpp-python | 0.3.38 | MIT | files; see section 5 |
+| llama-cpp-python | 0.3.38 | MIT | files; see [Inference runtime](#inference-runtime) |
 | loguru | 0.8.0 | MIT (classifier) | files |
 | markupsafe | 3.0.4 | BSD-3-Clause | files |
 | mmh3 | 5.3.2 | MIT | files |
@@ -129,8 +131,8 @@ newer. A package that is missing here fails `tests/test_hardening.py`.
 | priority | 2.0.0 | MIT | files |
 | prometheus-client | 0.27.0 | Apache-2.0 AND BSD-2-Clause | files, including `NOTICE` |
 | protobuf | 7.37.1 | BSD-3-Clause | files; checked on 7.37.0, because the metadata does not name them |
-| psycopg | 3.3.10 | LGPL-3.0-only | files; see section 10 |
-| psycopg-binary | 3.3.10 | LGPL-3.0-only | files; bundles native libraries (see section 10) |
+| psycopg | 3.3.10 | LGPL-3.0-only | files; see the [obligations](#obligations-and-open-items) |
+| psycopg-binary | 3.3.10 | LGPL-3.0-only | files; bundles native libraries (see the [obligations](#obligations-and-open-items)) |
 | psycopg-pool | 3.3.4 | LGPL-3.0-only | files |
 | py-rust-stemmers | 0.1.8 | MIT | no license field in metadata; `LICENSE` file reads "MIT License, Copyright (c) 2024 qdrant" |
 | pydantic | 2.14.4 | MIT | files |
@@ -155,7 +157,7 @@ newer. A package that is missing here fails `tests/test_hardening.py`.
 | win32-setctime | 1.2.1 | MIT | files; Windows only, not in the Linux image |
 | wsproto | 1.3.2 | MIT | files |
 
-## 7. Python dependencies used but not distributed
+## Python dependencies used but not distributed
 
 These are installed for training, development, or data drafting, not in the
 production image.
@@ -177,7 +179,7 @@ Pre-commit hooks (`.pre-commit-config.yaml`), checked with the GitHub API:
 `gitleaks/gitleaks` MIT, and `pre-commit/pre-commit` MIT. Other development tools
 (pytest, pytest-cov, mypy) were not audited; they are not distributed.
 
-## 8. npm dependencies
+## npm dependencies
 
 ### Web UI (`web/`): bundled into `web/dist` and served to browsers
 
@@ -211,14 +213,14 @@ tooling from the lockfile: wrangler 4.176.2 (MIT OR Apache-2.0),
 `@cloudflare/workers-types` 5.20261217.1 (MIT OR Apache-2.0), vitest 5.1.2 (MIT),
 typescript 7.1.2 (Apache-2.0).
 
-## 9. Container base image and infrastructure images
+## Container base image and infrastructure images
 
 | Component | Distributed? | License | Status |
 | --- | --- | --- | --- |
 | `python:3.11-slim` base image (CPython and Debian packages, plus `libgomp1` installed by the `Dockerfile`) | Yes, as the base layers of the published image | CPython: PSF-2.0. Debian packages: various. | **UNVERIFIED**: the Debian package licenses were not inventoried. |
 | `pgvector/pgvector:pg16` (`docker-compose.yml`), `cloudflare/cloudflared:2026.12.2` and `grafana/alloy:v1.23.0` (`deploy/vm/docker-compose.yml`) | No. Users pull them from their registries. | Not audited | Not redistributed by this project. |
 
-## 10. Obligations and open items
+## Obligations and open items
 
 ### Apache-2.0 (Qwen and TinyLlama weights, GGUF quantizations, fastembed, requests, and others)
 
@@ -238,7 +240,7 @@ typescript 7.1.2 (Apache-2.0).
   for `v2026.11.13-2b04940`. `export.write_model_card` now adds a license and
   attribution section (Apache-2.0, the base model, and a statement of the
   modification) and writes a `NOTICE` file into the published folder; covered by
-  `tests/test_hardening.py`.
+  `tests/test_export.py`.
 - **Python packages:** their `LICENSE` and `NOTICE` files are carried in `dist-info`
   inside the image, except `tokenizers` (metadata only).
 
@@ -307,12 +309,12 @@ available from PyPI. No action is needed unless these files are modified.
   Apache-2.0 TinyLlama model. No restriction on outputs was found in the Apache-2.0
   license.
 
-## 11. Publication clearance
+## Publication clearance
 
 | Artifact | Status |
 | --- | --- |
 | Source code (MIT) | Cleared. |
-| Container image | Cleared for the notices in section 10 (now shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
+| Container image | Cleared for the notices in the [obligations](#obligations-and-open-items) (now shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
 | Web UI bundle | Cleared: `THIRD_PARTY_NOTICES.txt` ships with `web/dist`. |
 | Deployed GGUF | Not redistributed by default. Building with `BAKE_MODEL=true` requires the Apache-2.0 text and attribution. |
 | Fine-tuned adapter and GGUF (published on the Hugging Face Hub since #33) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the dataset items below. |

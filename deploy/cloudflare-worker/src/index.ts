@@ -31,13 +31,13 @@ import {
   forwardWithFailover,
   RETRYABLE_STATUSES,
   rewriteLocation,
+  type ForwardResult,
 } from "./proxy";
 import {
   evaluateRateLimit,
   LocalRateLimiter,
   rateLimitCommands,
   rateLimitHeaders,
-  type RateLimitState,
 } from "./ratelimit";
 import { classifyPath, isCacheableEndpoint } from "./routes";
 import {
@@ -100,6 +100,19 @@ interface RequestLog {
   error?: string;
 }
 
+/** What one Redis pipeline says about a request. */
+interface Lookup {
+  /** Redis answered, so the cache can be used for this request. */
+  ok: boolean;
+  /** Requests of this identity in the current minute; null when Redis did not count them. */
+  count: number | null;
+  cached: string | null;
+  /** The origin recently accepted this key. */
+  keyVerified: boolean;
+}
+
+const NO_LOOKUP: Lookup = { ok: false, count: null, cached: null, keyVerified: false };
+
 const defaultDeps: Deps = {
   fetch: (input, init) => fetch(input, init),
   now: () => Date.now(),
@@ -129,8 +142,88 @@ function toCount(reply: RedisReply | undefined): number | null {
   return null;
 }
 
-function setAll(headers: Headers, values: Record<string, string>): void {
-  for (const [name, value] of Object.entries(values)) headers.set(name, value);
+/** Count the request and read the cache entry and the key marker, in one pipeline. */
+async function lookUp(
+  redis: RedisClient,
+  identity: Identity,
+  now: number,
+  cacheEntry: string | null,
+  checkMarker: boolean,
+  log: RequestLog,
+): Promise<Lookup> {
+  const commands: RedisCommand[] = rateLimitCommands(identity.id, now);
+  const cacheIdx = cacheEntry ? commands.push(["GET", cacheEntry]) - 1 : -1;
+  const markerIdx = checkMarker ? commands.push(["GET", keyMarker(identity.id)]) - 1 : -1;
+  let replies: RedisReply[];
+  try {
+    replies = await redis.pipeline(commands);
+  } catch (err) {
+    log.redis_error = errorMessage(err);
+    return NO_LOOKUP;
+  }
+  const commandErrors = replies.filter((r) => r?.error).map((r) => r.error);
+  if (commandErrors.length) log.redis_error = commandErrors.join("; ");
+  // An entry that was not asked for (index -1) has no reply.
+  const cached = replies[cacheIdx]?.result;
+  const marker = replies[markerIdx]?.result;
+  return {
+    ok: true,
+    count: toCount(replies[0]),
+    cached: typeof cached === "string" ? cached : null,
+    keyVerified: marker !== null && marker !== undefined,
+  };
+}
+
+/** The answer when no origin gave one. */
+function noUpstream(
+  result: ForwardResult,
+  hasOrigins: boolean,
+  headers: Record<string, string>,
+): Response {
+  if (result.clientGone) {
+    // Nobody reads this response; the status is for the request log (499 is the
+    // conventional "client closed request").
+    return jsonError(499, "Client closed the request", "client_closed_request", headers);
+  }
+  if (result.timedOut) {
+    return jsonError(504, "The origin did not respond in time", "upstream_timeout", headers);
+  }
+  const message = hasOrigins ? "No origin available" : "No origin configured";
+  return jsonError(502, message, "upstream_unavailable", headers);
+}
+
+/**
+ * The platform in front of the origin (e.g. Cloud Run's front end while it scales out)
+ * can answer 429/5xx itself, as plain text without Retry-After. Clients get the same
+ * JSON error shape and a retry hint whichever layer refused the request.
+ */
+async function platformRefusal(
+  upstream: Response,
+  headers: Record<string, string>,
+): Promise<Response> {
+  await upstream.body?.cancel();
+  const retryAfter = upstream.headers.get("retry-after") ?? String(PLATFORM_RETRY_AFTER_SECONDS);
+  const overloaded = upstream.status === 429;
+  const reason = overloaded
+    ? "The service is at capacity."
+    : "The origin is temporarily unavailable.";
+  return jsonError(
+    upstream.status,
+    `${reason} Retry after ${retryAfter} s.`,
+    overloaded ? "overloaded" : "upstream_unavailable",
+    { ...headers, "retry-after": retryAfter },
+  );
+}
+
+/** True for a complete JSON answer that is small enough for the shared cache. */
+function isStorable(upstream: Response, maxBytes: number): boolean {
+  return (
+    upstream.status === 200 &&
+    isJsonContentType(upstream.headers.get("content-type")) &&
+    // Set by the origin on an answer that was cut off.
+    !/\bno-store\b/i.test(upstream.headers.get("cache-control") ?? "") &&
+    Number(upstream.headers.get("content-length") ?? "0") <= maxBytes
+  );
 }
 
 export function createHandler(overrides: Partial<Deps> = {}) {
@@ -185,8 +278,7 @@ async function handle(
   const config = loadConfig(env);
   const path = url.pathname;
   const method = request.method.toUpperCase();
-  const requestId = log.request_id;
-  const idHeader = { "x-request-id": requestId };
+  const idHeader = { "x-request-id": log.request_id };
 
   // 1. Routing: internal and unknown paths never reach Redis or the origin.
   const route = classifyPath(path);
@@ -215,7 +307,7 @@ async function handle(
   if (!read.ok) {
     return jsonError(
       413,
-      "Request body is larger than " + config.maxRequestBytes + " bytes",
+      `Request body is larger than ${config.maxRequestBytes} bytes`,
       "request_too_large",
       idHeader,
     );
@@ -233,46 +325,18 @@ async function handle(
   const checkMarker = cKey !== null && config.requireApiKey && identity.type === "key";
 
   const now = deps.now();
-  let rateLimit: RateLimitState | null = null;
-  let cached: string | null = null;
-  let markerPresent = false;
-  let redisOk = false;
-  if (redis) {
-    const commands: RedisCommand[] = rateLimitCommands(identity.id, now);
-    const cacheIdx = cKey ? commands.push(["GET", cKey]) - 1 : -1;
-    const markerIdx = checkMarker ? commands.push(["GET", keyMarker(identity.id)]) - 1 : -1;
-    try {
-      const replies = await redis.pipeline(commands);
-      redisOk = true;
-      const commandErrors = replies.filter((r) => r?.error).map((r) => r.error);
-      if (commandErrors.length) log.redis_error = commandErrors.join("; ");
-      const count = toCount(replies[0]);
-      if (count !== null) rateLimit = evaluateRateLimit(count, limit, now);
-      if (cacheIdx >= 0) {
-        const value = replies[cacheIdx]?.result;
-        cached = typeof value === "string" ? value : null;
-      }
-      if (markerIdx >= 0) {
-        const value = replies[markerIdx]?.result;
-        markerPresent = value !== null && value !== undefined;
-      }
-    } catch (err) {
-      // No caching for this request; rate limiting falls back to this isolate.
-      log.redis_error = errorMessage(err);
-    }
-  }
-  // Redis answered but the INCR reply was unusable (a command-level error): count
-  // locally rather than letting the request through unlimited.
-  if (redisOk && rateLimit !== null) {
-    log.rl_scope = "redis";
-  } else {
-    rateLimit = evaluateRateLimit(state.limiter.hit(identity.id, now), limit, now);
-    log.rl_scope = "local";
-  }
-  const rlHeaders = rateLimit ? rateLimitHeaders(rateLimit) : {};
+  const found = redis
+    ? await lookUp(redis, identity, now, cKey, checkMarker, log)
+    : NO_LOOKUP;
+  // Without a count from Redis (absent, failing, or an unusable INCR reply) this isolate
+  // counts, so that no request goes through unlimited.
+  log.rl_scope = found.count === null ? "local" : "redis";
+  const count = found.count ?? state.limiter.hit(identity.id, now);
+  const rateLimit = evaluateRateLimit(count, limit, now);
+  const rlHeaders = rateLimitHeaders(rateLimit);
 
   // 5a. Over the limit.
-  if (rateLimit?.exceeded) {
+  if (rateLimit.exceeded) {
     return jsonError(
       429,
       `Rate limit exceeded: ${rateLimit.limit} requests per minute. Retry after ${rateLimit.retryAfterSeconds} s.`,
@@ -282,12 +346,12 @@ async function handle(
   }
 
   // 5b. Shared cache: a hit is only served to a key the origin recently accepted.
-  const cacheActive = cKey !== null && redisOk;
+  const cacheActive = cKey !== null && found.ok;
   const cacheStatus: CacheStatus = cacheActive ? "MISS" : "BYPASS";
   log.cache = cacheStatus;
-  if (cacheActive && cached !== null && (markerPresent || !config.requireApiKey)) {
+  if (cacheActive && found.cached !== null && (found.keyVerified || !config.requireApiKey)) {
     log.cache = "HIT";
-    return new Response(cached, {
+    return new Response(found.cached, {
       status: 200,
       headers: {
         "content-type": "application/json",
@@ -307,7 +371,7 @@ async function handle(
       pathAndQuery: path + url.search,
       headers: buildForwardHeaders(request.headers, {
         originSecret: config.originSecret,
-        requestId,
+        requestId: log.request_id,
         clientIp: clientIp(request.headers),
       }),
       body,
@@ -328,63 +392,35 @@ async function handle(
 
   const upstream = result.response;
   if (!upstream) {
-    const errorHeaders = { ...idHeader, ...rlHeaders, "x-cache": cacheStatus };
-    if (result.clientGone) {
-      // Nobody reads this response; the status is for the request log (499 is the
-      // conventional "client closed request").
-      log.client_gone = true;
-      return jsonError(499, "Client closed the request", "client_closed_request", errorHeaders);
-    }
-    if (result.timedOut) {
-      return jsonError(504, "The origin did not respond in time", "upstream_timeout", errorHeaders);
-    }
-    const message = config.origins.length ? "No origin available" : "No origin configured";
-    return jsonError(502, message, "upstream_unavailable", errorHeaders);
+    if (result.clientGone) log.client_gone = true;
+    return noUpstream(result, config.origins.length > 0, {
+      ...idHeader,
+      ...rlHeaders,
+      "x-cache": cacheStatus,
+    });
   }
-
-  // The platform in front of the origin (e.g. Cloud Run's front end while it scales
-  // out) can answer 429/5xx itself, as plain text without Retry-After. Clients get the
-  // same JSON error shape and a retry hint whichever layer refused the request.
+  const servedBy = `origin-${result.originIndex}`;
   if (
     RETRYABLE_STATUSES.has(upstream.status) &&
     !isJsonContentType(upstream.headers.get("content-type"))
   ) {
     log.upstream_normalized = true;
-    await upstream.body?.cancel();
-    const retryAfter = upstream.headers.get("retry-after") ?? String(PLATFORM_RETRY_AFTER_SECONDS);
-    return jsonError(
-      upstream.status,
-      upstream.status === 429
-        ? "The service is at capacity. Retry after " + retryAfter + " s."
-        : "The origin is temporarily unavailable. Retry after " + retryAfter + " s.",
-      upstream.status === 429 ? "overloaded" : "upstream_unavailable",
-      {
-        ...idHeader,
-        ...rlHeaders,
-        "x-cache": cacheStatus,
-        "x-served-by": "origin-" + result.originIndex,
-        "retry-after": retryAfter,
-      },
-    );
+    return platformRefusal(upstream, {
+      ...idHeader,
+      ...rlHeaders,
+      "x-cache": cacheStatus,
+      "x-served-by": servedBy,
+    });
   }
 
   // Cache write-back (MISS only): answer on 200 JSON, key marker on any 2xx.
   let responseBody: ReadableStream | ArrayBuffer | null = upstream.body;
   if (cacheActive && redis && cKey) {
     const writes: RedisCommand[] = [];
-    const ok2xx = upstream.status >= 200 && upstream.status < 300;
-    if (ok2xx && checkMarker && !markerPresent) {
+    if (upstream.ok && checkMarker && !found.keyVerified) {
       writes.push(markerWriteCommand(identity.id, config.keyVerifiedTtlSeconds));
     }
-    const declaredLength = Number(upstream.headers.get("content-length") ?? "0");
-    if (
-      upstream.status === 200 &&
-      cached === null &&
-      isJsonContentType(upstream.headers.get("content-type")) &&
-      // Set by the origin on an answer that its time limit cut off.
-      !/\bno-store\b/i.test(upstream.headers.get("cache-control") ?? "") &&
-      declaredLength <= config.maxCachedBodyBytes
-    ) {
+    if (found.cached === null && isStorable(upstream, config.maxCachedBodyBytes)) {
       const buffered = await upstream.arrayBuffer();
       responseBody = buffered;
       if (buffered.byteLength <= config.maxCachedBodyBytes) {
@@ -396,7 +432,11 @@ async function handle(
         redis.pipeline(writes).then(
           () => undefined,
           (err: unknown) =>
-            deps.log({ event: "cache_write_error", request_id: requestId, error: errorMessage(err) }),
+            deps.log({
+              event: "cache_write_error",
+              request_id: log.request_id,
+              error: errorMessage(err),
+            }),
         ),
       );
     }
@@ -405,10 +445,10 @@ async function handle(
   const headers = new Headers(upstream.headers);
   sanitizeResponseHeaders(headers);
   if (result.originBase) rewriteLocation(headers, result.originBase, url.origin);
-  if (!headers.has("x-request-id")) headers.set("x-request-id", requestId);
+  if (!headers.has("x-request-id")) headers.set("x-request-id", log.request_id);
   headers.set("x-cache", cacheStatus);
-  headers.set("x-served-by", `origin-${result.originIndex}`);
-  setAll(headers, rlHeaders);
+  headers.set("x-served-by", servedBy);
+  for (const [name, value] of Object.entries(rlHeaders)) headers.set(name, value);
   return new Response(responseBody, {
     status: upstream.status,
     statusText: upstream.statusText,

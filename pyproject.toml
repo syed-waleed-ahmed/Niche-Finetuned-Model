@@ -5,10 +5,10 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "fastapi-assistant"
 version = "2.4.7"
-description = "Fine-tuned small language model specialized in FastAPI, served as a scalable, OpenAI-compatible HTTP service."
+description = "Fine-tuned small language model specialised in FastAPI, served through an OpenAI-compatible HTTP API."
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "MIT" }
+license = "MIT"
 authors = [{ name = "Syed Waleed Ahmed" }]
 keywords = ["fastapi", "llm", "lora", "peft", "gguf", "llama-cpp", "rag", "fine-tuning", "inference", "mlops"]
 classifiers = [
@@ -16,7 +16,6 @@ classifiers = [
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
-  "License :: OSI Approved :: MIT License",
   "Operating System :: OS Independent",
   "Topic :: Scientific/Engineering :: Artificial Intelligence",
 ]
@@ -86,10 +85,7 @@ testpaths = ["tests"]
 pythonpath = ["src", "."]
 addopts = "-q"
 filterwarnings = ["ignore::DeprecationWarning"]
-markers = [
-  "postgres: needs a Postgres+pgvector database at TEST_DATABASE_URL",
-  "slow: downloads a real model; run with -m slow",
-]
+markers = ["postgres: needs a Postgres+pgvector database at TEST_DATABASE_URL"]
 
 [tool.coverage.run]
 source = ["fastapi_assistant"]
@@ -118,6 +114,3 @@ src = ["src", "tests"]
 select = ["E", "F", "I", "UP", "B", "W"]
 # B008: FastAPI intentionally calls Depends()/Header()/Query() in argument defaults.
 ignore = ["E501", "B008"]
-
-[tool.ruff.lint.per-file-ignores]
-"tests/*" = ["S101"]

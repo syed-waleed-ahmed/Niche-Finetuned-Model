@@ -14,7 +14,7 @@ inferred from documentation alone. Severity:
 | P2 | Operability, maintainability, or supply-chain gap. Fix or schedule. |
 | P3 | Hygiene or documentation. Fix when convenient, or accept with a reason. |
 
-## 1. Repository inventory
+## Repository inventory
 
 | Area | Path | Size |
 |---|---|---|
@@ -32,7 +32,7 @@ inferred from documentation alone. Severity:
 
 151 tracked files in total.
 
-## 2. Baseline checks
+## Baseline checks
 
 | Check | Command | Result |
 |---|---|---|
@@ -53,7 +53,7 @@ Coverage gaps: `storage/postgres.py` 0% locally (covered by the CI Postgres job)
 `cli.py` 0%, `__main__.py` 40%, `retrieval.py` 61%, `hub.py` 58%. The torch and
 llama.cpp engines are excluded from coverage because they need model weights.
 
-## 3. Live deployment baseline
+## Live deployment baseline
 
 A scripted end-to-end check against the public edge passed 15 of 15. It reads the API
 key from a private file and never prints it.
@@ -76,10 +76,11 @@ key from a private file and never prints it.
 | OpenAI SDK streaming, 48 tokens | 48 chunks, TTFT 1.06 s, 5.5 s total |
 
 Observed decode throughput on Cloud Run (2 vCPU, Q4_K_M) is roughly 8 to 10 tokens per
-second for one request. These are single-request figures, not capacity figures.
-Section 7 covers what may and may not be claimed about capacity.
+second for one request. These are single-request figures, not capacity figures. The
+[capacity statement](#capacity-statement) covers what may and may not be claimed about
+capacity.
 
-## 4. Findings
+## Findings
 
 ### P0
 
@@ -272,7 +273,7 @@ None found. Specifically verified:
 - This was a deliberate choice in `788c9e0`. Accepted; it is excluded from the Docker
   build context.
 
-## 5. Strengths confirmed
+## Strengths confirmed
 
 These need no change, and the hardening pass must not regress them:
 
@@ -300,7 +301,7 @@ These need no change, and the hardening pass must not regress them:
 - Model revisions pinned in `model-release.json`.
 - An evaluation gate against a committed baseline.
 
-## 6. Plan for the hardening pass
+## Plan for the hardening pass
 
 | Finding | Action in this pass |
 |---|---|
@@ -318,7 +319,7 @@ These need no change, and the hardening pass must not regress them:
 | F-14 | Open-source documentation set |
 | F-15 to F-19 | Accepted, reasons above |
 
-## 7. Capacity statement
+## Capacity statement
 
 No load test has been run against the public deployment, and none will be run
 uncontrolled. The only measurements so far are single-request figures:

@@ -194,22 +194,25 @@ function Sources({ sources }: { sources: AssistantTurn["sources"] }) {
         Sources from the FastAPI docs
       </h3>
       <ol className="sources__list">
-        {sources.map((s, i) => (
-          <li key={`${s.url}#${s.heading}`} className="source">
-            <span className="source__index" aria-hidden="true">
-              {i + 1}
-            </span>
-            <a className="source__link" href={s.url} target="_blank" rel="noreferrer noopener">
-              <span className="source__heading">{s.heading || s.url}</span>
-              <span className="source__url">{hostAndPath(s.url)}</span>
-              <span className="visually-hidden"> (opens in a new tab)</span>
-            </a>
-            <span className="source__score" title="Retrieval similarity">
-              <span className="visually-hidden">similarity </span>
-              {s.score.toFixed(2)}
-            </span>
-          </li>
-        ))}
+        {sources.map((s, i) => {
+          const number = s.number ?? i + 1;
+          return (
+            <li key={number} value={number} className="source">
+              <span className="source__index" aria-hidden="true">
+                {number}
+              </span>
+              <a className="source__link" href={s.url} target="_blank" rel="noreferrer noopener">
+                <span className="source__heading">{s.heading || s.url}</span>
+                <span className="source__url">{hostAndPath(s.url)}</span>
+                <span className="visually-hidden"> (opens in a new tab)</span>
+              </a>
+              <span className="source__score" title="Retrieval similarity">
+                <span className="visually-hidden">similarity </span>
+                {s.score.toFixed(2)}
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );

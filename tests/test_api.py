@@ -273,3 +273,28 @@ def test_errors_never_echo_internal_exception_text(make_settings):
         ]
     for resp in responses:
         assert "boom" not in resp.text, resp.text
+
+
+def test_security_headers_on_every_response(make_settings):
+    app = create_app(settings=make_settings(origin_shared_secret="s3cret"), engine=FakeEngine())
+    with TestClient(app) as c:
+        ok = c.get("/health")
+        blocked = c.post("/generate", json={"question": "hi"})
+    for r in (ok, blocked):
+        assert r.headers["x-content-type-options"] == "nosniff"
+        assert r.headers["x-frame-options"] == "DENY"
+        assert r.headers["referrer-policy"] == "no-referrer"
+    assert blocked.status_code == 403
+
+
+def test_queue_wait_and_ttft_are_recorded(client):
+    client.post("/generate", json={"question": "hello", "stream": True})
+    body = client.get("/metrics").text
+    assert "assistant_queue_wait_seconds_count 1.0" in body
+    assert 'assistant_time_to_first_token_seconds_count{endpoint="/generate"} 1.0' in body
+
+
+def test_open_origin_logs_a_warning(make_settings, caplog):
+    with caplog.at_level("WARNING", logger="fastapi_assistant.api"):
+        create_app(settings=make_settings(), engine=FakeEngine())
+    assert any("Authentication is DISABLED" in r.getMessage() for r in caplog.records)

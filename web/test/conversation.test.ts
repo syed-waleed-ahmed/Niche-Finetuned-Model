@@ -11,6 +11,7 @@ import {
   saveTurns,
   type Turn,
 } from "../src/state/conversation";
+import { memoryStorage } from "./helpers";
 
 const meta = {
   status: 200,
@@ -117,24 +118,10 @@ describe("historyFor", () => {
   });
 });
 
-describe("conversation persistence (#41)", () => {
+describe("conversation persistence", () => {
   function answered(question: string, answer: string, status: "done" | "stopped" | "error" = "done"): Turn[] {
     const assistant = { ...newAssistantTurn("chat", true, 1000), content: answer, status };
     return [{ id: newId(), role: "user", content: question }, assistant];
-  }
-
-  function memoryStorage(): Storage {
-    const data = new Map<string, string>();
-    return {
-      get length() {
-        return data.size;
-      },
-      clear: () => data.clear(),
-      getItem: (k) => data.get(k) ?? null,
-      key: (i) => [...data.keys()][i] ?? null,
-      removeItem: (k) => void data.delete(k),
-      setItem: (k, v) => void data.set(k, String(v)),
-    };
   }
 
   it("saves finished pairs and loads them back", () => {

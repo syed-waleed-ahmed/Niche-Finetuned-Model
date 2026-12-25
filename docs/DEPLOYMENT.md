@@ -1,11 +1,11 @@
-# Deployment and Operations
+# Deployment and operations
 
 How to take the repository from `git clone` to a running, monitored, multi-origin
 deployment using only free tiers, and how to operate it. Every platform step is
 optional and independent: the release pipeline skips any platform whose variables
 are not set, so you can adopt them one at a time.
 
-## 1. Free-tier budget
+## Free-tier budget
 
 Allowances as published in November 2026; check each provider before relying on them.
 
@@ -31,15 +31,16 @@ Allowances as published in November 2026; check each provider before relying on 
   the deployed Qwen model (Grafana, mean over an hour; the TinyLlama baseline in the
   audit measured 8 to 10), one generation at a time;
 - an uncached 256-token answer therefore takes roughly 34 s;
-- a burst that forces a cold scale-out can see some requests refused with 429 and a retry
-  hint while the next instance loads the model.
+- a burst that forces a cold scale-out can see some requests refused with 429 and a
+  retry hint while the next instance loads the model.
 
 **Not claimed:** no daily or concurrent-user figure until a controlled load test is run.
 
 **Scaling:** the cache, extra origins and back-pressure keep behaviour predictable, and
-scaling up is a configuration change (section 9).
+scaling up is a configuration change ([Scaling beyond free
+tiers](#scaling-beyond-free-tiers)).
 
-## 2. Accounts and where each value goes
+## Accounts and where each value goes
 
 | Value | Where it comes from | Where it goes |
 | --- | --- | --- |
@@ -90,7 +91,7 @@ It asks only for the Upstash and Neon values, sets them as GitHub secrets (Relea
 uploads the Upstash pair to the Worker and `DATABASE_URL` to Secret Manager), and
 rotates nothing. It needs `gh auth login` only.
 
-## 3. Database (Neon)
+## Database (Neon)
 
 1. Create a Neon project and copy the pooled connection string.
 2. Apply migrations and issue your first key:
@@ -104,7 +105,7 @@ rotates nothing. It needs `gh auth login` only.
    `RAG_BACKEND=pgvector fastapi-assistant rag build --target pgvector`.
    The default is a local index baked into the image, which needs no database.
 
-## 4. Primary origin (Cloud Run)
+## Primary origin (Cloud Run)
 
 1. Create a project with billing enabled (the free tier still requires a billing
    account), then run:
@@ -120,15 +121,16 @@ rotates nothing. It needs `gh auth login` only.
 3. Direct requests to the Cloud Run URL get 403: only the Worker (which sends the
    origin secret) can use it. `/health` and `/ready` stay open for probes.
 
-## 5. Edge (Cloudflare Worker + Upstash)
+## Edge (Cloudflare Worker and Upstash)
 
 1. Create an Upstash Redis database; copy the REST URL and token.
-2. Set the Cloudflare and Upstash values from section 2, with `EDGE_ORIGINS` set to
-   the Cloud Run URL. Run Release; the Worker deploys as `fastapi-assistant-edge`.
-3. Set `EDGE_URL` to the Worker URL and `SMOKE_API_KEY` to a key from section 3.
-   From now on every release ends with a k6 smoke test through the edge, and
-   `uptime.yml` probes it. Its schedule is every 10 minutes, but GitHub skips most
-   scheduled runs, so expect a few probes a day.
+2. Set the Cloudflare and Upstash values from [Accounts and where each value
+   goes](#accounts-and-where-each-value-goes), with `EDGE_ORIGINS` set to the Cloud Run
+   URL. Run Release; the Worker deploys as `fastapi-assistant-edge`.
+3. Set `EDGE_URL` to the Worker URL and `SMOKE_API_KEY` to a key from the
+   [database](#database-neon). From now on every release ends with a k6 smoke test
+   through the edge, and `uptime.yml` probes it. Its schedule is every 10 minutes, but
+   GitHub skips most scheduled runs, so expect a few probes a day.
 
 Check it:
 
@@ -154,12 +156,12 @@ and share it. To open the service to anyone, set the repository variable
 - `GET /health` reports `"access": "public"`, and the web UI tells visitors no key is
   needed.
 
-Keyless traffic is billed like any other. Keep `CLOUD_RUN_MAX_INSTANCES` low (the
-live demo runs with 1) so the worst case stays bounded, and keep the budget alert
-that `bootstrap.sh` creates in section 4. To close the demo, set `PUBLIC_DEMO=false`
-and run Release again.
+Keyless traffic is billed like any other. Keep `CLOUD_RUN_MAX_INSTANCES` low (the live
+demo runs with 1) so the worst case stays bounded, and keep the budget alert that
+`bootstrap.sh` creates ([Primary origin (Cloud Run)](#primary-origin-cloud-run)). To
+close the demo, set `PUBLIC_DEMO=false` and run Release again.
 
-## 6. Backup origin (Oracle VM)
+## Backup origin (Oracle VM)
 
 1. Create an Ampere A1 instance (Ubuntu 24.04, 2 OCPU / 12 GB) with
    `deploy/vm/cloud-init.yaml` as user data. No inbound ports are needed.
@@ -173,7 +175,7 @@ Oracle may reclaim Always Free instances that stay nearly idle for a week, and A
 capacity is often unavailable in popular regions; treat this origin as best effort.
 An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 
-## 7. Observability
+## Observability
 
 - Grafana Cloud: for Cloud Run, add a "Metrics Endpoint" scrape job for
   `https://<cloud-run-url>/metrics` with bearer token `METRICS_TOKEN`. The VM ships
@@ -192,7 +194,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
   Monitoring and can be added to Grafana as a Google Cloud Monitoring data source.
 - Sentry receives unhandled errors once `SENTRY_DSN` is set.
 
-## 8. Releasing a new model
+## Releasing a new model
 
 1. Grow the data: `fastapi-assistant data generate --out drafts.jsonl --pages 30`
    drafts doc-grounded pairs with Claude (needs Anthropic credentials and costs one
@@ -216,7 +218,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
    set (both are set for this repository); without them, redeploy the Worker by hand
    with `--var ORIGINS:<origins> --var MODEL_VERSION:<new version>`.
 
-## 9. Runbook
+## Runbook
 
 | Situation | Action |
 | --- | --- |
@@ -229,7 +231,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 | Unexpected bill | `maxScale` is the hard cap; the budget alert only notifies. Set `CLOUD_RUN_MAX_INSTANCES=1` and re-run Release. |
 | Postgres outage | Static `API_KEY` traffic keeps working; per-user keys fail closed. Usage writes are dropped and logged. |
 
-## 10. Scaling beyond free tiers
+## Scaling beyond free tiers
 
 In order: raise `maxScale` (no code change); add origins behind the Worker; move
 inference to a GPU server running vLLM or TGI with the merged model and set

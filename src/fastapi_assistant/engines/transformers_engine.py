@@ -23,7 +23,6 @@ from transformers import (
     TextIteratorStreamer,
 )
 
-from .._compat import dtype_kwargs
 from ..config import Settings
 from ..hub import resolve_adapter_dir
 from ..prompts import encode_chat
@@ -85,7 +84,7 @@ class TransformersEngine(BaseEngine):
 
         log.info("Loading base model %s (dtype=%s, cuda=%s)", s.base_model_name, dtype, on_cuda)
         model: Any = AutoModelForCausalLM.from_pretrained(
-            s.base_model_name, device_map=device_map, **dtype_kwargs(dtype)
+            s.base_model_name, device_map=device_map, dtype=dtype
         )
 
         if adapter_dir is not None:

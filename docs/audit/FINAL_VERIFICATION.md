@@ -5,13 +5,13 @@ Date: 2026-11-13.
 | Item | Identifier |
 |---|---|
 | Branch | `feat/production-hardening`, merged into `main` in #13 (the branch has since been deleted) |
-| Pull request | #13; follow-ups #14, #15 and #16, also merged (section 7) |
+| Pull request | #13; follow-ups #14, #15 and #16, also merged ([update](#update-after-the-merges-2026-11-13)) |
 | Commit verified | `05129c5` (branch head at verification); merged as `b146406`. `main` is now at `eced3bb`, the merge of #16 |
 | Live deployment verified | Before merge: Cloud Run from `155e580` and Worker `8ec9a2fc`. After merge: Cloud Run from `b146406` and the Worker deployed from `main` (item 18) |
 
 PR #13 was merged and deployed the same day; item 18 records the post-deploy checks.
-Section 7 records what changed after the follow-up merges. The evidence in sections 1
-to 4 is left as it was recorded.
+The two updates at the end record what changed after the follow-up merges. The evidence
+in the tables is left as it was recorded.
 
 Statuses:
 
@@ -25,7 +25,7 @@ Statuses:
 
 **No item is FAIL.**
 
-## 1. Code quality and tests
+## Code quality and tests
 
 | # | Check | Status | Evidence |
 |---|---|---|---|
@@ -36,7 +36,7 @@ Statuses:
 | 5 | Examples | PASS | `tests/test_examples.py` runs each example against a real uvicorn server, and the curl example runs on Linux CI. Run manually against the live edge, all three exited 0. |
 | 6 | Documentation integrity | PASS | All 12 Mermaid diagrams in 8 files parse with the Mermaid 11 parser. 136 relative Markdown links checked; every one resolves once this file exists. A scan of new files found no secrets, no Cloud Run hostname, no project id and no email addresses. |
 
-## 2. Security and supply chain
+## Security and supply chain
 
 | # | Check | Status | Evidence |
 |---|---|---|---|
@@ -44,31 +44,31 @@ Statuses:
 | 8 | Image vulnerability gate | PASS | The CI Trivy gate now fails on fixable HIGH and CRITICAL CVEs, and it passed on the hardened image. Debian updates are applied, and pip, setuptools and wheel are removed. The Release gate uses the same rule and runs after merge. |
 | 9 | Dependency audits | PASS WITH LIMITATIONS | pip-audit on the serving lock passes with one documented exception, PYSEC-2026-2447 (`diskcache`, no fix exists, code path unreachable). npm audit finds 0 vulnerabilities for the Worker and the web UI. Dependency review passes. |
 | 10 | Secret scanning | PASS | gitleaks over the full history passes in CI. No secret values were printed or committed during this work, and the API key was read from a private file without being echoed. |
-| 11 | Static analysis | PASS WITH LIMITATIONS | CodeQL passes for Python, JavaScript/TypeScript and Actions. Two alerts are open, and both are intended behaviour: #1 prints a new key once in the CLI, and #2 hashes 256-bit random API keys with SHA-256. Dismissing them is an owner action. **Update:** both were dismissed as "won't fix" after the merge (section 7). |
+| 11 | Static analysis | PASS WITH LIMITATIONS | CodeQL passes for Python, JavaScript/TypeScript and Actions. Two alerts are open, and both are intended behaviour: #1 prints a new key once in the CLI, and #2 hashes 256-bit random API keys with SHA-256. Dismissing them is an owner action. **Update:** both were dismissed as "won't fix" after the merge ([update](#update-after-the-merges-2026-11-13)). |
 | 12 | Threat model | PASS | `docs/security/SECURITY_AUDIT.md` has a STRIDE analysis with a status for every finding. Five observations raised during documentation were fixed on this branch (O-3, O-6, O-7, O-8, O-9). |
 | 13 | Licenses | PASS WITH LIMITATIONS | `docs/legal/LICENSE_AUDIT.md`. Notices now ship in the image, the web bundle and future model folders. Still unverified: the Debian layer inventory, the native libraries in `psycopg-binary`, and the model-provider terms for drafted dataset rows. The dataset is not cleared for standalone publication. |
 
-## 3. Model quality
+## Model quality
 
 | # | Check | Status | Evidence |
 |---|---|---|---|
 | 14 | Eval gate | PASS | The CI eval job ran the 108-item held-out set with llama.cpp in 24 minutes. Composite 0.4023 (keyword recall 0.4321, code validity 0.4904, ROUGE-L 0.2891, latency p50 6.86 s). The allowed regression from the committed 0.410 baseline is 0.02. No eval data or baseline was modified. |
 | 15 | Held-out discipline | PASS | Training no longer reads the eval file; checkpoint selection uses a validation slice of the training file. Covered by tests. No model had been trained with the old behaviour. |
-| 16 | Fine-tuned model in production | PASS | Was BLOCKED: needed Kaggle and Hugging Face credentials (audit F-04). The live model was the base TinyLlama GGUF, labelled as such everywhere. The clone defect that would have failed the first training run is fixed. **Update:** the first fine-tuned release, `v2026.11.13-2b04940`, passed both gates and is live since #33 (section 7). |
+| 16 | Fine-tuned model in production | PASS | Was BLOCKED: needed Kaggle and Hugging Face credentials (audit F-04). The live model was the base TinyLlama GGUF, labelled as such everywhere. The clone defect that would have failed the first training run is fixed. **Update:** the first fine-tuned release, `v2026.11.13-2b04940`, passed both gates and is live since #33 ([update](#update-after-the-merges-2026-11-13)). |
 
-## 4. Deployment
+## Deployment
 
 | # | Check | Status | Evidence |
 |---|---|---|---|
 | 17 | Live stack end to end (current `main`) | PASS | 15 of 15 scripted checks against the public edge. Covered: health, web UI, `/metrics` hidden, 401 without a key, 401 with a bad key, 403 direct to origin, a metrics token required, generate, 422, CORS, native SSE, and the OpenAI SDK list, chat and stream. |
 | 18 | Hardened code live | PASS | Merged as `b146406`. Release 43435695506 succeeded: build, a scan gated on HIGH, and the Cloud Run deploy. The Worker was deployed from `main`, with `ORIGIN_TIMEOUT_MS` 150000 and `MAX_REQUEST_BYTES` 65536 confirmed in its bindings. Live afterwards: the original 15 end-to-end checks pass again. The new checks pass too: token-dense prompt gives 400 (3,560 tokens counted by the live model); the streaming variant gives 400 before the stream; a 70 KB body gives 413 at the edge; the fallback rate limit shows `x-ratelimit-limit: 20`; responses carry `nosniff`, `DENY` and `no-referrer`; `x-cloud-trace-context` and the origin's `Server` header are removed (Cloudflare adds its own); the UI is served with a CSP and its notices file; a made-up key gets 401. In Chrome, the UI loads under the CSP with no violations and the health badge reads "base model". |
 | 19 | Capacity | PASS WITH LIMITATIONS | Two controlled probes only (`PERFORMANCE_BASELINE.md`). One generation runs at a time per instance, with a maximum of 2 instances. A burst during scale-out drew plain-text 429s from the platform; the edge normalises them on this branch. No user capacity is claimed. |
-| 20 | CI-driven edge deploys | PASS | Was BLOCKED on `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (F-10). **Update:** both are set. In Release run 43460008003 (the merge of #15), the `deploy-edge` and `smoke-edge` jobs succeeded (section 7). |
+| 20 | CI-driven edge deploys | PASS | Was BLOCKED on `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` (F-10). **Update:** both are set. In Release run 43460008003 (the merge of #15), the `deploy-edge` and `smoke-edge` jobs succeeded ([update](#update-after-the-merges-2026-11-13)). |
 | 21 | Shared rate limits, cache, per-user keys | PASS (2026-11-14) | Upstash and Neon connected and deployed by Release run 43625595256. A repeated request was a cache hit (0.24 s against 3.9 s); the edge smoke test passed with a database-issued key. |
 | 22 | Backup origin | BLOCKED | Optional. Needs a Hugging Face token or a VM (F-11). |
 | 23 | Observability backends | BLOCKED | Optional. Sentry DSN and Grafana Cloud are not connected. Metrics, JSON logs (now with `severity`) and the uptime probe work without them. |
 
-## 5. Known residual risks
+## Known residual risks
 
 - **Abandoned non-streaming requests:** a caller that disconnects early did not cancel
   its generation, which ran for up to 60 s. **Update:** #26 and #38 stop the
@@ -86,7 +86,7 @@ Statuses:
   and passing checks for `main` and blocks force-pushes, which narrows this; the
   roles themselves are still project-wide.
 
-## 6. Owner actions
+## Owner actions
 
 Listed with instructions in [../IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md):
 
@@ -101,7 +101,7 @@ Listed with instructions in [../IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STAT
 - publish `v2.0.0` at `684a10d`: done; `v2.1.0` and `v2.2.0`: done (both published on
   2026-11-13).
 
-## 7. Update after the merges (2026-11-13)
+## Update after the merges (2026-11-13)
 
 Recorded after #14, #15 and #16 were merged into `main`. The evidence above is
 unchanged; only the statuses of items 16 and 20 moved.
@@ -137,7 +137,7 @@ unchanged; only the statuses of items 16 and 20 moved.
 - **Still open:** project-wide deployer roles (O-4) and the
   optional services in items 21 to 23.
 
-## 8. Update after the Qwen release (2026-11-15)
+## Update after the Qwen release (2026-11-15)
 
 Recorded after release pull request #53 was merged. The evidence above is unchanged.
 

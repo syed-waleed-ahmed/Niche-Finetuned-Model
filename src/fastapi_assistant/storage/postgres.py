@@ -75,15 +75,6 @@ class PostgresStore:
         return applied
 
     # -- Store protocol --------------------------------------------------------
-    def ping(self) -> bool:
-        try:
-            with self._conn() as conn:
-                conn.execute("SELECT 1")
-            return True
-        except Exception:
-            log.exception("Database ping failed")
-            return False
-
     def lookup_key(self, key_hash: str) -> Principal | None:
         with self._conn() as conn:
             row = conn.execute(

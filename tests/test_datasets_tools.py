@@ -13,6 +13,7 @@ from fastapi_assistant.datasets_tools import (
     jaccard,
     merge_shards,
     near_duplicate_pairs,
+    read_rows,
     shingles,
     stats,
     validate,
@@ -136,6 +137,14 @@ def test_merge_shards(tmp_path):
     merge_shards(eval_target, [eval_shard], split="eval")
     ids = [json.loads(line)["id"] for line in eval_target.read_text(encoding="utf-8").splitlines()]
     assert len(set(ids)) == 2
+
+
+def test_merge_onto_a_file_without_a_final_newline(tmp_path):
+    target = tmp_path / "train.jsonl"
+    target.write_text(json.dumps(_train("existing?")), encoding="utf-8")
+    shard = _write(tmp_path / "shard.jsonl", [_train("new one?")])
+    merge_shards(target, [shard], split="train")
+    assert [r["instruction"] for r in read_rows(target)] == ["existing?", "new one?"]
 
 
 def test_stats(tmp_path):

@@ -3,7 +3,8 @@
 Measured on 2026-11-13 against the live deployment:
 
 - **Edge:** Cloudflare Worker.
-- **Origin:** Cloud Run, 2 vCPU and 2 GiB per instance, `maxScale: 2`, `containerConcurrency: 4`, `MAX_CONCURRENCY=1`, `MAX_QUEUE=3`.
+- **Origin:** Cloud Run, 2 vCPU and 2 GiB per instance, `maxScale: 2`,
+  `containerConcurrency: 4`, `MAX_CONCURRENCY=1`, `MAX_QUEUE=3`.
 - **Model:** TinyLlama-1.1B-Chat Q4_K_M with llama.cpp, `n_ctx` 2048.
 
 **These figures were measured on the TinyLlama-1.1B model** served at the time. Since
@@ -41,9 +42,9 @@ Two controlled, one-off bursts of short requests (32 new tokens each), one minut
 
 ### What the probes show
 
-1. **One generation at a time per instance.** The 4-request burst finished in a staircase,
-   about 3 s per 32-token answer. That is `MAX_CONCURRENCY=1`: the queue holds the
-   others, so latency grows linearly with queue position.
+1. **One generation at a time per instance.** The 4-request burst finished in a
+   staircase, about 3 s per 32-token answer. That is `MAX_CONCURRENCY=1`: the queue
+   holds the others, so latency grows linearly with queue position.
 2. **Scale-out is not instant.** In the 6-request burst, Cloud Run routed part of the
    burst towards a second instance that was still starting.
    - **What the client saw:** after about 10 seconds, Cloud Run's front end answered

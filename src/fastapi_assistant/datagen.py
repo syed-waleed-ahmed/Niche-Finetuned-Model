@@ -23,7 +23,7 @@ from pathlib import Path
 from pydantic import BaseModel, ConfigDict, Field
 
 from .config import get_settings
-from .datasets_tools import read_rows, row_key
+from .datasets_tools import open_for_append, read_rows, row_key
 from .docs_corpus import (
     DEFAULT_FASTAPI_REF,
     DocChunk,
@@ -213,7 +213,7 @@ def generate_dataset(
     written = 0
     rejected: dict[str, int] = {}
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    with out_path.open("a", encoding="utf-8", newline="\n") as fh:
+    with open_for_append(out_path) as fh:
         for i, chunk in enumerate(sample, start=1):
             batch = _request(client, model or DEFAULT_MODEL, chunk, per_chunk, effort)
             if batch is None:

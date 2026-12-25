@@ -15,6 +15,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- `fastapi-assistant data merge` and `data generate` start a new line when the file they
+  add to does not end with one. The first new row was joined to the last old one, and the
+  file could not be read any more.
+
 ## [2.4.7] - 2026-12-25
 
 ### Fixed

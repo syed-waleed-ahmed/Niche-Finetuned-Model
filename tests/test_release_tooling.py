@@ -13,6 +13,7 @@ from fastapi_assistant.__main__ import build_parser
 from fastapi_assistant.api import create_app
 from fastapi_assistant.config import Settings
 from fastapi_assistant.datagen import DraftPair, check_draft, generate_dataset
+from fastapi_assistant.datasets_tools import read_rows
 from fastapi_assistant.docs_corpus import DocChunk
 from fastapi_assistant.engines import GenerationParams, create_engine
 from fastapi_assistant.engines.remote_engine import RemoteEngine
@@ -148,12 +149,14 @@ def test_generate_dataset_filters_and_writes(tmp_path, monkeypatch):
         DocChunk("https://d/b/", "B", "```python\ny\n```"),
     ]
     out = tmp_path / "drafts.jsonl"
+    out.write_text('{"instruction": "from an earlier run"}', encoding="utf-8")  # no newline
     try:
         n = generate_dataset(out_path=out, n_chunks=2, per_chunk=3, client=client, chunks=chunks)
     finally:
         config.get_settings.cache_clear()
     assert n == 1  # one good, one failed its own keywords, one duplicate; second chunk refused
-    row = json.loads(out.read_text(encoding="utf-8").splitlines()[0])
+    earlier, row = read_rows(out)
+    assert earlier == {"instruction": "from an earlier run"}
     assert row["source_url"].startswith("https://d/")
     req = client.requests[0]
     assert req["model"] == "claude-opus-5-5"

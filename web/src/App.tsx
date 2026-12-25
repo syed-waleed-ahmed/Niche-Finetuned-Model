@@ -188,7 +188,6 @@ export function App() {
               onSend={send}
               onStop={conversation.stop}
               busy={conversation.busy}
-              disabled={false}
               hint={needsKey ? "Add an API key in Settings to ask a question." : null}
             />
           </div>

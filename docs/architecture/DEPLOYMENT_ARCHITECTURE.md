@@ -6,15 +6,11 @@ are configured but not deployed. Step-by-step setup lives in
 
 ## Live versus configured
 
-Status as recorded on 2026-11-13 in
-[docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md),
-[docs/audit/FINAL_VERIFICATION.md](../audit/FINAL_VERIFICATION.md) and
-[docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md).
-
-This document set describes the code on `main`. The hardening changes (PR #13) and
-the follow-ups #14 to #16 are merged and deployed: behaviour such as the fallback rate
-limiter, the body caps, the token budget and GGUF verification is live. Release
-deploys both Cloud Run and the Worker from `main`.
+This document set describes the code on `main`; Release deploys both Cloud Run and the
+Worker from there. The evidence in the table refers to the
+[initial audit](../audit/INITIAL_AUDIT.md), the
+[final verification](../audit/FINAL_VERIFICATION.md) and the
+[implementation status](../IMPLEMENTATION_STATUS.md).
 
 | Component | Status | Evidence |
 | --- | --- | --- |

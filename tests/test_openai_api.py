@@ -199,3 +199,11 @@ def test_an_answer_cut_off_by_the_time_limit_is_not_for_caches(make_settings):
         assert native.status_code == chat.status_code == 200
         assert native.headers.get("cache-control") == expected
         assert chat.headers.get("cache-control") == expected
+
+
+def test_server_errors_are_typed_server_error(make_settings):
+    app = create_app(settings=make_settings(), engine=FakeEngine(fail_generate=True))
+    with TestClient(app) as c:
+        r = c.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "x"}]})
+    assert r.status_code == 500
+    assert r.json()["error"]["type"] == "server_error"

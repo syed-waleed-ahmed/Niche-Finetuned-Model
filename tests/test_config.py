@@ -2,10 +2,18 @@
 
 from __future__ import annotations
 
+import re
+import sys
+import types
+from pathlib import Path
+
 import pytest
 from pydantic import ValidationError
 
+from fastapi_assistant.api import _init_sentry
 from fastapi_assistant.config import Settings
+
+ENV_EXAMPLE = Path(__file__).resolve().parent.parent / ".env.example"
 
 
 def test_defaults():
@@ -43,11 +51,6 @@ def test_derived_paths():
 
 def test_sentry_placeholder_does_not_initialize(monkeypatch):
     """The Cloud Run spec always mounts sentry-dsn; a non-URL value keeps Sentry off."""
-    import sys
-    import types
-
-    from fastapi_assistant.api import _init_sentry
-
     calls = []
     # sentry-sdk is an optional extra; a stand-in module keeps the test hermetic.
     fake = types.ModuleType("sentry_sdk")
@@ -74,10 +77,7 @@ def test_optional_secret_placeholders_mean_unset():
 
 def test_env_example_documents_every_setting():
     """`.env.example` is the reference for operators: every setting must appear there."""
-    import re
-    from pathlib import Path
-
-    env = (Path(__file__).resolve().parent.parent / ".env.example").read_text(encoding="utf-8")
+    env = ENV_EXAMPLE.read_text(encoding="utf-8")
     documented = set(re.findall(r"^#?\s*([A-Z][A-Z0-9_]+)=", env, re.M))
     missing = sorted(
         name.upper() for name in Settings.model_fields if name.upper() not in documented
@@ -87,14 +87,31 @@ def test_env_example_documents_every_setting():
 
 def test_env_example_values_are_valid():
     """The uncommented values in `.env.example` load without validation errors."""
-    from pathlib import Path
-
-    Settings(_env_file=Path(__file__).resolve().parent.parent / ".env.example")
+    Settings(_env_file=ENV_EXAMPLE)
 
 
 def test_env_example_names_the_default_base_model():
     """A copied `.env.example` must not bring back the model of an earlier release."""
-    from pathlib import Path
-
-    example = Settings(_env_file=Path(__file__).resolve().parent.parent / ".env.example")
+    example = Settings(_env_file=ENV_EXAMPLE)
     assert example.base_model_name == Settings(_env_file=None).base_model_name
+
+
+@pytest.mark.parametrize("bad", ["abc", "z" * 64, "a" * 63])
+def test_gguf_sha256_setting_is_validated(make_settings, bad):
+    with pytest.raises(ValueError):
+        make_settings(gguf_sha256=bad)
+
+
+def test_gguf_sha256_setting_is_normalised(make_settings):
+    assert make_settings(gguf_sha256="A" * 64).gguf_sha256 == "a" * 64
+    assert make_settings(gguf_sha256="").gguf_sha256 is None
+
+
+@pytest.mark.parametrize("placeholder", ["disabled", "None", "null", "change-me"])
+def test_api_key_placeholder_is_rejected_not_silently_disabled(make_settings, placeholder):
+    with pytest.raises(ValueError, match="placeholder"):
+        make_settings(api_key=placeholder)
+
+
+def test_empty_api_key_means_unset(make_settings):
+    assert make_settings(api_key="").api_key is None

@@ -18,9 +18,14 @@ import httpx
 import pytest
 
 from fastapi_assistant.api import create_app
-from fastapi_assistant.config import Settings
 from fastapi_assistant.server import hypercorn_config, serve_hypercorn
-from tests.conftest import TOKEN_INTERVAL_S, SlowEngine, free_port
+from tests.conftest import (
+    TOKEN_INTERVAL_S,
+    SlowEngine,
+    free_port,
+    wait_for_free_slot,
+    wait_until_healthy,
+)
 
 h2_connection = pytest.importorskip("h2.connection")
 h2_config = pytest.importorskip("h2.config")
@@ -97,16 +102,11 @@ class H2Client:
 
 
 @pytest.fixture
-def h2_server(tmp_path):
+def h2_server(make_settings):
     """Hypercorn with the production configuration, one generation slot and no queue."""
     engine = SlowEngine()
     port = free_port()
-    settings = Settings(
-        _env_file=None,
-        warmup_on_startup=False,
-        api_key=None,
-        database_url=None,
-        rag_index_dir=tmp_path / "no_index",
+    settings = make_settings(
         max_concurrency=1,
         max_queue=0,
         http_server="hypercorn",
@@ -124,25 +124,10 @@ def h2_server(tmp_path):
     thread = threading.Thread(target=run, daemon=True)
     thread.start()
     url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(f"{url}/health", timeout=1).status_code == 200:
-                break
-        except httpx.HTTPError:
-            time.sleep(0.1)
-    else:  # pragma: no cover
-        pytest.fail("the Hypercorn test server did not start")
+    wait_until_healthy(url)
     yield url, port, engine, app
     loop.call_soon_threadsafe(stop.set)
     thread.join(timeout=10)
-
-
-def _wait_for_free_slot(app) -> None:
-    deadline = time.monotonic() + 5
-    while app.state.service.admission.inflight and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert app.state.service.admission.inflight == 0
 
 
 def test_http11_is_still_served(h2_server):
@@ -205,7 +190,7 @@ def test_resetting_an_h2_stream_cancels_a_non_streaming_generation(h2_server, pa
         assert engine.finished.wait(5), "the generation kept running after the stream was reset"
         assert engine.finish == "cancelled"
         assert 0 < engine.emitted < 200
-        _wait_for_free_slot(app)
+        wait_for_free_slot(app)
 
         # The connection is still usable, and with max_queue=0 a leaked slot would be 429.
         follow_up = client.post(path, short)
@@ -229,7 +214,7 @@ def test_resetting_an_h2_stream_cancels_a_streamed_generation(h2_server):
         assert engine.finished.wait(5), "the stream kept generating after it was reset"
         assert engine.finish == "cancelled"
         assert 0 < engine.emitted < 200
-        _wait_for_free_slot(app)
+        wait_for_free_slot(app)
 
         follow_up = client.post("/generate", {"question": "q", "max_new_tokens": 3})
         client.pump(lambda: follow_up in client.ended)

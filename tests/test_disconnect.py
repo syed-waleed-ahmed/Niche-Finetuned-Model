@@ -14,7 +14,6 @@ import time
 
 import httpx
 import pytest
-import uvicorn
 
 from fastapi_assistant.api import create_app
 from fastapi_assistant.config import Settings
@@ -22,54 +21,41 @@ from fastapi_assistant.engines.base import GenerationParams, StreamEvent
 from fastapi_assistant.engines.remote_engine import RemoteEngine
 from fastapi_assistant.service import _cancel_on_disconnect
 from fastapi_assistant.storage import MemoryStore
-from tests.conftest import TOKEN_INTERVAL_S, FakeEngine, SlowEngine, free_port
+from tests.conftest import (
+    TOKEN_INTERVAL_S,
+    FakeEngine,
+    SlowEngine,
+    uvicorn_server,
+    wait_for_free_slot,
+)
 
 
 @pytest.fixture
-def slow_server(tmp_path):
+def slow_server(make_settings):
     """A real server with one generation slot and no queue: a leaked slot means 429."""
     engine = SlowEngine()
-    settings = Settings(
-        _env_file=None,
-        warmup_on_startup=False,
-        api_key=None,
-        database_url=None,
-        public_demo=True,
-        rag_index_dir=tmp_path / "no_index",
-        max_concurrency=1,
-        max_queue=0,
-    )
+    settings = make_settings(public_demo=True, max_concurrency=1, max_queue=0)
     app = create_app(settings=settings, engine=engine, store=MemoryStore())
-    port = free_port()
-    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
-    thread = threading.Thread(target=server.run, daemon=True)
-    thread.start()
-    url = f"http://127.0.0.1:{port}"
-    deadline = time.monotonic() + 15
-    while time.monotonic() < deadline:
-        try:
-            if httpx.get(f"{url}/health", timeout=1).status_code == 200:
-                break
-        except httpx.HTTPError:
-            time.sleep(0.1)
-    else:  # pragma: no cover
-        pytest.fail("test server did not start")
-    yield url, port, engine, app
-    server.should_exit = True
-    thread.join(timeout=10)
+    with uvicorn_server(app) as port:
+        yield f"http://127.0.0.1:{port}", port, engine, app
 
 
-def _post_and_hang_up(port: int, path: str, payload: dict, engine: SlowEngine) -> None:
-    """Send a request, wait until the engine is generating, then drop the connection."""
+def _post(port: int, path: str, payload: dict) -> socket.socket:
+    """Send a request on a connection of its own, which the caller can drop at any time."""
     body = json.dumps(payload).encode()
     head = (
         f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
         f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
     ).encode()
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
-        sock.sendall(head + body)
-        assert engine.started.wait(5), "the generation never started"
-        time.sleep(5 * TOKEN_INTERVAL_S)  # let it produce a few tokens first
+    sock = socket.create_connection(("127.0.0.1", port), timeout=5)
+    sock.sendall(head + body)
+    return sock
+
+
+def _read_until(sock: socket.socket, text: bytes) -> None:
+    received = b""
+    while text not in received:
+        received += sock.recv(4096)
 
 
 @pytest.mark.parametrize(
@@ -90,17 +76,16 @@ def _post_and_hang_up(port: int, path: str, payload: dict, engine: SlowEngine) -
 def test_disconnect_cancels_a_non_streaming_generation(slow_server, path, payload, follow_up):
     url, port, engine, app = slow_server
     # 1000 tokens at 20 ms would hold the only slot for 20 seconds.
-    _post_and_hang_up(port, path, payload, engine)
+    with _post(port, path, payload):
+        assert engine.started.wait(5), "the generation never started"
+        time.sleep(5 * TOKEN_INTERVAL_S)  # let it produce a few tokens first
 
     assert engine.finished.wait(5), "the generation kept running after the caller left"
     assert engine.finish == "cancelled"
     assert 0 < engine.emitted < 200
 
-    # The slot is free again: with max_queue=0 a leaked slot would answer 429.
-    deadline = time.monotonic() + 5
-    while app.state.service.admission.inflight and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert app.state.service.admission.inflight == 0
+    # With max_queue=0 a slot that is still taken would answer 429.
+    wait_for_free_slot(app)
     resp = httpx.post(f"{url}{path}", json=follow_up, timeout=10)
     assert resp.status_code == 200
 
@@ -147,24 +132,14 @@ def test_remote_engine_skips_a_request_that_is_already_cancelled():
 
 def test_disconnect_cancels_a_streamed_generation(slow_server):
     _, port, engine, app = slow_server
-    body = json.dumps({"question": "q", "max_new_tokens": 1000, "stream": True}).encode()
-    head = (
-        f"POST /generate HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
-    ).encode()
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
-        sock.sendall(head + body)
-        received = b""
-        while b"event: token" not in received:
-            received += sock.recv(4096)
+    payload = {"question": "q", "max_new_tokens": 1000, "stream": True}
+    with _post(port, "/generate", payload) as sock:
+        _read_until(sock, b"event: token")
 
     assert engine.finished.wait(5), "the stream kept generating after the caller left"
     assert engine.finish == "cancelled"
     assert 0 < engine.emitted < 200
-    deadline = time.monotonic() + 5
-    while app.state.service.admission.inflight and time.monotonic() < deadline:
-        time.sleep(0.02)
-    assert app.state.service.admission.inflight == 0
+    wait_for_free_slot(app)
     # An answer that nobody waited for is not a usage event.
     _wait_for_usage(app.state.store, 0)
 
@@ -224,16 +199,8 @@ def test_a_blocked_usage_write_delays_neither_the_client_nor_the_next_one(
 def test_a_client_that_leaves_at_the_end_is_counted_once(slow_server, request_, last_seen):
     _, port, _, app = slow_server
     path, payload = request_
-    body = json.dumps(payload).encode()
-    head = (
-        f"POST {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n"
-        f"Content-Type: application/json\r\nContent-Length: {len(body)}\r\n\r\n"
-    ).encode()
-    with socket.create_connection(("127.0.0.1", port), timeout=5) as sock:
-        sock.sendall(head + body)
-        received = b""
-        while last_seen not in received:
-            received += sock.recv(4096)
+    with _post(port, path, payload) as sock:
+        _read_until(sock, last_seen)
 
     _wait_for_usage(app.state.store, 1)
     event = app.state.store.usage[0]

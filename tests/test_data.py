@@ -7,8 +7,12 @@ generation prompt tokens are a prefix of the full completed sequence.
 
 from __future__ import annotations
 
+import json
+
+import pytest
+
 from fastapi_assistant.config import Settings
-from fastapi_assistant.data import IGNORE_INDEX, build_tokenize_fn
+from fastapi_assistant.data import IGNORE_INDEX, build_tokenize_fn, load_raw_dataset
 
 
 class FakeTokenizer:
@@ -66,3 +70,39 @@ def test_truncation_respects_max_seq_length():
     assert len(result["input_ids"]) == 16
     assert len(result["labels"]) == 16
     assert len(result["attention_mask"]) == 16
+
+
+def test_checkpoint_selection_uses_a_slice_of_the_training_file(tmp_path, make_settings):
+    pytest.importorskip("datasets")
+
+    train, held_out = tmp_path / "fastapi_qa_train.jsonl", tmp_path / "fastapi_qa_eval.jsonl"
+    train.write_text(
+        "\n".join(
+            json.dumps({"instruction": f"train q{i}", "input": "", "output": f"a{i}"})
+            for i in range(40)
+        ),
+        encoding="utf-8",
+    )
+    held_out.write_text(
+        json.dumps({"instruction": "HELD OUT", "input": "", "output": "x"}), encoding="utf-8"
+    )
+    settings = make_settings(data_dir=tmp_path)
+    ds = load_raw_dataset(settings)
+    assert set(ds) == {"train", "validation"}
+    assert len(ds["train"]) + len(ds["validation"]) == 40
+    seen = {row["instruction"] for split in ds.values() for row in split}
+    assert "HELD OUT" not in seen
+    assert seen == {f"train q{i}" for i in range(40)}
+
+
+def test_validation_can_be_disabled(tmp_path, make_settings):
+    pytest.importorskip("datasets")
+
+    (tmp_path / "fastapi_qa_train.jsonl").write_text(
+        "\n".join(
+            json.dumps({"instruction": f"q{i}", "input": "", "output": "a"}) for i in range(20)
+        ),
+        encoding="utf-8",
+    )
+    settings = make_settings(data_dir=tmp_path, validation_fraction=0.0)
+    assert set(load_raw_dataset(settings)) == {"train"}

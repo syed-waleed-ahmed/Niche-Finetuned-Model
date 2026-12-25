@@ -2,12 +2,12 @@
 
 from __future__ import annotations
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
 from fastapi_assistant.auth import Authenticator, AuthError
-
-from .conftest import FakeEngine
+from tests.conftest import FakeEngine
 
 
 def _client(make_settings, **overrides) -> TestClient:
@@ -53,9 +53,5 @@ def test_authenticator_anonymous_only_without_a_key():
     auth = Authenticator("owner-key", None, allow_anonymous=True)
     assert auth.authenticate(None).name == "anonymous"
     assert auth.authenticate("owner-key").name == "static-key"
-    try:
+    with pytest.raises(AuthError):
         auth.authenticate("nope")
-    except AuthError:
-        pass
-    else:  # pragma: no cover
-        raise AssertionError("a wrong key must be rejected even in public demo mode")

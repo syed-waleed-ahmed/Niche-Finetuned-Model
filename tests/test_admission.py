@@ -6,6 +6,7 @@ import asyncio
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from fastapi_assistant.admission import AdmissionController, QueueFullError, QueueTimeoutError
 from fastapi_assistant.api import create_app
@@ -65,8 +66,6 @@ def test_http_429_when_queue_full(make_settings):
 
 
 def test_stream_releases_slot(make_settings):
-    from fastapi.testclient import TestClient
-
     app = create_app(settings=make_settings(max_concurrency=1, max_queue=0), engine=FakeEngine())
     with TestClient(app) as client:
         for _ in range(3):  # would 429 on the 2nd call if the slot leaked

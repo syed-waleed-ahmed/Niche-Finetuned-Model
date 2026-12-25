@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.4.7] - 2026-12-25
+
 ### Fixed
 
 - An answer lists as `sources` only the documentation passages that are in the prompt.
@@ -28,6 +30,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   that breaks off, ends with an error event and counts in
   `assistant_generation_errors_total`. The part that had arrived was served as a complete
   answer.
+- `SECURITY.md` names `fastembed` as the package that needs Pillow, and says when the fix
+  for the accepted Pillow advisory (GHSA-rr9w-vmjp-9cg9) is due.
 
 ## [2.4.6] - 2026-12-24
 
@@ -661,7 +665,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...HEAD
+[2.4.7]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.4...v2.4.5
 [2.4.4]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.3...v2.4.4

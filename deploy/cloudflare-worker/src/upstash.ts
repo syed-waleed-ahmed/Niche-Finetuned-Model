@@ -20,10 +20,11 @@ export interface RedisClient {
 export type FetchLike = (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
 
 export function createUpstashClient(
+  /** `url` without a trailing slash, as `loadConfig` returns it. */
   options: { url: string; token: string; timeoutMs: number },
   fetchFn: FetchLike,
 ): RedisClient {
-  const endpoint = `${options.url.replace(/\/+$/, "")}/pipeline`;
+  const endpoint = `${options.url}/pipeline`;
   return {
     async pipeline(commands) {
       if (commands.length === 0) return [];

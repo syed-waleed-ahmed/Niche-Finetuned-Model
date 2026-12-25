@@ -6,4 +6,4 @@ framework, packaged as an installable, testable, and containerizable inference s
 
 __all__ = ["__version__"]
 
-__version__ = "2.4.7"
+__version__ = "2.4.8"

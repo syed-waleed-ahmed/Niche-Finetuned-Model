@@ -1,7 +1,7 @@
 # Implementation status
 
 What runs in the live deployment and what is optional. Last updated 2026-12-25, for
-version 2.4.7. What each release changed is in the [changelog](../CHANGELOG.md).
+version 2.4.8. What each release changed is in the [changelog](../CHANGELOG.md).
 
 ## What is live
 

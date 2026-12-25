@@ -271,10 +271,6 @@ class Settings(BaseSettings):
     def has_trained_adapter(self) -> bool:
         return (self.output_dir / "adapter_config.json").is_file()
 
-    @property
-    def auth_enabled(self) -> bool:
-        return bool(self.api_key or self.database_url)
-
 
 @lru_cache
 def get_settings() -> Settings:

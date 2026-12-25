@@ -31,16 +31,12 @@ def merge_adapter(settings: Settings, out_dir: Path) -> Path:
     from peft import PeftModel
     from transformers import AutoModelForCausalLM, AutoTokenizer
 
-    from ._compat import dtype_kwargs
-
     adapter_dir = resolve_adapter_dir(settings)
     if adapter_dir is None:
         raise FileNotFoundError("No adapter to merge; train one or set ADAPTER_REPO_ID")
     log.info("Merging %s into %s", adapter_dir, settings.base_model_name)
     # fp16 halves the artifact; GGUF conversion re-quantizes anyway.
-    base = AutoModelForCausalLM.from_pretrained(
-        settings.base_model_name, **dtype_kwargs(torch.float16)
-    )
+    base = AutoModelForCausalLM.from_pretrained(settings.base_model_name, dtype=torch.float16)
     merged = PeftModel.from_pretrained(base, str(adapter_dir)).merge_and_unload()
     out_dir.mkdir(parents=True, exist_ok=True)
     merged.save_pretrained(str(out_dir), safe_serialization=True)

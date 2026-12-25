@@ -98,9 +98,6 @@ class Engine(Protocol):
     @property
     def load_state(self) -> LoadState: ...
 
-    @property
-    def load_error(self) -> str | None: ...
-
     def load(self) -> None: ...
 
     def start_background_load(self) -> None: ...
@@ -155,7 +152,6 @@ class BaseEngine:
         self.model_id = model_id
         self._uses_adapter = False
         self._state: LoadState = "idle"
-        self._error: str | None = None
         self._load_lock = threading.Lock()
 
     # -- lifecycle -------------------------------------------------------
@@ -170,10 +166,6 @@ class BaseEngine:
     @property
     def load_state(self) -> LoadState:
         return self._state
-
-    @property
-    def load_error(self) -> str | None:
-        return self._error
 
     def load(self) -> None:
         """Load weights exactly once (thread-safe, idempotent).
@@ -192,11 +184,9 @@ class BaseEngine:
                 self._load_impl()
             except Exception as exc:
                 self._state = "failed"
-                self._error = str(exc) or exc.__class__.__name__
                 log.exception("Failed to load model (%s backend)", self.backend)
-                raise ModelNotReadyError(self._error) from exc
+                raise ModelNotReadyError(str(exc) or exc.__class__.__name__) from exc
             self._state = "ready"
-            self._error = None
             log.info(
                 "Model ready (backend=%s, model=%s, adapter=%s) in %.1fs",
                 self.backend,
@@ -214,7 +204,7 @@ class BaseEngine:
             try:
                 self.load()
             except ModelNotReadyError:
-                pass  # recorded in load_state / load_error
+                pass  # load() has logged it, and load_state is "failed"
 
         threading.Thread(target=_run, name="model-load", daemon=True).start()
 

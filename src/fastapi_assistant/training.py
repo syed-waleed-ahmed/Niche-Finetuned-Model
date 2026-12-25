@@ -26,7 +26,6 @@ from transformers import (
     set_seed,
 )
 
-from ._compat import dtype_kwargs, warmup_kwargs
 from .config import Settings, get_settings
 from .data import load_raw_dataset, tokenize_dataset
 from .logging_config import configure_logging
@@ -53,7 +52,7 @@ def prepare_model_and_tokenizer(settings: Settings):
     model: Any = AutoModelForCausalLM.from_pretrained(
         settings.base_model_name,
         device_map="auto" if torch.cuda.is_available() else None,
-        **dtype_kwargs(load_dtype),
+        dtype=load_dtype,
     )
     # Disable KV cache during training (incompatible with gradient checkpointing
     # and unnecessary for the forward/backward pass).
@@ -104,7 +103,7 @@ def train(settings: Settings | None = None) -> dict:
         num_train_epochs=settings.num_epochs,
         learning_rate=settings.learning_rate,
         lr_scheduler_type="cosine",
-        **warmup_kwargs(0.03),
+        warmup_steps=0.03,  # below 1: a share of all steps
         weight_decay=0.0,
         fp16=fp16,
         bf16=bf16,

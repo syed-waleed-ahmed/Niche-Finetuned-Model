@@ -15,7 +15,7 @@ def test_defaults():
     assert settings.model_temperature == pytest.approx(0.4)
     assert settings.lora_target_modules[:4] == ["q_proj", "k_proj", "v_proj", "o_proj"]
     assert settings.engine_backend == "transformers"
-    assert settings.auth_enabled is False
+    assert settings.api_key is None and settings.database_url is None
 
 
 def test_env_override(monkeypatch):
@@ -67,7 +67,7 @@ def test_optional_secret_placeholders_mean_unset():
         settings = Settings(_env_file=None, database_url=value, sentry_dsn=value, api_key="k")
         assert settings.database_url is None
         assert settings.sentry_dsn is None
-        assert settings.auth_enabled is True
+        assert settings.api_key == "k"
     real = Settings(_env_file=None, database_url="postgresql://u:p@h/db")
     assert real.database_url == "postgresql://u:p@h/db"
 

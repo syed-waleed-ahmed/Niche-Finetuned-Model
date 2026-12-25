@@ -47,7 +47,8 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
   return Math.min(max, Math.max(min, n));
 }
 
-function normalizeBaseUrl(value: unknown): string {
+/** Without trailing slashes, or "" when it is not an absolute http(s) URL. */
+export function normalizeBaseUrl(value: unknown): string {
   if (typeof value !== "string") return "";
   const trimmed = value.trim().replace(/\/+$/, "");
   return /^https?:\/\//i.test(trimmed) ? trimmed : "";

@@ -409,8 +409,8 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
    - builds `web/` and deploys the Worker with its static assets (`deploy-edge`);
    - runs the k6 smoke test through the edge (`smoke-edge`).
 
-   Merges that change only `**.md`, `docs/**`, `eval/**`, `graphify-out/**` or
-   `tests/load/**` do not trigger it.
+   Merges that change only `**.md`, `docs/**`, `eval/**` or `tests/load/**` do not
+   trigger it.
 2. Watch it: `gh run list --workflow release.yml --limit 3`, then `gh run watch <id>`.
 3. Verify with [the checks](#checking-the-edge-and-the-origin).
 

@@ -76,7 +76,7 @@ Since #15, `deploy-edge` and `smoke-edge` run on every Release (first success: r
 ## Release workflow stages
 
 `.github/workflows/release.yml` runs on every push to `main` (skipped when every
-changed file is Markdown or under `docs/`, `graphify-out/`, `eval/` or `tests/load/`)
+changed file is Markdown or under `docs/`, `eval/` or `tests/load/`)
 and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelled).
 
 | Job | Runs when | What it does | Gate |

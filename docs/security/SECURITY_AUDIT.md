@@ -243,7 +243,7 @@ deploys the Worker on every run (F-10), so edge fixes no longer need a manual de
 | F-16 | P3 | Public probes | Accepted | Low sensitivity; needed for uptime checks |
 | F-17 | P3 | Legacy entry points | Accepted | Kept for backward compatibility |
 | F-18 | P3 | CORS allows any origin | Accepted | Header authentication, never cookies, so no CSRF exposure |
-| F-19 | P3 | `graphify-out/` tracked | Accepted | Deliberate; excluded from the Docker build context |
+| F-19 | P3 | `graphify-out/` tracked | Fixed (2.3.0) | The generated files are no longer in the repository |
 
 **Fixed during this pass, from the performance probes.** Cloud Run's front end
 answered part of a 6-request burst with plain-text `429 Rate exceeded.` and no

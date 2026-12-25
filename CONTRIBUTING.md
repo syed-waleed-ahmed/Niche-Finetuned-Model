@@ -125,8 +125,7 @@ pre-commit run --all-files    # run them once over the whole tree
 ```
 
 The first run takes longer: pre-commit builds the hook environments, including
-gitleaks. The whitespace fixers deliberately skip `data/*.jsonl`, `eval/` and
-`graphify-out/`.
+gitleaks. The whitespace fixers deliberately skip `data/*.jsonl` and `eval/`.
 
 ## Dependencies
 

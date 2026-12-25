@@ -13,7 +13,6 @@ env
 htmlcov
 .cache
 outputs
-graphify-out
 tests
 docs
 deploy

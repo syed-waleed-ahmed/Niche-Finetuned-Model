@@ -116,13 +116,16 @@ closed with a pointer to this section.
 ### GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940): Pillow 13.0.0
 
 - **What:** integer division or modulo in `PIL.ImageMath` can raise a hardware
-  exception in Pillow 13.0.0 and earlier. No fixed release exists.
-- **Why it is present:** `huggingface-hub` and `onnxruntime` depend on Pillow, so the
+  exception in Pillow 13.0.0 and earlier. The fix is merged upstream
+  ([python-pillow/Pillow#10641](https://github.com/python-pillow/Pillow/pull/10641)) but
+  not released yet; the next release, 13.1.0, is planned for 2 January 2027.
+- **Why it is present:** `fastembed` depends on Pillow for its image models, so the
   serving lock (`requirements/serve.txt`) includes it.
-- **Why it is accepted:** the service handles text only and never calls `ImageMath`,
-  so the vulnerable code path is not reachable.
-- **How it is tracked:** the same `pip-audit` job ignores this one advisory ID. The
-  exception will be removed when Pillow ships a fix, which Dependabot will propose.
+- **Why it is accepted:** the service embeds text only, takes no images and never calls
+  `ImageMath`, so the vulnerable code path is not reachable.
+- **How it is tracked:** the same `pip-audit` job ignores this one advisory, by its GHSA
+  and CVE IDs, and the Dependabot alert stays open. The exception will be removed with
+  the update to the fixed release, which Dependabot will propose.
 
 ### Other accepted findings
 

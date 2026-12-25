@@ -24,6 +24,7 @@ import argparse
 import json
 import os
 import sys
+from contextlib import closing
 from pathlib import Path
 
 from .config import get_settings
@@ -315,16 +316,14 @@ def _store(settings):
 
 
 def _db(args, settings) -> int:
-    store = _store(settings)
-    applied = store.migrate()
+    with closing(_store(settings)) as store:
+        applied = store.migrate()
     print("Applied: " + (", ".join(applied) if applied else "nothing (up to date)"))
-    store.close()
     return 0
 
 
 def _keys(args, settings) -> int:
-    store = _store(settings)
-    try:
+    with closing(_store(settings)) as store:
         if args.keys_command == "create":
             key, record = store.create_key(args.name)
             print(f"Created key {record.prefix}... for {record.name!r} (id {record.id}).")
@@ -335,8 +334,6 @@ def _keys(args, settings) -> int:
                 print(f"{r.id:>5}  {r.prefix}...  {'active ' if r.active else 'revoked'}  {r.name}")
         elif args.keys_command == "revoke":
             print(f"Revoked {store.revoke_key(args.prefix)} key(s)")
-    finally:
-        store.close()
     return 0
 
 

@@ -20,6 +20,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - Each entry of `sources` in the `/generate` response has a `number`: the number of the
   passage in the prompt, which the answer may refer to as `[1]`.
 
+### Changed
+
+- Questions and ideas are issues now, as Discussions is switched off. What `SUPPORT.md`
+  said is part of `CONTRIBUTING.md`, and the roadmap is in `docs/project/roadmap.md`.
+
 ### Fixed
 
 - The web UI shows the sources with these numbers. It counted them itself, so a passage of

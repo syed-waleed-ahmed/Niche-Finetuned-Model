@@ -279,7 +279,7 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - **Retrieval through the training `context` slot, opt-in by default.** RAG uses the
   exact layout the model saw for context examples, and its effect is measured by
   `eval --rag`, not assumed. On the base model it raised keyword recall (+0.08) but
-  lowered code validity (-0.14) and added about 60% latency, so it ships opt-in per
+  lowered code validity (-0.13) and added about 60% latency, so it ships opt-in per
   request until a release shows a net gain.
 - **App factory with injected engine/store/retriever.** The full HTTP surface is
   tested without a model, database, or network.

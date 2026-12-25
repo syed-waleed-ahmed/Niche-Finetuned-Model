@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.4.8] - 2026-12-25
+
 ### Added
 
 - Each entry of `sources` in the `/generate` response has a `number`: the number of the
@@ -688,7 +690,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...HEAD
+[2.4.8]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.5...v2.4.6
 [2.4.5]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.4...v2.4.5

@@ -15,6 +15,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current
+  scorer measures it, -0.13, like the README and the model card. It still had -0.14, the
+  figure of the earlier scorer.
+
 ## [2.4.8] - 2026-12-25
 
 ### Added

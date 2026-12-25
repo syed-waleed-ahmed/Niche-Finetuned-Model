@@ -135,7 +135,7 @@ Middleware order was confirmed by building the app and reading
 | 9. Token budget | `service.fit` runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
 | 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full: 429; wait expired: 503. Both use type `overloaded` and a `Retry-After` from a moving average of service time. | `admission.py`, `api.py` `admission_error` |
 | 11. Generation | Runs in a worker thread holding the slot. `GENERATION_TIMEOUT_S` (60 s on Cloud Run, 120 s default) is checked per token and ends the answer with `finish_reason` `length` on the OpenAI API (`timeout` internally). A JSON answer that was cut off this way carries `Cache-Control: no-store`. | `service.py`, `engines/base.py` `Deadline` |
-| 12. Response | Non-streaming: JSON `chat.completion`; usage recorded in a background task. Streaming: see section 5. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
+| 12. Response | Non-streaming: JSON `chat.completion`. Streaming: see section 5. Usage is recorded in a background task after the response, so a slow write delays neither the client nor the next request. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
 
 A request that arrives while the model is still loading waits inside step 9:
 `count_prompt_tokens` calls `load()`, which blocks on the load lock until the weights
@@ -191,7 +191,8 @@ edge, clients receive those as the normalised edge errors in the table above.
   passes the origin's body through unbuffered (`src/proxy.ts`).
 - The origin acquires the admission slot, then returns a `StreamingResponse`. The
   first chunk is `{"role": "assistant"}`, then one chunk per token, a final chunk with
-  `finish_reason`, and `data: [DONE]` (`api.py`).
+  `finish_reason`, and `data: [DONE]` (`api.py`). The slot is released as soon as the
+  engine has finished, before the final chunk is sent.
 - A failure after the 200 is reported in-band: `{"error": {"type":
   "invalid_request_error", "code": "context_length_exceeded"}}` (the backstop in
   `engines/llamacpp_engine.py` `_context_errors`) or `{"error": {"type":

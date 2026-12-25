@@ -30,6 +30,14 @@ def _finish(value: str | None) -> FinishReason:
     return "length" if value == "length" else "stop"
 
 
+def _upstream_error(error: object) -> RuntimeError:
+    """An error that the upstream reported after it had answered 200.
+
+    The text is for the log: the HTTP layer answers clients with a fixed message.
+    """
+    return RuntimeError(f"The upstream server reported an error: {error}")
+
+
 class RemoteEngine(BaseEngine):
     backend = "remote"
 
@@ -92,6 +100,8 @@ class RemoteEngine(BaseEngine):
         )
         resp.raise_for_status()
         body = resp.json()
+        if body.get("error"):
+            raise _upstream_error(body["error"])
         choice = body["choices"][0]
         usage = body.get("usage") or {}
         return GenerationResult(
@@ -119,12 +129,17 @@ class RemoteEngine(BaseEngine):
                 if deadline.expired():
                     finish = deadline.reason
                     break
+                if line.startswith("error:"):  # how older llama.cpp servers report one
+                    raise _upstream_error(line[6:].strip())
                 if not line.startswith("data:"):
                     continue
                 data = line[5:].strip()
                 if data == "[DONE]":
+                    finish = finish or "stop"
                     break
                 chunk = json.loads(data)
+                if chunk.get("error"):
+                    raise _upstream_error(chunk["error"])
                 if not chunk.get("choices"):
                     continue
                 choice = chunk["choices"][0]
@@ -134,7 +149,9 @@ class RemoteEngine(BaseEngine):
                     yield StreamEvent(delta=delta)
                 if choice.get("finish_reason"):
                     finish = _finish(choice["finish_reason"])
-        yield StreamEvent(finish_reason=finish or "stop", completion_tokens=completion_tokens)
+        if finish is None:
+            raise RuntimeError("The upstream server's stream ended early, without [DONE]")
+        yield StreamEvent(finish_reason=finish, completion_tokens=completion_tokens)
 
     def close(self) -> None:
         self._client.close()

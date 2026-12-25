@@ -7,8 +7,10 @@ from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi.testclient import TestClient
 
 from fastapi_assistant.__main__ import build_parser
+from fastapi_assistant.api import create_app
 from fastapi_assistant.config import Settings
 from fastapi_assistant.datagen import DraftPair, check_draft, generate_dataset
 from fastapi_assistant.docs_corpus import DocChunk
@@ -17,6 +19,7 @@ from fastapi_assistant.engines.remote_engine import RemoteEngine
 from fastapi_assistant.export import manifest_env, release_manifest
 from fastapi_assistant.hub import latest_checkpoint_with_adapter, resolve_adapter_dir
 from fastapi_assistant.prompts import STOP_SEQUENCES, SYSTEM_PROMPT, normalize_chat
+from fastapi_assistant.storage import MemoryStore
 
 # -- adapter resolution ------------------------------------------------------------
 
@@ -199,22 +202,98 @@ def test_remote_engine_generate():
     assert engine.is_loaded
 
 
-def test_remote_engine_stream():
-    sse = (
-        'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n'
-        'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n'
-        'data: {"choices":[{"delta":{"content":"lo"},"finish_reason":"stop"}]}\n\n'
-        "data: [DONE]\n\n"
-    )
-
+def _remote_stream(sse: str) -> RemoteEngine:
     def handler(request):
         if request.url.path == "/v1/models":
             return httpx.Response(200, json={"data": []})
         return httpx.Response(200, text=sse, headers={"content-type": "text/event-stream"})
 
-    events = list(_remote(handler).stream([{"role": "user", "content": "q"}], GenerationParams()))
+    return _remote(handler)
+
+
+def test_remote_engine_stream():
+    engine = _remote_stream(
+        'data: {"choices":[{"delta":{"role":"assistant"}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"Hel"}}]}\n\n'
+        'data: {"choices":[{"delta":{"content":"lo"},"finish_reason":"stop"}]}\n\n'
+        "data: [DONE]\n\n"
+    )
+    events = list(engine.stream([{"role": "user", "content": "q"}], GenerationParams()))
     assert "".join(e.delta for e in events) == "Hello"
     assert events[-1].finish_reason == "stop" and events[-1].completion_tokens == 2
+
+
+_TEXT = 'data: {"choices":[{"delta":{"content":"Hello"}}]}\n\n'
+_ERROR = '{"error":{"message":"engine died","type":"InternalServerError","code":500}}'
+_DONE = "data: [DONE]\n\n"
+
+
+@pytest.mark.parametrize(
+    ("end", "message"),
+    [
+        (f"data: {_ERROR}\n\n{_DONE}", "engine died"),  # vLLM
+        (f"event: error\ndata: {_ERROR}\n\n", "engine died"),
+        (f'error: {{"message":"engine died"}}\n\n{_DONE}', "engine died"),  # older llama.cpp
+        ("", "ended early"),
+    ],
+    ids=["error-chunk", "error-event", "error-line", "cut-off"],
+)
+def test_remote_engine_stream_that_fails_halfway(end, message):
+    stream = _remote_stream(_TEXT + end).stream(
+        [{"role": "user", "content": "q"}], GenerationParams()
+    )
+    assert next(stream).delta == "Hello"
+    with pytest.raises(RuntimeError, match=message):
+        next(stream)
+
+
+@pytest.mark.parametrize(
+    "end",
+    [
+        _DONE,  # no finish reason
+        'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n',  # no [DONE]
+        'data: {"error":null,"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' + _DONE,
+    ],
+    ids=["no-finish-reason", "no-done", "null-error"],
+)
+def test_remote_engine_stream_with_a_normal_end(end):
+    engine = _remote_stream(_TEXT + end)
+    events = list(engine.stream([{"role": "user", "content": "q"}], GenerationParams()))
+    assert [(e.delta, e.finish_reason) for e in events] == [("Hello", None), ("", "stop")]
+
+
+@pytest.mark.parametrize("end", [f"data: {_ERROR}\n\n{_DONE}", ""], ids=["error-chunk", "cut-off"])
+def test_a_remote_failure_is_an_error_event(make_settings, caplog, end):
+    store = MemoryStore()
+    app = create_app(
+        settings=make_settings(public_demo=True), engine=_remote_stream(_TEXT + end), store=store
+    )
+    chat = {"messages": [{"role": "user", "content": "q"}], "stream": True}
+    with TestClient(app) as client:
+        native = client.post("/generate", json={"question": "q", "stream": True}).text
+        openai = client.post("/v1/chat/completions", json=chat).text
+        metrics = client.get("/metrics").text
+
+    assert native.endswith('event: error\ndata: {"message": "Generation failed"}\n\n')
+    assert "event: done" not in native
+    error = {"error": {"message": "Generation failed", "type": "server_error"}}
+    assert openai.endswith(f"data: {json.dumps(error)}\n\ndata: [DONE]\n\n")
+    assert '"finish_reason": "stop"' not in openai
+    # The operator sees the reason, the client does not.
+    assert "engine died" not in native + openai
+    assert ("engine died" in caplog.text) == bool(end)
+    assert "assistant_generation_errors_total 2.0" in metrics
+    assert store.usage == []
+
+
+def test_remote_engine_generate_reports_the_upstream_error():
+    def handler(request):
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": []})
+        return httpx.Response(200, text=_ERROR)
+
+    with pytest.raises(RuntimeError, match="engine died"):
+        _remote(handler).generate([{"role": "user", "content": "q"}], GenerationParams())
 
 
 def test_remote_engine_unreachable_is_not_ready():

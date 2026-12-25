@@ -279,7 +279,8 @@ def run_eval(
         started = time.perf_counter()
         context = item.input or None
         if retriever is not None:
-            docs = format_context(retriever.retrieve(item.instruction, rag_top_k), rag_max_chars)
+            passages = retriever.retrieve(item.instruction, rag_top_k)
+            docs, _ = format_context(passages, rag_max_chars)
             context = "\n\n".join(part for part in (item.input, docs) if part) or None
         generated = engine.generate(build_messages(item.instruction, context), params)
         result = score_answer(item, generated.text, execute_code=execute_code)

@@ -15,6 +15,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Added
+
+- The README links the demo video, a silent film of the live demo.
+
 ### Fixed
 
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current

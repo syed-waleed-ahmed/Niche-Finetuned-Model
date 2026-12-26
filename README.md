@@ -14,6 +14,7 @@ evaluation gates.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Live demo](https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev) ·
+[Demo video](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo) ·
 [Documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
@@ -197,6 +198,12 @@ between the native `/generate` API and the OpenAI-compatible multi-turn
 `/v1/chat/completions`, and toggles streaming and retrieval. A code panel turns the
 current question into copyable curl, Python and JavaScript requests. It has light and
 dark themes, works on phones (the panel becomes a drawer), and meets WCAG AA contrast.
+
+[![Play the demo video of FastAPI Niche Assistant](docs/assets/demo-video.jpg)](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo)
+
+The live demo as a [silent video of 28 seconds](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo):
+a question, the answer as the model writes it (played about 1.7 times faster), the code
+to copy, and the time it took.
 
 ```bash
 cd web

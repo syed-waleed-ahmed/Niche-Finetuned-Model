@@ -1,0 +1,292 @@
+.rail {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--chrome);
+}
+
+.rail__brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 9px;
+  height: var(--bar);
+  padding: 0 8px 0 16px;
+}
+
+.rail__name {
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.005em;
+  white-space: nowrap;
+}
+
+.rail__close {
+  margin-left: auto;
+}
+
+.rail__top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 4px 12px 12px;
+}
+
+.rail__new {
+  justify-content: flex-start;
+  padding: 0 8px 0 10px;
+}
+
+.rail__new .keys {
+  margin-left: auto;
+}
+
+.search {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.search > .icon {
+  position: absolute;
+  left: 11px;
+  color: var(--fg-muted);
+  pointer-events: none;
+}
+
+.search .search__input {
+  padding: 0 8px 0 33px;
+  appearance: none;
+}
+
+.search__input::-webkit-search-cancel-button {
+  display: none;
+}
+
+.search .keys {
+  position: absolute;
+  right: 9px;
+  pointer-events: none;
+}
+
+.search:focus-within .keys {
+  display: none;
+}
+
+.search__clear {
+  position: absolute;
+  right: 2px;
+  width: 30px;
+  min-height: 30px;
+}
+
+.rail__list {
+  /* The containing block for visually hidden text, which would otherwise escape the
+     clipping of this scroller and stretch the page. */
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  padding: 0 8px 12px;
+  overflow-y: auto;
+  scrollbar-color: var(--control-border) transparent;
+  scrollbar-width: thin;
+}
+
+.rail__group {
+  padding: 10px 8px 4px;
+  color: var(--fg-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.rail__empty {
+  padding: 8px;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+.chat-row {
+  position: relative;
+  border-radius: 6px;
+}
+
+.chat-row:hover {
+  background: var(--hover);
+}
+
+.chat-row--current,
+.chat-row--current:hover {
+  background: var(--soft);
+}
+
+.chat-row__open {
+  display: block;
+  width: 100%;
+  min-height: max(34px, var(--tap));
+  padding: 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.chat-row__open:focus-visible {
+  outline-offset: -2px;
+}
+
+.chat-row--current .chat-row__open {
+  font-weight: 550;
+}
+
+.chat-row__title,
+.chat-row__excerpt {
+  display: block;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.chat-row__excerpt {
+  color: var(--fg-muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+
+.chat-row:hover .chat-row__title,
+.chat-row:focus-within .chat-row__title {
+  margin-right: 28px;
+}
+
+/* The mark of an answer being written, for a chat that may not be on screen. */
+.chat-row__running {
+  position: absolute;
+  top: calc(max(34px, var(--tap)) / 2 - 8px);
+  right: 12px;
+  display: flex;
+}
+
+.chat-row__title:has(+ .chat-row__running) {
+  margin-right: 20px;
+}
+
+.chat-row:hover .chat-row__running,
+.chat-row:focus-within .chat-row__running {
+  right: 36px;
+}
+
+.chat-row:hover .chat-row__title:has(+ .chat-row__running),
+.chat-row:focus-within .chat-row__title:has(+ .chat-row__running) {
+  margin-right: 46px;
+}
+
+.chat-row mark {
+  background: none;
+  color: var(--accent-strong);
+  font-weight: 650;
+}
+
+.chat-row__menu {
+  position: absolute;
+  top: 1px;
+  right: 2px;
+  opacity: 0;
+}
+
+.chat-row__menu .menu__button {
+  width: var(--tap);
+  min-height: var(--tap);
+}
+
+.chat-row:hover .chat-row__menu,
+.chat-row:focus-within .chat-row__menu,
+.chat-row__menu[data-open] {
+  opacity: 1;
+}
+
+
+/* Without a pointer to hover with, the menu button is always there. */
+@media (hover: none) {
+  .chat-row__menu {
+    opacity: 1;
+  }
+
+  .chat-row .chat-row__title {
+    margin-right: 36px;
+  }
+
+  .chat-row .chat-row__running {
+    right: 46px;
+  }
+
+  .chat-row .chat-row__title:has(+ .chat-row__running) {
+    margin-right: 56px;
+  }
+}
+
+.rail__foot {
+  flex: none;
+  padding: 10px 8px;
+  padding-bottom: max(8px, env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+
+.rail__note {
+  padding: 0 8px;
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.rail__note--warn {
+  color: var(--warn);
+  font-weight: 550;
+}
+
+.rail__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 16px;
+  padding: 6px 8px;
+  font-size: 13px;
+}
+
+.rail__links a {
+  color: var(--fg-muted);
+  text-decoration: none;
+}
+
+.rail__links a:hover {
+  color: var(--fg);
+  text-decoration: underline;
+}
+
+.rail__actions {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.rail__settings {
+  margin-right: auto;
+  padding: 0 8px;
+}
+
+@media (pointer: coarse) {
+  .rail__links {
+    gap: 0;
+    padding: 0;
+  }
+
+  .rail__links a {
+    padding: 11px 8px;
+  }
+
+  .rail__shortcuts {
+    display: none;
+  }
+}

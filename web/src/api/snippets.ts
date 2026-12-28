@@ -1,19 +1,22 @@
 /**
- * Copyable client snippets generated from the current question and settings.
+ * Copyable client code for a question and the settings it is asked with.
  * The API key is always a placeholder: the real key never leaves the browser.
  */
 
-export type EndpointMode = "generate" | "chat";
+import {
+  MODEL_ID,
+  chatRequest,
+  endpointPath,
+  generateRequest,
+  type AnswerSettings,
+} from "./requests";
+import type { ChatMessage } from "./types";
 
-export interface SnippetInput {
+export interface SnippetInput extends AnswerSettings {
   baseUrl: string;
   question: string;
-  mode: EndpointMode;
-  stream: boolean;
-  temperature: number;
-  topP: number;
-  maxNewTokens: number;
-  useRetrieval: boolean | null;
+  /** The turns sent before the question in conversation mode. */
+  history?: ChatMessage[];
 }
 
 const PLACEHOLDER_QUESTION = "How do I return a 201 from a POST endpoint?";
@@ -22,36 +25,14 @@ function question(input: SnippetInput): string {
   return input.question.trim() || PLACEHOLDER_QUESTION;
 }
 
-export function nativeBody(input: SnippetInput): Record<string, unknown> {
-  const body: Record<string, unknown> = {
-    question: question(input),
-    temperature: input.temperature,
-    top_p: input.topP,
-    max_new_tokens: input.maxNewTokens,
-  };
-  if (input.stream) body["stream"] = true;
-  if (input.useRetrieval !== null) body["use_retrieval"] = input.useRetrieval;
-  return body;
+function messages(input: SnippetInput): ChatMessage[] {
+  return [...(input.history ?? []), { role: "user", content: question(input) }];
 }
 
-export function chatBody(input: SnippetInput): Record<string, unknown> {
-  const body: Record<string, unknown> = {
-    model: "fastapi-assistant",
-    messages: [{ role: "user", content: question(input) }],
-    temperature: input.temperature,
-    top_p: input.topP,
-    max_tokens: input.maxNewTokens,
-  };
-  if (input.stream) body["stream"] = true;
-  return body;
-}
-
-export function endpointPath(mode: EndpointMode): string {
-  return mode === "generate" ? "/generate" : "/v1/chat/completions";
-}
-
-function bodyFor(input: SnippetInput): Record<string, unknown> {
-  return input.mode === "generate" ? nativeBody(input) : chatBody(input);
+function bodyFor(input: SnippetInput): object {
+  return input.mode === "generate"
+    ? generateRequest(question(input), input)
+    : chatRequest(messages(input), input);
 }
 
 export function curlSnippet(input: SnippetInput): string {
@@ -105,8 +86,8 @@ export function pythonOpenAISnippet(input: SnippetInput): string {
     "",
   ];
   const args = [
-    '    model="fastapi-assistant",',
-    `    messages=[{"role": "user", "content": ${JSON.stringify(question(input))}}],`,
+    `    model="${MODEL_ID}",`,
+    `    messages=${toPython(messages(input), 1)},`,
     `    temperature=${input.temperature},`,
     `    top_p=${input.topP},`,
     `    max_tokens=${input.maxNewTokens},`,
@@ -167,7 +148,12 @@ export function toPython(value: unknown, indent = 0): string {
   if (typeof value === "boolean") return value ? "True" : "False";
   if (typeof value === "number") return String(value);
   if (typeof value === "string") return JSON.stringify(value);
-  if (Array.isArray(value)) return `[${value.map((v) => toPython(v, indent)).join(", ")}]`;
+  if (Array.isArray(value)) {
+    if (value.length < 2 || typeof value[0] !== "object") {
+      return `[${value.map((v) => toPython(v, indent)).join(", ")}]`;
+    }
+    return `[\n${value.map((v) => `${pad}${toPython(v, indent + 1)},\n`).join("")}${close}]`;
+  }
   const entries = Object.entries(value as Record<string, unknown>);
   if (entries.length === 0) return "{}";
   const body = entries

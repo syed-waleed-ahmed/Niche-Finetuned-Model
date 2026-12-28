@@ -1,7 +1,9 @@
 import { vi } from "vitest";
 
 import type { HealthResponse } from "../src/api/types";
-import { NARROW_QUERY } from "../src/hooks/useMediaQuery";
+import { DEFAULT_ANSWER_SETTINGS } from "../src/api/requests";
+import { COMPACT_QUERY, NARROW_QUERY } from "../src/hooks/useMediaQuery";
+import { newAnswer, type Answer, type Chat } from "../src/state/chat";
 
 export type Handler = (url: string, init: RequestInit) => Response | Promise<Response>;
 
@@ -40,10 +42,10 @@ export function tokenEvent(text: string): string {
   return `event: token\ndata: ${JSON.stringify({ delta: text })}\n\n`;
 }
 
-export function doneEvent(requestId: string): string {
+export function doneEvent(requestId: string, finishReason = "stop", tokens = 12): string {
   return `event: done\ndata: ${JSON.stringify({
-    finish_reason: "stop",
-    usage: { prompt_tokens: 40, completion_tokens: 12, total_tokens: 52 },
+    finish_reason: finishReason,
+    usage: { prompt_tokens: 40, completion_tokens: tokens, total_tokens: 40 + tokens },
     sources: [
       {
         url: "https://fastapi.tiangolo.com/tutorial/response-status-code/",
@@ -54,6 +56,55 @@ export function doneEvent(requestId: string): string {
     request_id: requestId,
     model_version: "v2026.11.12",
   })}\n\n`;
+}
+
+/** A whole streamed answer, as `POST /generate` sends it. */
+export function streamed(text: string, requestId = "req", done = doneEvent(requestId)): Response {
+  return sse([tokenEvent(text), ": complete\n\n", done], {
+    "x-request-id": requestId,
+  });
+}
+
+/** A streamed answer that the test writes piece by piece, and that can be aborted. */
+export function openStream(init: RequestInit) {
+  const encoder = new TextEncoder();
+  let controller: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+  });
+  init.signal?.addEventListener("abort", () =>
+    controller.error(new DOMException("aborted", "AbortError")),
+  );
+  return {
+    response: new Response(body, { headers: { "content-type": "text/event-stream" } }),
+    write: (chunk: string) => controller.enqueue(encoder.encode(chunk)),
+    end: () => controller.close(),
+  };
+}
+
+export function answered(question: string, content: string, extra: Partial<Answer> = {}): Answer {
+  return {
+    ...newAnswer(question, DEFAULT_ANSWER_SETTINGS, 1000),
+    content,
+    status: "done",
+    finishReason: "stop",
+    finishedAt: 2000,
+    ...extra,
+  };
+}
+
+/** A chat with one version per answer. */
+export function chatOf(id: string, answers: Answer[], extra: Partial<Chat> = {}): Chat {
+  return {
+    id,
+    title: answers[0]?.question ?? "",
+    createdAt: 1000,
+    updatedAt: 1000,
+    exchanges: answers.map((answer, i) => ({ id: `${id}-${i}`, versions: [answer], shown: 0 })),
+    ...extra,
+  };
 }
 
 /** Stub fetch with one handler per URL; returns every call made. */
@@ -87,13 +138,14 @@ export function memoryStorage(): Storage {
   };
 }
 
-/** jsdom has no matchMedia; emulate a narrow (drawer) or wide viewport. */
-export function setViewport(width: "narrow" | "wide") {
+/** Emulate the width of the window. "compact" has room for one side panel only. */
+export function setViewport(width: "narrow" | "compact" | "wide") {
+  const matching = { narrow: [NARROW_QUERY, COMPACT_QUERY], compact: [COMPACT_QUERY], wide: [] }[width];
   Object.defineProperty(window, "matchMedia", {
     configurable: true,
     writable: true,
     value: (query: string) => ({
-      matches: width === "narrow" && query === NARROW_QUERY,
+      matches: (matching as string[]).includes(query),
       media: query,
       onchange: null,
       addEventListener: () => undefined,
@@ -103,8 +155,4 @@ export function setViewport(width: "narrow" | "wide") {
       dispatchEvent: () => false,
     }),
   });
-}
-
-export function resetViewport() {
-  Reflect.deleteProperty(window, "matchMedia");
 }

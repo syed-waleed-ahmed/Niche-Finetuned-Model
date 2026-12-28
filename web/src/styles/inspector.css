@@ -1,0 +1,125 @@
+.inspector {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  background: var(--chrome);
+}
+
+.inspector__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: var(--bar);
+  padding: 0 8px 0 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.inspector__title {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.inspector__body {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 24px;
+  min-height: 0;
+  padding: 16px 18px 24px;
+  overflow-y: auto;
+  scrollbar-color: var(--control-border) transparent;
+  scrollbar-width: thin;
+}
+
+/* Which answer this is about. */
+.inspector__question {
+  display: -webkit-box;
+  flex: none;
+  overflow: hidden;
+  color: var(--fg-muted);
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+
+.block__title {
+  font-size: 14px;
+  font-weight: 650;
+  line-height: 1.4;
+}
+
+.sources {
+  border-top: 1px solid var(--border);
+}
+
+.source {
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.source__number,
+.source__score {
+  color: var(--fg-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.source__title {
+  text-decoration: none;
+}
+
+.source__title:hover {
+  text-decoration: underline;
+}
+
+.source__url {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.block .tabs {
+  flex-wrap: wrap;
+  margin: 0 -9px;
+}
+
+.request-code .codeblock {
+  margin: 0;
+}
+
+.request-code pre {
+  max-height: 420px;
+  overflow-y: auto;
+  font-size: 13px;
+}
+
+/* A finger needs more than one line of text: there the whole row opens the source. */
+@media (pointer: coarse) {
+  .source {
+    position: relative;
+  }
+
+  .source__title::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+  }
+}

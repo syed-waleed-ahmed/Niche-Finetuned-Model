@@ -6,10 +6,10 @@ interface Props {
   text: string;
   /** Accessible name when the visible label alone is ambiguous ("Copy code"). */
   ariaLabel?: string;
-  className?: string;
+  iconOnly?: boolean;
 }
 
-export function CopyButton({ text, ariaLabel, className = "" }: Props) {
+export function CopyButton({ text, ariaLabel, iconOnly = false }: Props) {
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
 
   useEffect(() => {
@@ -31,12 +31,14 @@ export function CopyButton({ text, ariaLabel, className = "" }: Props) {
     <>
       <button
         type="button"
-        className={`btn btn--sm btn--quiet ${className}`}
+        className={`btn btn--sm btn--quiet ${iconOnly ? "btn--icon" : ""}`}
         onClick={() => void copy()}
         {...(ariaLabel ? { "aria-label": ariaLabel } : {})}
+        {...(iconOnly ? { title: ariaLabel ?? "Copy" } : {})}
       >
         {state === "copied" ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
-        {state === "copied" ? "Copied" : state === "failed" ? "Failed" : "Copy"}
+        {/* Success changes only the icon, so that the neighbours stay where they are. */}
+        {state === "failed" ? "Failed" : iconOnly ? null : "Copy"}
       </button>
       {/* A focused button's changed name is rarely read out, so announce the result. */}
       <span className="visually-hidden" aria-live="polite">

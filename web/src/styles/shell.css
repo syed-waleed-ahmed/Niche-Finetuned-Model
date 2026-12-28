@@ -1,0 +1,117 @@
+/* The page: the chat list, the chat, and the details of an answer when asked for. */
+.app {
+  display: flex;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app__rail {
+  flex: none;
+  width: var(--rail);
+  border-right: 1px solid var(--border);
+}
+
+.app__main {
+  display: grid;
+  flex: 1;
+  /* A column of its own, because an implicit one grows with a wide line of code. */
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-width: 0;
+}
+
+.app__inspector {
+  flex: none;
+  width: var(--inspector);
+  border-left: 1px solid var(--border);
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: var(--bar);
+  padding: 0 10px 0 16px;
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar > .btn:first-child {
+  margin: 0 4px 0 -8px;
+}
+
+.topbar__title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.topbar .rename {
+  max-width: 420px;
+}
+
+.topbar__end {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-left: auto;
+  padding-left: 12px;
+}
+
+.topbar__service {
+  padding: 0 10px;
+  font-weight: 500;
+}
+
+.chat {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  min-width: 0;
+  min-height: 0;
+}
+
+.dock {
+  padding: 8px var(--gutter) 0;
+  /* The same room for a scrollbar as in the transcript, so that both columns line up. */
+  overflow: hidden;
+  scrollbar-gutter: stable both-edges;
+  scrollbar-width: thin;
+}
+
+.dock__note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 12px;
+  max-width: var(--column);
+  margin: 0 auto 8px;
+  color: var(--fg-muted);
+  font-size: 14px;
+}
+
+@media (max-width: 559.98px) {
+  .topbar {
+    padding: 0 6px 0 14px;
+  }
+
+  .topbar__end {
+    padding-left: 4px;
+  }
+
+  .topbar__service {
+    min-width: var(--tap);
+  }
+
+  /* While all is well the version can wait: it is in the settings. */
+  .service--ok .service__version {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}

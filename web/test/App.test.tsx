@@ -4,156 +4,154 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
 import { STORAGE_KEY } from "../src/state/settings";
-import { EXAMPLE, HEALTH, doneEvent, install, json, sse } from "./helpers";
+import {
+  EXAMPLE,
+  HEALTH,
+  doneEvent,
+  install,
+  json,
+  openStream,
+  sse,
+  streamed,
+  tokenEvent,
+} from "./helpers";
+
+const field = () => screen.getByLabelText("Your FastAPI question");
+const answer = () => screen.getByRole("article", { name: "Answer" });
+const details = () => screen.getByRole("complementary", { name: "Answer details" });
+const body = (call: { init: RequestInit } | undefined) => JSON.parse(call?.init.body as string);
+
+/** Fail a test that logs an error, such as a React warning. */
+let errors: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test" }));
+  errors = vi.spyOn(console, "error");
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, apiKey: "fa_test" }));
 });
 
 afterEach(() => {
+  expect(errors).not.toHaveBeenCalled();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
 
-describe("App", () => {
-  it("streams an answer with sources and metadata, then records feedback", async () => {
+describe("asking a question", () => {
+  it("streams the answer and shows its sources and the numbers of its run", async () => {
     const calls = install({
       "/health": () => json(HEALTH),
       "/generate": () =>
-        sse(
-          [
-            'event: token\ndata: {"delta": "Set `status_code=201` on the decorator."}\n\n',
-            doneEvent("req-1"),
-          ],
-          { "x-request-id": "req-1", "x-cache": "BYPASS" },
-        ),
-      "/v1/feedback": () => json({ status: "recorded" }),
-    });
-    const user = userEvent.setup();
-    render(<App />);
-
-    expect(await screen.findByText("v2026.11.12", { selector: ".badge" })).toBeInTheDocument();
-
-    await user.type(screen.getByLabelText("Your FastAPI question"), "How do I return a 201?");
-    await user.keyboard("{Enter}");
-
-    expect(await screen.findByText("How do I return a 201?")).toBeInTheDocument();
-    const answer = await screen.findByLabelText("Assistant answer");
-    await waitFor(() => expect(within(answer).getByText(/on the decorator/)).toBeInTheDocument());
-    expect(within(answer).getByText("Response Status Code")).toBeInTheDocument();
-    expect(within(answer).getByText("40 in / 12 out")).toBeInTheDocument();
-    expect(within(answer).getByText("cache BYPASS")).toBeInTheDocument();
-
-    await user.click(within(answer).getByRole("button", { name: "Good answer" }));
-    expect(await within(answer).findByText("Thanks, recorded.")).toBeInTheDocument();
-
-    const feedback = calls.find((c) => c.url === "/v1/feedback");
-    expect(feedback).toBeDefined();
-    expect(JSON.parse(feedback?.init.body as string)).toEqual({ request_id: "req-1", rating: 1 });
-    expect(new Headers(feedback?.init.headers).get("x-api-key")).toBe("fa_test");
-
-    const generate = calls.find((c) => c.url === "/generate");
-    expect(JSON.parse(generate?.init.body as string)).toMatchObject({
-      question: "How do I return a 201?",
-      stream: true,
-      max_new_tokens: 256,
-    });
-  });
-
-  it("shows the API-key hint on 401 and sends no feedback controls", async () => {
-    install({
-      "/health": () => json(HEALTH),
-      "/generate": () => json({ detail: "Invalid API key" }, { status: 401 }),
-    });
-    const user = userEvent.setup();
-    render(<App />);
-
-    await user.click(screen.getByRole("button", { name: EXAMPLE }));
-
-    expect(await screen.findByText(/API key required: Invalid API key/)).toBeInTheDocument();
-    const answer = screen.getByLabelText("Assistant answer");
-    expect(within(answer).getByRole("alert")).toHaveTextContent("Invalid API key");
-    expect(within(answer).queryByRole("button", { name: "Good answer" })).toBeNull();
-  });
-
-  it("waits for Retry-After on 429 and then succeeds", async () => {
-    let attempts = 0;
-    install({
-      "/health": () => json(HEALTH),
-      "/generate": () => {
-        attempts += 1;
-        if (attempts === 1) {
-          return json({ detail: "Queue full" }, { status: 429, headers: { "retry-after": "1" } });
-        }
-        return sse(['event: token\ndata: {"delta": "After the wait."}\n\n', doneEvent("req-2")], {
-          "x-request-id": "req-2",
-        });
-      },
-    });
-    // The second of waiting passes when the test says so. On the real clock, a slow
-    // computer looks for the banner after it is gone.
-    vi.useFakeTimers({ shouldAdvanceTime: true });
-    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
-    render(<App />);
-
-    await user.click(screen.getByRole("button", { name: EXAMPLE }));
-
-    expect(await screen.findByRole("status")).toHaveTextContent(/at capacity/);
-    expect(attempts).toBe(1);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(await screen.findByText("After the wait.")).toBeInTheDocument();
-    expect(attempts).toBe(2);
-    expect(screen.queryByRole("status")).toBeNull();
-  });
-
-  it("shows when the edge's rate limit starts again", async () => {
-    const reset = Date.UTC(2026, 11, 25, 12, 1) / 1000;
-    install({
-      "/health": () => json(HEALTH),
-      "/generate": () =>
-        sse([doneEvent("req-3")], {
-          "x-ratelimit-limit": "20",
-          "x-ratelimit-remaining": "19",
-          "x-ratelimit-reset": String(reset),
+        sse([tokenEvent("Set `status_code=201` on the decorator."), ": complete\n\n", doneEvent("req-1")], {
+          "x-request-id": "req-1",
+          "x-cache": "MISS",
         }),
     });
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole("button", { name: EXAMPLE }));
-    await user.click(screen.getByRole("tab", { name: "Status" }));
+    await user.type(field(), "How do I return a 201?{Enter}");
 
-    const time = new Date(reset * 1000).toLocaleTimeString();
-    expect(await screen.findByText(`19 of 20 left this minute, resets at ${time}`)).toBeInTheDocument();
+    expect(await screen.findByText(/on the decorator/)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "How do I return a 201?", level: 2 })).toBeInTheDocument();
+    expect(await within(answer()).findByRole("link", { name: /Response Status Code/ })).toBeInTheDocument();
+    expect(field()).toHaveValue("");
+    // The live region reports the end once, not every token.
+    expect(screen.getByText("Answer complete, with 1 source.")).toBeInTheDocument();
+    expect(body(calls.find((c) => c.url === "/generate"))).toEqual({
+      question: "How do I return a 201?",
+      temperature: 0,
+      top_p: 0.9,
+      max_new_tokens: 256,
+      stream: true,
+    });
+
+    expect(screen.queryByRole("complementary", { name: "Answer details" })).toBeNull();
+    await user.click(within(answer()).getByRole("button", { name: "Details" }));
+    expect(within(details()).getByText("40 in, 12 out")).toBeInTheDocument();
+    expect(within(details()).getByText("MISS")).toBeInTheDocument();
+    expect(within(details()).getByText("req-1")).toBeInTheDocument();
+    expect(within(details()).getByText("0.81")).toBeInTheDocument();
+    await user.click(within(details()).getByRole("button", { name: "Close details" }));
+    expect(screen.queryByRole("complementary", { name: "Answer details" })).toBeNull();
   });
 
-  it("uses the OpenAI-compatible endpoint with history in conversation mode", async () => {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test", mode: "chat", stream: false }));
-    const calls = install({
+  it("sends on Enter, and starts a new line on Shift+Enter", async () => {
+    const calls = install({ "/health": () => json(HEALTH), "/generate": () => streamed("ok") });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(field(), "one{Shift>}{Enter}{/Shift}two");
+    expect(field()).toHaveValue("one\ntwo");
+    expect(calls.some((c) => c.url === "/generate")).toBe(false);
+    await user.keyboard("{Enter}");
+    await screen.findByText("ok");
+    expect(body(calls.find((c) => c.url === "/generate")).question).toBe("one\ntwo");
+  });
+
+  it("does not send an empty question or one that is too long", async () => {
+    const calls = install({ "/health": () => json(HEALTH) });
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await user.click(field());
+    await user.paste("x".repeat(4001));
+    expect(screen.getByText("4001 / 4000")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeDisabled();
+    await user.keyboard("{Enter}");
+    expect(calls.some((c) => c.url === "/generate")).toBe(false);
+  });
+
+  it("stops on request, keeps the text so far and offers to ask again", async () => {
+    let stream: ReturnType<typeof openStream> | undefined;
+    install({
       "/health": () => json(HEALTH),
-      "/v1/chat/completions": () =>
-        json(
-          {
-            id: "chatcmpl-r9",
-            object: "chat.completion",
-            created: 1,
-            model: "fastapi-assistant",
-            choices: [{ index: 0, message: { role: "assistant", content: "Reply" }, finish_reason: "stop" }],
-            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
-          },
-          { headers: { "x-request-id": "r9" } },
-        ),
+      "/generate": (_, init) => {
+        stream = openStream(init);
+        return stream.response;
+      },
     });
     const user = userEvent.setup();
     render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+    await waitFor(() => expect(stream).toBeDefined());
+    stream?.write(tokenEvent("Half of"));
+    expect(await screen.findByText("Half of")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Send" })).toBeNull();
 
-    const box = screen.getByLabelText("Your FastAPI question");
-    await user.type(box, "first{Enter}");
+    await user.click(screen.getByRole("button", { name: "Stop" }));
+    expect(await screen.findByText("You stopped this answer before it was complete.")).toBeInTheDocument();
+    expect(screen.getByText("Half of")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ask again" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Send" })).toBeInTheDocument();
+    // The server does not record an answer that was stopped, so it cannot be rated.
+    expect(screen.queryByRole("group", { name: "Rate this answer" })).toBeNull();
+  });
+
+  it("uses the /v1 endpoint with the earlier turns in conversation mode", async () => {
+    window.localStorage.setItem(
+      STORAGE_KEY,
+      JSON.stringify({ version: 2, apiKey: "fa_test", mode: "chat", stream: false }),
+    );
+    const calls = install({
+      "/health": () => json(HEALTH),
+      "/v1/chat/completions": () =>
+        json({
+          id: "chatcmpl-r9",
+          object: "chat.completion",
+          created: 1,
+          model: "fastapi-assistant",
+          choices: [{ index: 0, message: { role: "assistant", content: "Reply" }, finish_reason: "stop" }],
+          usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+        }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(field(), "first{Enter}");
     await screen.findByText("Reply");
-    await user.type(box, "second{Enter}");
-    await waitFor(() => expect(calls.filter((c) => c.url === "/v1/chat/completions")).toHaveLength(2));
+    await user.type(field(), "second{Enter}");
+    await waitFor(() => expect(screen.getAllByText("Reply")).toHaveLength(2));
 
-    const second = calls.filter((c) => c.url === "/v1/chat/completions")[1];
-    expect(JSON.parse(second?.init.body as string)).toMatchObject({
+    const sent = calls.filter((c) => c.url === "/v1/chat/completions");
+    expect(sent).toHaveLength(2);
+    expect(body(sent[1])).toMatchObject({
       model: "fastapi-assistant",
       messages: [
         { role: "user", content: "first" },
@@ -163,50 +161,145 @@ describe("App", () => {
       max_tokens: 256,
     });
   });
+});
 
-  it("renders copyable snippets that follow the draft and never contain the key", async () => {
+describe("when the server does not answer", () => {
+  it("counts down Retry-After on a 429, then asks again by itself", async () => {
+    let attempts = 0;
+    install({
+      "/health": () => json(HEALTH),
+      "/generate": () => {
+        attempts += 1;
+        return attempts === 1
+          ? json({ detail: "Queue full" }, { status: 429, headers: { "retry-after": "3" } })
+          : streamed("After the wait.");
+      },
+    });
+    // The seconds pass when the test says so: on the real clock, a slow computer looks
+    // for the countdown after it is gone.
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+
+    expect(await screen.findByText(/Trying again in/)).toHaveTextContent("Trying again in 3 s");
+    expect(screen.getByText("Attempt 2 of 3")).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(screen.getByText(/Trying again in/)).toHaveTextContent("Trying again in 2 s");
+    expect(attempts).toBe(1);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await screen.findByText("After the wait.")).toBeInTheDocument();
+    expect(attempts).toBe(2);
+    expect(screen.queryByText(/Trying again in/)).toBeNull();
+  });
+
+  it("can be stopped while it waits, without another request", async () => {
+    const calls = install({
+      "/health": () => json(HEALTH),
+      "/generate": () =>
+        json(
+          { error: { message: "loading", type: "model_not_ready", code: 503 } },
+          { status: 503, headers: { "retry-after": "30" } },
+        ),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+    expect(await screen.findByText(/The model is starting, which takes tens of seconds/)).toBeInTheDocument();
+    expect(screen.getByText("Attempt 2 of 6")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText("You stopped this question before an answer began.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.url === "/generate")).toHaveLength(1);
+  });
+
+  it("asks for a key after a 401, goes to the key field, and tries again with the new key", async () => {
+    const calls = install({
+      "/health": () => json(HEALTH),
+      "/generate": (_, init) =>
+        new Headers(init.headers).get("x-api-key") === "fa_new"
+          ? streamed("With the new key.")
+          : json({ detail: "Invalid API key" }, { status: 401 }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("The API key was not accepted");
+    expect(alert).toHaveTextContent("401 authentication_error");
+    await user.click(within(alert).getByRole("button", { name: "Enter API key" }));
+    const dialog = screen.getByRole("dialog", { name: "Settings" });
+    const key = within(dialog).getByLabelText(/^API key/);
+    expect(key).toHaveFocus();
+    await user.clear(key);
+    await user.type(key, "fa_new");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByText("With the new key.")).toBeInTheDocument();
+    expect(calls.filter((c) => c.url === "/generate")).toHaveLength(2);
+    // The failure had no text, so the answer takes its place instead of a second version.
+    expect(screen.queryByRole("group", { name: "Versions of this answer" })).toBeNull();
+  });
+
+  it("says that an answer is incomplete when its stream breaks off", async () => {
+    install({ "/health": () => json(HEALTH), "/generate": () => sse([tokenEvent("Only the begin")]) });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The connection closed before the answer was complete",
+    );
+    expect(screen.getByText("Only the begin")).toBeInTheDocument();
+  });
+
+  it("tells that the device is offline", async () => {
+    vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    install({
+      "/health": () => Promise.reject(new TypeError("Failed to fetch")),
+      "/generate": () => Promise.reject(new TypeError("Failed to fetch")),
+    });
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, apiKey: "fa_test" }));
+    const user = userEvent.setup();
+    render(<App />);
+    expect(screen.getByText(/You are offline. Saved chats can be read/)).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: EXAMPLE }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Try again when this device is connected.");
+  });
+});
+
+describe("the code of a request", () => {
+  it("follows the draft and never contains the key", async () => {
     install({ "/health": () => json(HEALTH) });
     const user = userEvent.setup();
     render(<App />);
+    await user.type(field(), "What does Depends do?");
+    await user.click(screen.getByRole("button", { name: "Answer details" }));
 
-    await user.type(screen.getByLabelText("Your FastAPI question"), "What does Depends do?");
-    await user.click(screen.getByRole("tab", { name: "Code" }));
-
-    const panel = screen.getByRole("tabpanel");
-    expect(within(panel).getAllByText(/What does Depends do\?/).length).toBeGreaterThan(0);
-    expect(panel.textContent).not.toContain("fa_test");
+    const panel = within(details()).getByRole("tabpanel");
+    await waitFor(() => expect(panel).toHaveTextContent("What does Depends do?"));
     // user-event installs a working clipboard stub on setup().
-    await user.click(within(panel).getAllByRole("button", { name: "Copy" })[0] as HTMLElement);
+    await user.click(await within(panel).findByRole("button", { name: "Copy code" }));
     const copied = await navigator.clipboard.readText();
     expect(copied).toContain("curl");
     expect(copied).toContain("What does Depends do?");
     expect(copied).not.toContain("fa_test");
+
+    await user.click(within(details()).getByRole("tab", { name: "Python" }));
+    await waitFor(() => expect(within(details()).getByRole("tabpanel")).toHaveTextContent("import requests"));
+    expect(details()).not.toHaveTextContent("fa_test");
   });
-});
 
-describe("App across a page reload", () => {
-  it("shows the finished conversation again, and never stores the API key with it", async () => {
-    install({
-      "/health": () => json(HEALTH),
-      "/generate": () =>
-        sse(
-          ['event: token\ndata: {"delta": "Use `status_code=201`."}\n\n', doneEvent("req-9")],
-          { "x-request-id": "req-9" },
-        ),
-    });
+  it("is that of the answer on display, with the settings it was asked with", async () => {
+    install({ "/health": () => json(HEALTH), "/generate": () => streamed("ok") });
     const user = userEvent.setup();
-    const first = render(<App />);
-    await user.type(screen.getByLabelText("Your FastAPI question"), "How do I return a 201?");
-    await user.keyboard("{Enter}");
-    const answer = await screen.findByLabelText("Assistant answer");
-    await waitFor(() => expect(within(answer).getByText(/status_code=201/)).toBeInTheDocument());
-    await waitFor(() => expect(window.sessionStorage.length).toBe(1));
-    first.unmount();
-
     render(<App />);
-    expect(await screen.findByText("How do I return a 201?")).toBeInTheDocument();
-    expect(within(screen.getByLabelText("Assistant answer")).getByText(/status_code=201/)).toBeInTheDocument();
-    const saved = window.sessionStorage.getItem(window.sessionStorage.key(0) ?? "") ?? "";
-    expect(saved).not.toContain("fa_test");
+    await user.type(field(), "Asked question{Enter}");
+    await screen.findByText("ok");
+    await user.type(field(), "Another draft");
+    await user.click(within(answer()).getByRole("button", { name: "Details" }));
+    await waitFor(() => expect(within(details()).getByRole("tabpanel")).toHaveTextContent("Asked question"));
+    expect(details()).not.toHaveTextContent("Another draft");
   });
 });

@@ -1,0 +1,90 @@
+.composer {
+  max-width: var(--column);
+  margin: 0 auto;
+}
+
+.composer__box {
+  border: 1px solid var(--control-border);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.composer__box:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+}
+
+.composer textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 12px 14px 4px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--fg);
+  font-size: 16px;
+  line-height: 1.5;
+  resize: none;
+}
+
+.composer textarea::placeholder {
+  color: var(--fg-faint);
+}
+
+.composer__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 6px;
+}
+
+.composer__settings {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 450;
+}
+
+.composer__summary {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.composer__settings:focus-visible {
+  outline-offset: -2px;
+}
+
+.composer__count {
+  margin-left: auto;
+  color: var(--fg-muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Send and Stop take the same room, so nothing moves when one replaces the other. */
+.composer__send {
+  min-width: 78px;
+  margin-left: auto;
+}
+
+.composer__count + .composer__send {
+  margin-left: 0;
+}
+
+.composer__note {
+  padding: 8px 2px;
+  padding-bottom: max(12px, env(safe-area-inset-bottom));
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.composer__note a {
+  color: inherit;
+}
+
+@media (max-width: 559.98px) {
+  .composer__endpoint {
+    display: none;
+  }
+}

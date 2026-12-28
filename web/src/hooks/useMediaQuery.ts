@@ -25,5 +25,7 @@ export function useMediaQuery(query: string): boolean {
   return useSyncExternalStore(subscribe, getSnapshot, () => false);
 }
 
-/** Below this width the side panel becomes an off-canvas drawer (matches styles.css). */
+/** Below this width the chat list is a drawer (matches the styles). */
 export const NARROW_QUERY = "(max-width: 899.98px)";
+/** Below this width the answer details are a drawer (matches the styles). */
+export const COMPACT_QUERY = "(max-width: 1199.98px)";

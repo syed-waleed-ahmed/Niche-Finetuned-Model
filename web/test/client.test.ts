@@ -4,7 +4,6 @@ import {
   ApiError,
   askChat,
   askNative,
-  chatMessagesFrom,
   getHealth,
   joinUrl,
   retryAfterSeconds,
@@ -43,19 +42,6 @@ describe("helpers", () => {
     const now = Date.UTC(2026, 0, 1, 0, 0, 0);
     const later = new Date(now + 30_000).toUTCString();
     expect(retryAfterSeconds(new Headers({ "retry-after": later }), () => now)).toBe(30);
-  });
-
-  it("filters empty turns when building /v1 messages", () => {
-    expect(
-      chatMessagesFrom([
-        { role: "user", content: "a" },
-        { role: "assistant", content: "  " },
-        { role: "user", content: "b" },
-      ]),
-    ).toEqual([
-      { role: "user", content: "a" },
-      { role: "user", content: "b" },
-    ]);
   });
 });
 

@@ -11,7 +11,6 @@ import type {
   ChatCompletionChunk,
   ChatCompletionRequest,
   ChatCompletionResponse,
-  ChatMessage,
   FeedbackRequest,
   GenerateDoneEvent,
   GenerateRequest,
@@ -320,15 +319,6 @@ export async function* askChat(
 function requestIdFromCompletion(id: string | null): string | null {
   if (!id) return null;
   return id.startsWith("chatcmpl-") ? id.slice("chatcmpl-".length) : id;
-}
-
-/** Build the `/v1` message list from the visible conversation. */
-export function chatMessagesFrom(
-  turns: { role: "user" | "assistant"; content: string }[],
-): ChatMessage[] {
-  return turns
-    .filter((t) => t.content.trim().length > 0)
-    .map((t) => ({ role: t.role, content: t.content }));
 }
 
 // -- feedback and health ----------------------------------------------------------

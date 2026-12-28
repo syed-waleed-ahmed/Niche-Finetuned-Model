@@ -1,0 +1,473 @@
+/* Buttons */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: max(36px, var(--tap));
+  padding: 0 14px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.btn:hover:not(:disabled) {
+  background: var(--soft);
+}
+
+.btn--sm {
+  min-height: var(--tap);
+  padding: 0 9px;
+}
+
+.btn--icon {
+  flex: none;
+  width: max(36px, var(--tap));
+  padding: 0;
+}
+
+.btn--sm.btn--icon {
+  width: var(--tap);
+}
+
+.btn--primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-fg);
+}
+
+.btn--primary:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  background: var(--accent-strong);
+}
+
+.btn--quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--fg-muted);
+  font-weight: 550;
+}
+
+.btn--quiet:hover:not(:disabled) {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.btn--danger {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+
+.btn--danger:hover:not(:disabled) {
+  background: var(--danger-soft);
+}
+
+.btn--active,
+.btn--active:hover:not(:disabled) {
+  background: var(--soft);
+  color: var(--accent-strong);
+}
+
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent-strong);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* Fields */
+.input {
+  width: 100%;
+  min-width: 0;
+  min-height: max(36px, var(--tap));
+  padding: 0 10px;
+  border: 1px solid var(--control-border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--fg);
+  font-size: 14px;
+}
+
+.input::placeholder {
+  color: var(--fg-faint);
+}
+
+.input:focus-visible {
+  border-color: var(--focus);
+  outline-width: 1px;
+  outline-offset: 0;
+}
+
+.input:disabled {
+  opacity: 0.6;
+}
+
+/* 16px stops iOS Safari from zooming into a focused field. */
+@media (pointer: coarse) {
+  .input {
+    font-size: 16px;
+  }
+}
+
+.range {
+  flex: 1;
+  min-width: 0;
+  height: var(--tap);
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.number {
+  flex: none;
+  width: 84px;
+  font-variant-numeric: tabular-nums;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.field > label,
+.field > legend,
+.field__label,
+.toggle__label {
+  padding: 0;
+  color: var(--fg);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+/* A legend is not a flex item, so the gap does not apply to it. */
+.field > legend {
+  margin-bottom: 6px;
+}
+
+.field__tag {
+  color: var(--fg-muted);
+  font-weight: 450;
+}
+
+.field__row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.field__text {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.field__help {
+  color: var(--fg-muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.segmented {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+  background: var(--surface);
+}
+
+.segmented__option {
+  position: relative;
+  display: flex;
+  flex: 1;
+}
+
+.segmented__option span {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  min-height: calc(max(36px, var(--tap)) - 6px);
+  padding: 4px 8px;
+  border-radius: 5px;
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.segmented__option:hover span {
+  color: var(--fg);
+}
+
+.segmented__option input:checked + span {
+  background: var(--soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+.segmented__option input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segmented__option input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  cursor: pointer;
+}
+
+.toggle__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* A checkbox drawn as a switch. The knob is a background image and not a pseudo-element,
+   which not every browser draws on an input. */
+.switch {
+  flex: none;
+  width: 38px;
+  height: 22px;
+  margin: 0;
+  border-radius: 11px;
+  background-color: var(--control-border);
+  background-image: radial-gradient(circle, #ffffff 7.5px, transparent 8px);
+  background-position: 0 0;
+  background-repeat: no-repeat;
+  background-size: 22px 22px;
+  cursor: pointer;
+  appearance: none;
+}
+
+.switch:checked {
+  background-color: var(--accent);
+  background-position: 16px 0;
+}
+
+/* Tabs */
+.tabs {
+  display: flex;
+  gap: 2px;
+}
+
+.tab {
+  min-height: var(--tap);
+  padding: 0 9px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-muted);
+  font-size: 14px;
+  font-weight: 550;
+  line-height: 1.2;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.tab:hover {
+  background: var(--hover);
+  color: var(--fg);
+}
+
+.tab[aria-selected="true"] {
+  background: var(--soft);
+  color: var(--accent-strong);
+  font-weight: 600;
+}
+
+/* Menus */
+.menu {
+  flex: none;
+}
+
+.menu__list {
+  position: fixed;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+
+.menu__item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: max(34px, var(--tap));
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 14px;
+  text-align: left;
+}
+
+.menu__item .icon {
+  color: var(--fg-muted);
+}
+
+.menu__item:hover:not(:disabled),
+.menu__item:focus-visible {
+  background: var(--soft);
+  outline-offset: -2px;
+}
+
+.menu__item--danger,
+.menu__item--danger .icon {
+  color: var(--danger);
+}
+
+.menu__item--danger:hover:not(:disabled),
+.menu__item--danger:focus-visible {
+  background: var(--danger-soft);
+}
+
+/* Key names. They mean nothing without a keyboard. */
+.keys {
+  display: inline-flex;
+  gap: 3px;
+  color: var(--fg-muted);
+}
+
+kbd {
+  min-width: 20px;
+  padding: 1px 5px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  font-family: var(--font);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+  text-align: center;
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .rail .keys {
+    display: none;
+  }
+}
+
+/* Labels with values */
+.kv {
+  display: grid;
+  grid-template-columns: minmax(96px, max-content) minmax(0, 1fr);
+  gap: 7px 16px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.kv__row {
+  display: grid;
+  grid-template-columns: subgrid;
+  grid-column: 1 / -1;
+}
+
+.kv dt {
+  color: var(--fg-muted);
+}
+
+.kv dd {
+  color: var(--fg);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.kv dd .btn {
+  min-height: 0;
+  height: 24px;
+  width: 24px;
+  margin: -2px 0 -2px 4px;
+  vertical-align: middle;
+}
+
+@media (pointer: coarse) {
+  .kv dd .btn {
+    width: var(--tap);
+    height: var(--tap);
+    margin: -10px 0;
+  }
+}
+
+.kv__note {
+  display: block;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
+/* The state of the service: a coloured dot, and always words beside it. */
+.service {
+  display: inline-flex;
+  gap: 8px;
+  /* The dot stays in the middle where the words are hidden. */
+  min-height: 1lh;
+}
+
+/* Centred on the first line, also when the words need two. */
+.service__dot {
+  flex: none;
+  margin-top: 0.45em;
+  margin-top: calc((1lh - 8px) / 2);
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--fg-faint);
+}
+
+.service--ok .service__dot {
+  background: var(--ok);
+}
+
+.service--warn .service__dot {
+  background: var(--warn);
+}
+
+.service--danger .service__dot {
+  background: var(--danger);
+}
+
+/* Windows high contrast and other forced colours drop backgrounds and shadows. */
+@media (forced-colors: active) {
+  .switch {
+    background-image: none;
+    appearance: auto;
+  }
+
+  .tab[aria-selected="true"],
+  .segmented__option input:checked + span,
+  .btn--active {
+    outline: 2px solid Highlight;
+  }
+
+  .service__dot,
+  .caret {
+    background: CanvasText;
+  }
+}

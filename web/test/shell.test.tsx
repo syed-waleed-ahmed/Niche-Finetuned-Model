@@ -1,59 +1,60 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { App } from "../src/App";
-import { STORAGE_KEY } from "../src/state/settings";
+import { STORAGE_KEY, loadSettings } from "../src/state/settings";
 import { THEME_STORAGE_KEY } from "../src/state/theme";
-import { HEALTH, install, json, resetViewport, setViewport } from "./helpers";
+import { EXAMPLE, HEALTH, doneEvent, install, json, openStream, setViewport, sse } from "./helpers";
+
+const field = () => screen.getByLabelText("Your FastAPI question");
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const rail = () => screen.queryByRole("navigation", { name: "Chats" });
+
+async function openSettings(user: ReturnType<typeof userEvent.setup>, tab: string) {
+  await user.click(button("Settings"));
+  await user.click(screen.getByRole("tab", { name: tab }));
+  return screen.getByRole("dialog", { name: "Settings" });
+}
 
 beforeEach(() => {
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ apiKey: "fa_test" }));
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 2, apiKey: "fa_test" }));
   install({ "/health": () => json(HEALTH) });
 });
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
-  resetViewport();
 });
 
 describe("theme", () => {
-  it("cycles system, light and dark from the header and persists the choice", async () => {
+  it("cycles system, light and dark, and is kept", async () => {
     const user = userEvent.setup();
     render(<App />);
     const root = document.documentElement;
-    const toggle = screen.getByRole("button", { name: "Theme: System" });
+    const toggle = button("Theme: System");
     expect(root).not.toHaveAttribute("data-theme");
 
     await user.click(toggle);
     expect(root).toHaveAttribute("data-theme", "light");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("light");
     expect(toggle).toHaveAccessibleName("Theme: Light");
-
     await user.click(toggle);
     expect(root).toHaveAttribute("data-theme", "dark");
-    expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("dark");
-    expect(screen.getByRole("radio", { name: "Dark" })).toBeChecked();
-
     await user.click(toggle);
     expect(root).not.toHaveAttribute("data-theme");
     expect(window.localStorage.getItem(THEME_STORAGE_KEY)).toBe("system");
   });
 
-  it("restores a saved theme on load", () => {
+  it("is restored on load, and can be chosen in the settings", async () => {
     window.localStorage.setItem(THEME_STORAGE_KEY, "dark");
-    render(<App />);
-    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
-    expect(screen.getByRole("button", { name: "Theme: Dark" })).toBeInTheDocument();
-  });
-
-  it("can be chosen explicitly in Settings", async () => {
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole("radio", { name: "Light" }));
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark");
+    const dialog = await openSettings(user, "Appearance");
+    expect(within(dialog).getByRole("radio", { name: "Dark" })).toBeChecked();
+    await user.click(within(dialog).getByRole("radio", { name: "Light" }));
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
-    expect(screen.getByRole("button", { name: "Theme: Light" })).toBeInTheDocument();
   });
 
   it("still works when storage throws", async () => {
@@ -65,73 +66,192 @@ describe("theme", () => {
     });
     const user = userEvent.setup();
     render(<App />);
-    await user.click(screen.getByRole("button", { name: "Theme: System" }));
+    await user.click(button("Theme: System"));
     expect(document.documentElement).toHaveAttribute("data-theme", "light");
   });
 });
 
-describe("side panel", () => {
-  it("is an inline complementary panel on wide screens", () => {
-    setViewport("wide");
+describe("the chat list panel", () => {
+  it("can be hidden on a wide screen, and stays hidden after a reload", async () => {
+    const user = userEvent.setup();
+    const page = render(<App />);
+    expect(rail()).toBeInTheDocument();
+    await user.click(button("Hide chats"));
+    expect(rail()).toBeNull();
+    page.unmount();
+
     render(<App />);
-    expect(screen.getByRole("complementary", { name: "Settings and tools" })).toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByRole("button", { name: "Settings" })).not.toHaveAttribute("aria-expanded");
+    expect(rail()).toBeNull();
+    await user.click(button("Show chats"));
+    expect(rail()).toBeInTheDocument();
   });
 
-  it("is a drawer on narrow screens: opens, closes on Escape and restores focus", async () => {
+  it("is a drawer on a narrow screen: Escape closes it and gives the focus back", async () => {
     setViewport("narrow");
     const user = userEvent.setup();
     render(<App />);
-
-    const trigger = screen.getByRole("button", { name: "Settings" });
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.queryByRole("tab", { name: "Settings" })).toBeNull();
-
-    await user.click(trigger);
-    const dialog = screen.getByRole("dialog", { name: "Settings and tools" });
-    expect(dialog).toHaveAttribute("aria-modal", "true");
-    expect(trigger).toHaveAttribute("aria-expanded", "true");
-    await waitFor(() => expect(screen.getByRole("button", { name: "Close panel" })).toHaveFocus());
-    expect(dialog).toContainElement(document.activeElement as HTMLElement);
-    // The rest of the page is out of reach while the drawer is open.
-    expect(screen.getByRole("main", { hidden: true })).toHaveAttribute("inert");
-
+    expect(rail()).toBeNull();
+    await user.click(button("Show chats"));
+    const drawer = screen.getByRole("dialog", { name: "Chats" });
+    expect(drawer).toContainElement(document.activeElement as HTMLElement);
     await user.keyboard("{Escape}");
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(trigger).toHaveAttribute("aria-expanded", "false");
-    await waitFor(() => expect(trigger).toHaveFocus());
-    expect(screen.getByRole("main")).not.toHaveAttribute("inert");
-  });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Show chats")).toHaveFocus();
 
-  it("closes from the close button and from the backdrop", async () => {
-    setViewport("narrow");
+    // A click beside the drawer closes it too, a click in it does not.
+    await user.click(button("Show chats"));
+    await user.click(screen.getByText("FastAPI Assistant"));
+    expect(screen.getByRole("dialog", { name: "Chats" })).toBeInTheDocument();
+    await user.click(screen.getByRole("dialog", { name: "Chats" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+describe("the details panel", () => {
+  it("is a drawer where there is no room beside the chat", async () => {
+    setViewport("compact");
     const user = userEvent.setup();
     render(<App />);
-    const trigger = screen.getByRole("button", { name: "Settings" });
-
-    await user.click(trigger);
-    await user.click(screen.getByRole("button", { name: "Close panel" }));
+    expect(rail()).toBeInTheDocument();
+    await user.click(button("Answer details"));
+    const drawer = screen.getByRole("dialog", { name: "Answer details" });
+    await user.click(within(drawer).getByRole("button", { name: "Close details" }));
     expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(trigger).toHaveFocus());
-
-    await user.click(trigger);
-    expect(screen.getByRole("dialog")).toBeInTheDocument();
-    await user.click(screen.getByTestId("drawer-backdrop"));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    await waitFor(() => expect(trigger).toHaveFocus());
+    expect(button("Answer details")).toHaveFocus();
   });
+});
 
-  it("moves between tabs with the arrow keys", async () => {
+describe("settings", () => {
+  it("move between their sections with the arrow keys", async () => {
     const user = userEvent.setup();
     render(<App />);
-    const settingsTab = screen.getByRole("tab", { name: "Settings" });
-    settingsTab.focus();
-    await user.keyboard("{ArrowRight}");
-    expect(screen.getByRole("tab", { name: "Status" })).toHaveFocus();
-    expect(screen.getByRole("tab", { name: "Status" })).toHaveAttribute("aria-selected", "true");
-    await user.keyboard("{ArrowLeft}{ArrowLeft}");
-    expect(screen.getByRole("tab", { name: "Code" })).toHaveFocus();
+    await user.click(button("Settings"));
+    expect(screen.getByRole("tab", { name: "Answers" })).toHaveFocus();
+    await user.keyboard("{ArrowDown}");
+    expect(screen.getByRole("tab", { name: "Access" })).toHaveFocus();
+    expect(screen.getByRole("tab", { name: "Access" })).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("tabpanel", { name: "Access" })).toBeInTheDocument();
+    await user.keyboard("{ArrowUp}{ArrowUp}");
+    expect(screen.getByRole("tab", { name: "Service" })).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Settings")).toHaveFocus();
+  });
+
+  it("are applied as they are changed, within the limits of the API", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = await openSettings(user, "Answers");
+    const limit = within(dialog).getByRole("spinbutton", { name: "Token limit" });
+    await user.clear(limit);
+    // Nothing is changed while the field is empty.
+    expect(loadSettings().maxNewTokens).toBe(256);
+    await user.type(limit, "5000");
+    await user.tab();
+    expect(limit).toHaveValue(1024);
+    await user.click(within(dialog).getByRole("radio", { name: "Conversation" }));
+    expect(within(dialog).getByRole("combobox", { name: "Documentation retrieval" })).toBeDisabled();
+    expect(loadSettings()).toMatchObject({ maxNewTokens: 1024, mode: "chat", apiKey: "fa_test" });
+
+    await user.click(within(dialog).getByRole("button", { name: "Reset to the defaults" }));
+    expect(loadSettings()).toMatchObject({ maxNewTokens: 256, mode: "generate", apiKey: "fa_test" });
+  });
+
+  it("show the key only on request", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    const dialog = await openSettings(user, "Access");
+    const key = within(dialog).getByLabelText(/^API key/);
+    expect(key).toHaveAttribute("type", "password");
+    await user.click(within(dialog).getByRole("button", { name: "Show" }));
+    expect(key).toHaveAttribute("type", "text");
+  });
+
+  it("report the service, with the rate limit from the latest answer", async () => {
+    const reset = Date.UTC(2026, 11, 25, 12, 1) / 1000;
+    const calls = install({
+      "/health": () => json(HEALTH),
+      "/generate": () =>
+        sse([doneEvent("req-3")], {
+          "x-ratelimit-limit": "20",
+          "x-ratelimit-remaining": "19",
+          "x-ratelimit-reset": String(reset),
+        }),
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(button(EXAMPLE));
+    await screen.findByText(/^Answer complete/);
+    const dialog = await openSettings(user, "Service");
+    const time = new Date(reset * 1000).toLocaleTimeString();
+    expect(within(dialog).getByText(`19 of 20 left this minute, resets at ${time}`)).toBeInTheDocument();
+    expect(within(dialog).getByText("llamacpp")).toBeInTheDocument();
+
+    const checks = () => calls.filter((c) => c.url === "/health").length;
+    const before = checks();
+    await user.click(within(dialog).getByRole("button", { name: "Check now" }));
+    expect(checks()).toBe(before + 1);
+  });
+});
+
+describe("keyboard shortcuts", () => {
+  it("Ctrl+K goes to the search, also when the list is hidden", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(field());
+    await user.keyboard("{Control>}k{/Control}");
+    expect(screen.getByRole("searchbox", { name: "Search chats" })).toHaveFocus();
+
+    await user.click(button("Hide chats"));
+    await user.keyboard("{Control>}k{/Control}");
+    expect(screen.getByRole("searchbox", { name: "Search chats" })).toHaveFocus();
+  });
+
+  it("Alt+N starts a new chat and goes to the question", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    button("Theme: System").focus();
+    await user.keyboard("{Alt>}n{/Alt}");
+    expect(field()).toHaveFocus();
+    expect(field()).toHaveValue("");
+  });
+
+  it("? lists the shortcuts, but is only a character while typing", async () => {
+    const user = userEvent.setup();
+    render(<App />);
+    await user.type(field(), "Why?");
+    expect(field()).toHaveValue("Why?");
+    expect(screen.queryByRole("dialog")).toBeNull();
+
+    button("Theme: System").focus();
+    await user.keyboard("?");
+    const dialog = screen.getByRole("dialog", { name: "Keyboard shortcuts" });
+    expect(dialog).toHaveTextContent("Search chats");
+    // Shortcuts rest while a dialog is open.
+    await user.keyboard("{Control>}k{/Control}");
+    expect(dialog).toContainElement(document.activeElement as HTMLElement);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("Escape closes a dialog before it stops an answer", async () => {
+    let stream: ReturnType<typeof openStream> | undefined;
+    install({
+      "/health": () => json(HEALTH),
+      "/generate": (_, init) => {
+        stream = openStream(init);
+        return stream.response;
+      },
+    });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(button(EXAMPLE));
+    await waitFor(() => expect(stream).toBeDefined());
+    await user.click(button("Settings"));
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(button("Stop")).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(await screen.findByText(/You stopped this question/)).toBeInTheDocument();
   });
 });

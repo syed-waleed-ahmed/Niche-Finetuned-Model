@@ -46,6 +46,19 @@ describe("snippets", () => {
     expect(curl).toContain('"stream": true');
   });
 
+  it("includes the turns before the question in conversation mode only", () => {
+    const history = [
+      { role: "user" as const, content: "What is Depends?" },
+      { role: "assistant" as const, content: "A dependency." },
+    ];
+    for (const snippet of [curlSnippet, pythonRequestsSnippet, pythonOpenAISnippet, javascriptSnippet]) {
+      const text = snippet({ ...base, mode: "chat", history });
+      expect(text.indexOf("A dependency.")).toBeGreaterThan(text.indexOf("What is Depends?"));
+      expect(text.indexOf("What does Depends do?")).toBeGreaterThan(text.indexOf("A dependency."));
+    }
+    expect(curlSnippet({ ...base, history })).not.toContain("A dependency.");
+  });
+
   it("escapes single quotes inside the curl body", () => {
     const curl = curlSnippet({ ...base, question: "What's Depends?" });
     expect(curl).toContain(String.raw`What'\''s Depends?`);

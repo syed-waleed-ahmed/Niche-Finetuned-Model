@@ -1,4 +1,5 @@
-import { render, screen, within } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { describe, expect, it } from "vitest";
 
 import { Markdown, pathOperations } from "../src/components/Markdown";
@@ -63,5 +64,45 @@ describe("code blocks", () => {
     render(<Markdown text={"```bash\npip install fastapi\n```"} />);
     expect(screen.queryByRole("list", { name: "Path operations in this code" })).toBeNull();
     expect(screen.getByRole("button", { name: "Copy code" })).toBeInTheDocument();
+  });
+
+  it("name their language, however the model spells it", () => {
+    render(<Markdown text={"```py\nx = 1\n```\n\n```sh\nls\n```\n\n```\nplain\n```"} />);
+    expect([...document.querySelectorAll(".codeblock__lang")].map((el) => el.textContent)).toEqual([
+      "Python",
+      "Shell",
+      "Code",
+    ]);
+  });
+
+  it("offer to wrap lines only where a line is too long", async () => {
+    render(<Markdown text={"```python\nx = 1\n```"} />);
+    expect(screen.queryByRole("button", { name: "Wrap" })).toBeNull();
+    cleanup();
+
+    Object.defineProperty(HTMLElement.prototype, "scrollWidth", { configurable: true, get: () => 900 });
+    try {
+      render(<Markdown text={"```python\nx = 1\n```"} />);
+      const wrap = screen.getByRole("button", { name: "Wrap" });
+      await userEvent.click(wrap);
+      expect(wrap).toHaveAttribute("aria-pressed", "true");
+      expect(document.querySelector("pre")).toHaveClass("wrap");
+    } finally {
+      Reflect.deleteProperty(HTMLElement.prototype, "scrollWidth");
+    }
+  });
+});
+
+describe("text", () => {
+  it("ranks headings below the question, which is a second-level heading", () => {
+    render(<Markdown text={"# Top\n\n### Third"} />);
+    expect(screen.getByRole("heading", { name: "Top", level: 3 })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Third", level: 4 })).toBeInTheDocument();
+  });
+
+  it("does not run markup that the model writes", () => {
+    render(<Markdown text={'<img src="x" onerror="alert(1)"> [link](javascript:alert(1))'} />);
+    expect(document.querySelector("img")).toBeNull();
+    expect(document.querySelector('a[href^="javascript"]')).toBeNull();
   });
 });

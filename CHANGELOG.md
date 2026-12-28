@@ -37,6 +37,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   request id) and the same request as code. There are keyboard shortcuts.
 - Each release asks the example questions of the web UI once, so that the edge answers them from
   its cache when a visitor clicks one.
+- The model card says that `code_valid` also passes answers that end inside an open code block
+  after a finished one: 5 of the base model and 1 of the fine-tune in Gate 1.
+- `docs/audit/2026-12-AUDIT.md`: what an audit of version 2.4.8 found, what was fixed and
+  what is open. The roadmap follows from it.
 
 ### Changed
 

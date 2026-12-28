@@ -140,6 +140,7 @@ nav:
       - Initial audit: audit/INITIAL_AUDIT.md
       - Performance baseline: audit/PERFORMANCE_BASELINE.md
       - Final verification: audit/FINAL_VERIFICATION.md
+      - Audit of December 2026: audit/2026-12-AUDIT.md
       - License audit: legal/LICENSE_AUDIT.md
   - Project:
       - Implementation status: IMPLEMENTATION_STATUS.md

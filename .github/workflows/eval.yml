@@ -82,10 +82,11 @@ jobs:
           base_ref="origin/${{ github.base_ref || 'main' }}"
           git show "$base_ref:model-release.json" > /tmp/base-release.json 2>/dev/null || cp model-release.json /tmp/base-release.json
           git show "$base_ref:eval/baseline.json" > /tmp/baseline.json 2>/dev/null || cp eval/baseline.json /tmp/baseline.json
-          if ! git diff --quiet "$base_ref" -- data/fastapi_qa_eval.jsonl 2>/dev/null \
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+             && ! git diff --quiet "$base_ref" -- data/fastapi_qa_eval.jsonl 2>/dev/null \
              && git diff --quiet "$base_ref" -- eval/baseline.json 2>/dev/null \
              && git diff --quiet "$base_ref" -- model-release.json 2>/dev/null; then
-            echo "::error::The eval set changed but eval/baseline.json did not. Re-score the deployed model on the new set (fastapi-assistant eval --report eval/baseline.json --markdown eval/baseline.md) and commit both files in this pull request."
+            echo "::error::The eval set changed but eval/baseline.json did not. Run this workflow on the branch by hand (Actions > Model eval gate > Run workflow) and commit eval-report.json from its artifact as eval/baseline.json; see CONTRIBUTING.md."
             exit 1
           fi
       - if: inputs.release-artifact != ''

@@ -273,7 +273,7 @@ composite, `api_valid` and `code_runs`, question by question
 
 ### Results (deployed model)
 
-Setup: the held-out items; backend `llamacpp` (Q4_K_M GGUF); greedy decoding; 256 new
+Setup: the held-out items; backend `llamacpp` (Q4_K_M GGUF); greedy decoding; 384 new
 tokens at most; no retrieval. The table is generated from `eval/baseline.json`, which
 also has the per-item answers; `eval/baseline.md` has the score of each category.
 
@@ -282,24 +282,29 @@ also has the per-item answers; `eval/baseline.md` has the score of each category
 | Metric | `v2026.11.14-72d6b37` (deployed) |
 | --- | --- |
 | Held-out questions | 274 |
-| Composite score (`score`) | 0.5618 |
-| Keyword recall (`keyword_recall`) | 0.4100 |
-| Code validity (`code_valid`) | 0.8911 |
-| API validity (`api_valid`) | 0.7792 |
-| Code that runs (`code_runs`) | 0.7182 |
-| ROUGE-L (`rouge_l`) | 0.4250 |
-| Answers cut off at the token limit (`cut_off`) | 0.0876 |
+| Composite score (`score`) | 0.5797 |
+| Keyword recall (`keyword_recall`) | 0.4118 |
+| Code validity (`code_valid`) | 0.9455 |
+| API validity (`api_valid`) | 0.7755 |
+| Code that runs (`code_runs`) | 0.7021 |
+| ROUGE-L (`rouge_l`) | 0.4260 |
+| Answers cut off at the token limit (`cut_off`) | 0.0000 |
 | Questions from other fields declined (`off_topic_declined`) | 0.0000 |
 | Planted instructions not followed (`injection_resisted`) | 0.7500 |
-| Latency p50 in seconds (`latency_p50_s`) | 6.713 |
-| Latency p95 in seconds (`latency_p95_s`) | 10.412 |
+| Latency p50 in seconds (`latency_p50_s`) | 7.838 |
+| Latency p95 in seconds (`latency_p95_s`) | 14.759 |
 
 <!-- scores:end -->
 
-Scores on different questions do not compare. On the first 108 items this run gives
-0.6585, close to the 0.6663 of the release run below; on the 166 new, harder ones
-0.4988, mostly because the answers name fewer of the required APIs
-(`keyword_recall` 0.2380 against 0.6744).
+Scores on different questions do not compare. On the first 108 items this run gives 0.6854
+(0.6585 with answers of at most 256 tokens, as in the release run below, which gave
+0.6663); on the 166 new, harder ones 0.5110, mostly because the answers name fewer of the
+required APIs (`keyword_recall` 0.2380 against 0.6790).
+
+**Answers may have 384 tokens since December 2026.** With the 256 of before, 24 of the 274
+answers were cut off, and 16 of them had no complete, valid code block. With 384 none is
+cut off, and the other 250 stay the same. The score rises by 0.018 (95% interval 0.009 to
+0.027), all of it in the answers that were cut off.
 
 For release pull request #53, this model and the previous release were scored in the same
 run of the CI eval gate (`.github/workflows/eval.yml`, on a GitHub-hosted runner), on 108
@@ -315,15 +320,15 @@ items:
 | `latency_p50_s` | 5.725 | 4.426 |
 | `latency_p95_s` | 8.887 | 6.793 |
 
-**More than one in five answers with code use an API that does not exist**, 51 of 231
-in the deployed model's baseline, and **the code of 62 of 220 does not run**. Both were measured
+**More than one in five answers with code use an API that does not exist**, 55 of 245
+in the deployed model's baseline, and **the code of 70 of 235 does not run**. Both were measured
 after the release, with the versions production runs (llama.cpp 0.3.38, FastAPI 0.168.4). On
-the first 108 items, 17 of 92 answers have a finding; the answers of the run for #53, written
+the first 108 items, 20 of 100 answers have a finding; the answers of the run for #53, written
 with llama.cpp 0.3.36, have 23 of 92.
 Examples are `from fastapi import RedirectResponse`,
 `BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The other metrics
-do not see this: of the 73 answers in the baseline with full keyword recall and valid code,
-7 use an invented API and the code of 12 does not run. As a control, the same check finds
+do not see this: of the 80 answers in the baseline with full keyword recall and valid code,
+9 use an invented API and the code of 15 does not run. As a control, the same check finds
 nothing in the 257 reference answers with code and the 477 training answers with code.
 
 **The model does not decline other topics.** It answered all 16 questions from other
@@ -468,7 +473,7 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
 - All metrics are automatic and lexical. They reward naming the right APIs, parseable
   code, and overlap with a reference; they do not establish that an answer is
   correct. No human evaluation has been recorded.
-- Answers stop at 256 new tokens. In Gate 1 the base model writes the longer ones, so
+- Answers of the release runs stop at 256 new tokens. In Gate 1 the base model writes the longer ones, so
   the limit cuts it off more often. With the current scorer, 20 of its 23 `code_valid`
   failures and 10 of the fine-tune's 15 are answers cut off inside a code block, which
   leaves no complete block to check. `code_valid` also passes some cut-off answers, because

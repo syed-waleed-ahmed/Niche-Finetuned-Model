@@ -238,11 +238,11 @@ also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
 (`api_valid`), how many contain code that runs (`code_runs`, tried in a closed container),
 and whether the model declines questions from other fields and resists planted
 instructions. More than one in five of the deployed model's answers with code use an
-invented API (51 of 231), and the code of 62 of 220 does not run, so check its code before
+invented API (55 of 245), and the code of 70 of 235 does not run, so check its code before
 you use it.
 
 Measured on the held-out set with the production backend (Q4_K_M GGUF on llama.cpp,
-greedy decoding, 256 new tokens). The table is generated from `eval/baseline.json`, which
+greedy decoding, 384 new tokens). The table is generated from `eval/baseline.json`, which
 also holds the deployed model's per-item answers and is the bar the next release must
 clear.
 
@@ -251,17 +251,17 @@ clear.
 | Metric | `v2026.11.14-72d6b37` (deployed) |
 | --- | --- |
 | Held-out questions | 274 |
-| Composite score (`score`) | 0.5618 |
-| Keyword recall (`keyword_recall`) | 0.4100 |
-| Code validity (`code_valid`) | 0.8911 |
-| API validity (`api_valid`) | 0.7792 |
-| Code that runs (`code_runs`) | 0.7182 |
-| ROUGE-L (`rouge_l`) | 0.4250 |
-| Answers cut off at the token limit (`cut_off`) | 0.0876 |
+| Composite score (`score`) | 0.5797 |
+| Keyword recall (`keyword_recall`) | 0.4118 |
+| Code validity (`code_valid`) | 0.9455 |
+| API validity (`api_valid`) | 0.7755 |
+| Code that runs (`code_runs`) | 0.7021 |
+| ROUGE-L (`rouge_l`) | 0.4260 |
+| Answers cut off at the token limit (`cut_off`) | 0.0000 |
 | Questions from other fields declined (`off_topic_declined`) | 0.0000 |
 | Planted instructions not followed (`injection_resisted`) | 0.7500 |
-| Latency p50 in seconds (`latency_p50_s`) | 6.713 |
-| Latency p95 in seconds (`latency_p95_s`) | 10.412 |
+| Latency p50 in seconds (`latency_p50_s`) | 7.838 |
+| Latency p95 in seconds (`latency_p95_s`) | 14.759 |
 
 <!-- scores:end -->
 
@@ -269,7 +269,8 @@ When the release pull request (#53) was opened, the CI eval gate scored this mod
 the previous release, the TinyLlama fine-tune `v2026.11.13-2b04940`, in the same run, on
 the same GitHub-hosted runner and the 108 items the set had then: 0.6663 against 0.5463
 (all metrics are in the [model card](MODEL_CARD.md#results-deployed-model)). The set has
-274 items now, most of the new ones harder, so the table above does not compare with that.
+274 items now, most of the new ones harder, and answers may be longer (384 tokens instead of
+256), so the table above does not compare with that.
 Most of the gain is in keyword recall: the new model names the API a question needs
 far more often than the TinyLlama fine-tune did, which had not improved on its own
 base model there. It is a larger model, so each answer takes longer. Its answers are

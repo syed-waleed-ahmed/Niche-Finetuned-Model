@@ -12,20 +12,20 @@ To propose something new, open a
 [feature request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
 
 The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
-in five answers with code uses an API that does not exist. `api_valid` measures that now. So
-the evaluation comes first, then what helps the model to be right.
+in five answers with code uses an API that does not exist. The
+evaluation measures that now and the release gate judges it. Next is what helps the model to
+be right.
 
 ## Now
 
 | Item | Why |
 | --- | --- |
-| The answer length | 24 of 274 answers are cut off at 256 tokens. Whether a higher limit or shorter training answers help is for the evaluation to decide. |
+| Better retrieval | Keyword search next to embeddings, short entries for the API reference, no pages that are not documentation, no code blocks cut in half, and the documentation of the FastAPI version in use. In a first measurement this brought 55% instead of 32% of the needed API names into the prompt. It becomes the default only if the answers get better. |
 
 ## Next
 
 | Item | Why |
 | --- | --- |
-| Better retrieval | Keyword search next to embeddings, short entries for the API reference, no pages that are not documentation, no code blocks cut in half, and the documentation of the FastAPI version in use. In a first measurement this brought 55% instead of 32% of the needed API names into the prompt. It becomes the default only if the answers get better. |
 | Checked answers | Run the API check on every answer and show the result: checked against a named FastAPI version, or what is wrong. Decline questions from other fields, which the model does not do by itself: it answered all 16 in the evaluation. |
 | A model comparison | The current base model and a newer one of similar size (Qwen3.5-2B), each with and without retrieval, on the same evaluation. Training data with real documentation, misleading passages and refusals. |
 | Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |

@@ -54,7 +54,9 @@ def build_parser() -> argparse.ArgumentParser:
     ev = sub.add_parser("eval", help="Evaluate the model on the held-out set.")
     ev.add_argument("--data", type=Path, help="Eval JSONL (default: EVAL set in DATA_DIR).")
     ev.add_argument("--limit", type=int, help="Only the first N items.")
-    ev.add_argument("--max-new-tokens", type=int, default=256)
+    ev.add_argument(
+        "--max-new-tokens", type=int, help="Default: MODEL_MAX_NEW_TOKENS, as served."
+    )
     ev.add_argument("--rag", action="store_true", help="Attach retrieved docs (RAG_INDEX_DIR).")
     ev.add_argument("--report", type=Path, help="Write the JSON report here.")
     ev.add_argument("--markdown", type=Path, help="Write a Markdown summary here.")
@@ -157,6 +159,7 @@ def _eval(args, settings) -> int:
     if args.no_adapter:
         settings = settings.model_copy(update={"use_adapter": False, "finetuned_weights": False})
     items = load_eval_items(args.data or settings.eval_path, args.limit)
+    max_new_tokens = args.max_new_tokens or settings.model_max_new_tokens
     engine = create_engine(settings)
 
     def progress(i, total, result):
@@ -173,7 +176,7 @@ def _eval(args, settings) -> int:
     report = run_eval(
         engine,
         items,
-        max_new_tokens=args.max_new_tokens,
+        max_new_tokens=max_new_tokens,
         meta={
             "model_version": settings.model_version,
             "data": str(args.data or settings.eval_path),
@@ -185,7 +188,7 @@ def _eval(args, settings) -> int:
     )
     if not args.data and not args.limit:  # the complete evaluation, not a part of it
         behavior = load_behavior_items(settings.behavior_path)
-        add_behavior(report, engine, behavior, max_new_tokens=args.max_new_tokens)
+        add_behavior(report, engine, behavior, max_new_tokens=max_new_tokens)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         _write_json(args.report, report)

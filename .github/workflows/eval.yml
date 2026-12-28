@@ -37,6 +37,12 @@ on:
       - requirements/serve.txt
       - .github/workflows/eval.yml
   workflow_dispatch:
+    inputs:
+      max-new-tokens:
+        description: Longest answer in tokens, to try another limit (empty, the one production uses)
+        type: string
+        required: false
+        default: ""
   workflow_call:
     inputs:
       release-artifact:
@@ -110,9 +116,11 @@ jobs:
           ( set -a; eval "$(fastapi-assistant export env /tmp/base-release.json)"; set +a
             fastapi-assistant eval --report /tmp/baseline.json )
       - name: Score the candidate
+        env:
+          MAX_NEW_TOKENS: ${{ inputs.max-new-tokens }}
         run: |
           set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
-          fastapi-assistant eval --report eval-report.json 2> eval.log || { tail -40 eval.log; exit 1; }
+          fastapi-assistant eval --report eval-report.json ${MAX_NEW_TOKENS:+--max-new-tokens "$MAX_NEW_TOKENS"} 2> eval.log || { tail -40 eval.log; exit 1; }
           tail -5 eval.log
           cp /tmp/base-release.json /tmp/baseline.json .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

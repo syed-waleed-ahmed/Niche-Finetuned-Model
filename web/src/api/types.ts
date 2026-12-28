@@ -85,6 +85,8 @@ export interface ChatCompletionRequest {
   temperature?: number;
   top_p?: number;
   stream?: boolean;
+  /** Asks for a last chunk with the token counts. Older servers ignore it. */
+  stream_options?: { include_usage: boolean };
 }
 
 export interface ChatCompletionResponse {
@@ -105,9 +107,11 @@ export interface ChatCompletionChunk {
   object: "chat.completion.chunk";
   created: number;
   model: string;
+  /** Empty in the chunk that carries `usage`. */
   choices: {
     index: number;
     delta: { role?: string; content?: string };
     finish_reason: string | null;
   }[];
+  usage?: Usage | null;
 }

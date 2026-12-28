@@ -36,6 +36,10 @@ export function sse(chunks: string[], headers: Record<string, string> = {}): Res
   });
 }
 
+export function tokenEvent(text: string): string {
+  return `event: token\ndata: ${JSON.stringify({ delta: text })}\n\n`;
+}
+
 export function doneEvent(requestId: string): string {
   return `event: done\ndata: ${JSON.stringify({
     finish_reason: "stop",

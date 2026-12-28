@@ -209,7 +209,7 @@ export async function* askNative(
   const meta = metaFromResponse(response);
   yield { kind: "meta", meta };
 
-  // A JSON body to a streaming request is a shared-cache hit answered at the edge.
+  // The edge may answer a streaming request with JSON (a hit on a cached JSON answer).
   if (!request.stream || !isEventStream(response) || !response.body) {
     const body = (await response.json()) as GenerateResponse;
     yield { kind: "delta", text: body.answer };
@@ -258,7 +258,8 @@ export async function* askChat(
   request: ChatCompletionRequest,
   signal?: AbortSignal,
 ): AsyncGenerator<AnswerEvent> {
-  const response = await postJson(config, "/v1/chat/completions", request, signal);
+  const payload = request.stream ? { ...request, stream_options: { include_usage: true } } : request;
+  const response = await postJson(config, "/v1/chat/completions", payload, signal);
   const meta = metaFromResponse(response);
   yield { kind: "meta", meta };
 
@@ -271,22 +272,23 @@ export async function* askChat(
       finishReason: choice?.finish_reason ?? "stop",
       usage: body.usage ?? null,
       sources: [],
-      requestId: meta.requestId ?? requestIdFromCompletion(body.id),
+      requestId: requestIdFromCompletion(body.id) ?? meta.requestId,
       modelVersion: null,
     };
     return;
   }
 
   let finishReason = "stop";
+  let usage: Usage | null = null;
   let completionId: string | null = null;
   for await (const event of readSse(response.body, signal)) {
     if (event.data === "[DONE]") {
       yield {
         kind: "done",
         finishReason,
-        usage: null,
+        usage,
         sources: [],
-        requestId: meta.requestId ?? requestIdFromCompletion(completionId),
+        requestId: requestIdFromCompletion(completionId) ?? meta.requestId,
         modelVersion: null,
       };
       return;
@@ -302,6 +304,7 @@ export async function* askChat(
       });
     }
     completionId = chunk.id;
+    if (chunk.usage) usage = chunk.usage;
     const choice = chunk.choices[0];
     if (choice?.delta.content) yield { kind: "delta", text: choice.delta.content };
     if (choice?.finish_reason) finishReason = choice.finish_reason;
@@ -309,6 +312,11 @@ export async function* askChat(
   throw incompleteStream(meta.requestId);
 }
 
+/**
+ * The id under which the server recorded the answer. A replay from the edge cache
+ * keeps it in the body, while its `X-Request-ID` header names the request that hit the
+ * cache, which the server never saw: ratings must use the id from the body.
+ */
 function requestIdFromCompletion(id: string | null): string | null {
   if (!id) return null;
   return id.startsWith("chatcmpl-") ? id.slice("chatcmpl-".length) : id;

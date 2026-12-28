@@ -35,6 +35,7 @@ def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--baseline", type=Path, help="Baseline report to gate against.")
     parser.add_argument("--max-regression", type=float, default=0.02)
     parser.add_argument("--min-score", type=float)
+    parser.add_argument("--best", type=Path, help="Best release so far (eval/best.json).")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -73,6 +74,11 @@ def build_parser() -> argparse.ArgumentParser:
     ga = sub.add_parser("gate", help="Compare a report with a baseline, as `eval` does.")
     ga.add_argument("report", type=Path)
     ga.add_argument("--markdown", type=Path, help="Write a Markdown summary here.")
+    ga.add_argument(
+        "--update-best",
+        action="store_true",
+        help="This report is of a release: write it to --best if it is the best so far.",
+    )
     _add_gate_arguments(ga)
 
     ex = sub.add_parser("export", help="Merge and publish model releases.")
@@ -202,14 +208,24 @@ def _write_json(path: Path, report: dict) -> None:
 
 def _judge(report: dict, args) -> int:
     """Show the report next to the baseline; 1 when the gate refuses it."""
-    from .evaluation import gate, render_markdown
+    from .evaluation import better_of, gate, render_markdown
 
     baseline = _read_json(args.baseline) if args.baseline else None
     markdown = render_markdown(report, baseline)
     if args.markdown:
         args.markdown.write_text(markdown, encoding="utf-8")
     print(markdown)
-    result = gate(report, baseline, max_regression=args.max_regression, min_score=args.min_score)
+    best = _read_json(args.best) if args.best and args.best.exists() else None
+    if getattr(args, "update_best", False):
+        best = better_of(report, best)
+        args.best.write_text(json.dumps(best, indent=2) + "\n", encoding="utf-8", newline="\n")
+    result = gate(
+        report,
+        baseline,
+        max_regression=args.max_regression,
+        min_score=args.min_score,
+        best=best,
+    )
     for reason in result.reasons:
         print(f"GATE FAILED: {reason}", file=sys.stderr)
     return 0 if result.passed else 1

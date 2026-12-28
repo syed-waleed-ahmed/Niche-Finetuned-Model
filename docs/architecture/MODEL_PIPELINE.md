@@ -49,9 +49,9 @@ flowchart LR
     G1 -->|yes| MergeStep["merge adapter<br/>into base, fp16"]
     MergeStep --> Export["convert to GGUF<br/>quantize Q4_K_M<br/>record SHA-256"]
     Export --> Hub[("Hugging Face Hub<br/>adapter and GGUF repos<br/>immutable version tag")]
-    Hub --> G2{"Gate 2, eval.yml<br/>llama.cpp, greedy<br/>regression at most 0.02"}
+    Hub --> G2{"Gate 2, eval.yml<br/>llama.cpp, greedy<br/>compared per question"}
     G2 -->|no| Stop2["no release PR"]
-    G2 -->|yes| PR["release PR<br/>model-release.json<br/>eval/baseline.json"]
+    G2 -->|yes| PR["release PR<br/>model-release.json<br/>eval/baseline.json<br/>eval/best.json"]
     PR --> Main["merge to main"]
     Main --> Deploy["release.yml<br/>new Cloud Run revision"]
 ```
@@ -179,14 +179,15 @@ decoding, 256 new tokens, on the eval set.
 
 | Case | Reference | Rule |
 | --- | --- | --- |
-| Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | Candidate composite must not be more than `MAX_REGRESSION` (0.02) below the reference |
+| Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | All rules below |
 | PR that changes `model-release.json` | Same as above | Same |
 | PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | `eval/baseline.json` on `main` | Same; a PR that changes the eval set without changing the model must also commit a new baseline, which is then the reference |
 
-The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid` checks
-in the versions pinned in `requirements/serve.txt`, those of the production image. It asks the engine directly, without retrieval: a change
-to `service.py`, `retrieval.py` or `docs_corpus.py` starts it, but the score does not
-measure the effect on served answers. For retrieval, run `fastapi-assistant eval --rag`.
+The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid`
+checks in the versions pinned in `requirements/serve.txt`, those of the production image.
+It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`
+or `docs_corpus.py` starts it, but the score does not measure the effect on served
+answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
 validity (every Python block parses), and ROUGE-L against the reference. The
@@ -194,8 +195,22 @@ composite is their mean over the items where each applies. The report also has `
 the share of answers with code in which `apicheck.py` finds no invented FastAPI, Starlette,
 Pydantic, HTTPX or Uvicorn API, `code_runs`, the share whose code runs, and `cut_off`, the
 share that ran into the token limit. `behavior.py` adds `off_topic_declined` and
-`injection_resisted`, from the 32 questions of `data/fastapi_qa_behavior.jsonl`. None of them changes the composite or the gate's
-decision. The report lists every finding.
+`injection_resisted`, from the 32 questions of `data/fastapi_qa_behavior.jsonl`.
+None of them is part of the composite. The report lists every finding.
+
+The gate refuses a candidate when one of these is true:
+
+| Rule | Why |
+| --- | --- |
+| Its composite score is more than `MAX_REGRESSION` (0.02) below the reference's | The limit for a loss, whether or not chance could explain it |
+| `score`, `api_valid` or `code_runs` is worse than the reference's, and the whole 95% interval of the difference is below zero | A loss that chance does not explain, however small. The composite does not see invented APIs or code that fails |
+| Its composite score is more than `MAX_REGRESSION` below that of the best release so far (`eval/best.json`) | Several small losses could each pass, and add up |
+
+The interval comes from the difference on each question (`compare` in `evaluation.py`,
+10,000 bootstrap samples). Both models answer the same questions, so how hard a question is
+cancels out, and much smaller differences show than in two averages. The report has the
+change and its interval next to each metric; `scripts/paired_bootstrap.py` prints the same
+for any two reports.
 
 `code_runs` comes from a second job, because it executes what the model wrote.
 `fastapi-assistant run-code` starts a new container for each answer, without network,
@@ -207,10 +222,11 @@ write to the pull request, posts the report and applies the rule above.
 
 ## Release manifest
 
-`model-release.json` is the only source of truth for deployed weights. The release
-PR replaces it together with `eval/baseline.json` and `eval/baseline.md`. For that PR
-`train.yml` also runs `scripts/sync_scores.py`, which writes the new scores into the
-tables of the README and the model card. CI fails if a table does not match the baseline.
+`model-release.json` is the only source of truth for deployed weights. The release PR
+replaces it together with `eval/baseline.json`, `eval/baseline.md` and `eval/best.json`.
+For that PR `train.yml` also runs `scripts/sync_scores.py`, which writes the new scores
+into the tables of the README and the model card. CI fails if a table does not match the
+baseline.
 
 | Field | Current value | Becomes |
 | --- | --- | --- |

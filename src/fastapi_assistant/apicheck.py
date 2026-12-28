@@ -160,7 +160,9 @@ def _instance_attributes(cls: type) -> frozenset[str] | None:
         names.update(getattr(base, "__annotations__", {}))
         # What the methods set, self.x = ..., is not on the class.
         for member in vars(base).values():
-            inner = [getattr(member, n, None) for n in ("__func__", "fget", "fset", "func")]
+            inner: list[Any] = [
+                getattr(member, n, None) for n in ("__func__", "fget", "fset", "func")
+            ]
             for function in (member, *inner):  # a function, classmethod, property, ...
                 code = getattr(inspect.unwrap(function), "__code__", None)
                 if isinstance(code, CodeType):

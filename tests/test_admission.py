@@ -3,12 +3,18 @@
 from __future__ import annotations
 
 import asyncio
+from types import SimpleNamespace
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from fastapi_assistant.admission import AdmissionController, QueueFullError, QueueTimeoutError
+from fastapi_assistant.admission import (
+    AdmissionController,
+    QueueFullError,
+    QueueTimeoutError,
+    WaitTooLongError,
+)
 from fastapi_assistant.api import create_app
 from tests.conftest import FakeEngine
 
@@ -42,6 +48,72 @@ def test_queue_timeout():
             await ctl.acquire()
         assert ctl.waiting == 0
         slot.release()
+
+    asyncio.run(scenario())
+
+
+def _controller_after_a_generation_of(seconds: float, monkeypatch, **limits):
+    """A controller that has measured one generation, and the clock it goes by."""
+    clock = [1000.0]
+    # Only this module's clock. The event loop reads time.monotonic too, and on Linux a
+    # frozen one never ends a sleep.
+    frozen = SimpleNamespace(monotonic=lambda: clock[0])
+    monkeypatch.setattr("fastapi_assistant.admission.time", frozen)
+    ctl = AdmissionController(**{"max_concurrency": 1, "max_queue": 8, **limits})
+
+    async def one():
+        slot = await ctl.acquire()
+        clock[0] += seconds
+        slot.release()
+
+    return ctl, clock, one
+
+
+def test_a_wait_that_would_time_out_is_refused_at_once(monkeypatch):
+    ctl, clock, one = _controller_after_a_generation_of(40, monkeypatch, queue_timeout_s=30)
+
+    async def scenario():
+        await one()
+        running = await ctl.acquire()
+        # A slot frees up in about 40 s, and the queue gives up after 30.
+        with pytest.raises(WaitTooLongError) as info:
+            await ctl.acquire()
+        assert info.value.retry_after_s == 40
+        clock[0] += 15  # 25 s to go: worth waiting
+        waiter = asyncio.create_task(ctl.acquire())
+        await asyncio.sleep(0.01)
+        assert ctl.waiting == 1
+        # One more would wait for the running one and for the one in the queue.
+        with pytest.raises(WaitTooLongError) as info:
+            await ctl.acquire()
+        assert info.value.retry_after_s == 65
+        running.release()
+        (await waiter).release()
+
+    asyncio.run(scenario())
+
+
+def test_nothing_is_refused_on_a_guess(monkeypatch):
+    """Before a generation has been measured, only a full queue refuses."""
+    ctl, _, _ = _controller_after_a_generation_of(0, monkeypatch, queue_timeout_s=1)
+
+    async def scenario():
+        running = await ctl.acquire()
+        waiter = asyncio.create_task(ctl.acquire())
+        await asyncio.sleep(0.01)
+        assert ctl.waiting == 1
+        running.release()
+        (await waiter).release()
+
+    asyncio.run(scenario())
+
+
+def test_an_idle_controller_admits_whatever_the_last_generation_took(monkeypatch):
+    ctl, _, one = _controller_after_a_generation_of(500, monkeypatch, queue_timeout_s=1)
+    asyncio.run(one())
+
+    async def scenario():
+        (await ctl.acquire()).release()
 
     asyncio.run(scenario())
 

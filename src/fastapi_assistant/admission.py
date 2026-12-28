@@ -8,6 +8,8 @@ client or load balancer times out, which hides overload and wastes work. Instead
 * up to ``max_queue`` more wait, each for at most ``queue_timeout_s``;
 * anything beyond that is rejected immediately with 429 and a ``Retry-After``
   estimate, so the edge can fail over to another replica or the client can back off.
+  So is a request that would not get a slot within ``queue_timeout_s``, going by how
+  long recent generations took: it would only wait to be refused.
 """
 
 from __future__ import annotations
@@ -29,8 +31,16 @@ class QueueFullError(AdmissionRejected):
     """The wait queue is full; retry later or elsewhere (HTTP 429)."""
 
 
+class WaitTooLongError(QueueFullError):
+    """The queue has room, but its wait would exceed the timeout (HTTP 429)."""
+
+
 class QueueTimeoutError(AdmissionRejected):
     """The request waited too long for a free slot (HTTP 503)."""
+
+
+class CallerGoneError(AdmissionRejected):
+    """The caller disconnected while it was waiting for a slot; nobody reads the answer."""
 
 
 class Slot:
@@ -38,14 +48,14 @@ class Slot:
 
     def __init__(self, controller: AdmissionController) -> None:
         self._controller = controller
-        self._started = time.monotonic()
+        self.started = time.monotonic()
         self._released = False
 
     def release(self) -> None:
         if self._released:
             return
         self._released = True
-        self._controller._release(time.monotonic() - self._started)
+        self._controller._release(self)
 
 
 class AdmissionController:
@@ -55,9 +65,11 @@ class AdmissionController:
         self.queue_timeout_s = queue_timeout_s
         self._sem = asyncio.Semaphore(max_concurrency)
         self._waiting = 0
-        self._inflight = 0
-        # Exponentially weighted mean service time, used for Retry-After hints.
+        self._running: set[Slot] = set()
+        # Exponentially weighted mean service time. Until a generation has finished it is
+        # a guess, good enough for a Retry-After hint but not for refusing a request.
         self._avg_service_s = 10.0
+        self._measured = False
 
     @property
     def waiting(self) -> int:
@@ -65,16 +77,31 @@ class AdmissionController:
 
     @property
     def inflight(self) -> int:
-        return self._inflight
+        return len(self._running)
+
+    @property
+    def busy(self) -> bool:
+        """Whether a new request would have to wait."""
+        return self._sem.locked()
+
+    def expected_wait_s(self) -> float:
+        """Rough seconds until a new request could start."""
+        if not self.busy:
+            return 0.0
+        now, mean = time.monotonic(), self._avg_service_s
+        # A generation that is already past the mean is expected to end soon, not now.
+        remaining = sum(max(0.1 * mean, mean - (now - s.started)) for s in self._running)
+        return (remaining + self._waiting * mean) / self.max_concurrency
 
     def retry_after(self) -> int:
-        """Rough seconds until a new request could start."""
-        backlog = (self._waiting + self._inflight) / self.max_concurrency
-        return max(1, math.ceil(backlog * self._avg_service_s))
+        return max(1, math.ceil(self.expected_wait_s()))
 
     async def acquire(self) -> Slot:
-        if self._sem.locked() and self._waiting >= self.max_queue:
-            raise QueueFullError("Server is at capacity", self.retry_after())
+        if self.busy:
+            if self._waiting >= self.max_queue:
+                raise QueueFullError("Server is at capacity", self.retry_after())
+            if self._measured and self.expected_wait_s() > self.queue_timeout_s:
+                raise WaitTooLongError("Server is at capacity", self.retry_after())
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=self.queue_timeout_s)
@@ -82,10 +109,15 @@ class AdmissionController:
             raise QueueTimeoutError("Timed out waiting for capacity", self.retry_after()) from exc
         finally:
             self._waiting -= 1
-        self._inflight += 1
-        return Slot(self)
+        slot = Slot(self)
+        self._running.add(slot)
+        return slot
 
-    def _release(self, service_s: float) -> None:
-        self._inflight -= 1
-        self._avg_service_s = 0.8 * self._avg_service_s + 0.2 * service_s
+    def _release(self, slot: Slot) -> None:
+        self._running.discard(slot)
+        service_s = time.monotonic() - slot.started
+        # The first measurement replaces the guess.
+        weight = 0.2 if self._measured else 1.0
+        self._avg_service_s += weight * (service_s - self._avg_service_s)
+        self._measured = True
         self._sem.release()

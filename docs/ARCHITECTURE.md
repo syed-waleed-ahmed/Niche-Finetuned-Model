@@ -160,7 +160,8 @@ On Cloud Run that needs HTTP/2 to the container
 - An origin runs at most `MAX_CONCURRENCY` generations (1 on CPU) and lets at most
   `MAX_QUEUE` more wait, each for at most `QUEUE_TIMEOUT_S`. Anything beyond is
   rejected immediately with 429 and a `Retry-After` estimated from the moving
-  average service time.
+  average service time. So is a request whose estimated wait is over that limit.
+- A caller that disconnects while it waits leaves the queue.
 - Overload is therefore visible (metric `assistant_admission_rejections_total`),
   cheap (no work done), and actionable: the edge retries the next origin, and
   clients back off.

@@ -15,6 +15,7 @@ import time
 import httpx
 import pytest
 
+from fastapi_assistant.admission import CallerGoneError
 from fastapi_assistant.api import create_app
 from fastapi_assistant.config import Settings
 from fastapi_assistant.engines.base import GenerationParams, StreamEvent
@@ -91,6 +92,65 @@ def test_disconnect_cancels_a_non_streaming_generation(slow_server, path, payloa
 
     metrics = httpx.get(f"{url}/metrics", timeout=5).text
     assert 'assistant_generation_finish_total{reason="cancelled"} 1.0' in metrics
+
+
+@pytest.mark.parametrize("stream", [False, True])
+def test_a_caller_that_leaves_the_queue_gives_its_place_back(make_settings, stream):
+    """The engine never starts for it, and a caller that is still there gets the place."""
+    engine = SlowEngine()
+    settings = make_settings(public_demo=True, max_concurrency=1, max_queue=1)
+    app = create_app(settings=settings, engine=engine, store=MemoryStore())
+    admission = app.state.service.admission
+    starts = []
+    run = engine.stream
+
+    def counted(messages, params, cancel=None):
+        starts.append(messages[-1]["content"])
+        return run(messages, params, cancel)
+
+    engine.stream = counted
+
+    def wait_for_waiting(count: int) -> None:
+        deadline = time.monotonic() + 5
+        while admission.waiting != count and time.monotonic() < deadline:
+            time.sleep(0.02)
+        assert admission.waiting == count
+
+    with uvicorn_server(app) as port:
+        with _post(port, "/generate", {"question": "running", "max_new_tokens": 1000}):
+            assert engine.started.wait(5)
+            for _ in range(3):  # one place in the queue, and each of them leaves it
+                payload = {"question": "left", "max_new_tokens": 1000, "stream": stream}
+                with _post(port, "/generate", payload):
+                    wait_for_waiting(1)
+                wait_for_waiting(0)
+            waiting = _post(port, "/generate", {"question": "waits", "max_new_tokens": 2})
+            wait_for_waiting(1)
+        with waiting:
+            _read_until(waiting, b'"finish_reason":"length"')
+        assert starts == ["running", "waits"]
+        wait_for_free_slot(app)
+        metrics = httpx.get(f"http://127.0.0.1:{port}/metrics", timeout=5).text
+    assert 'assistant_admission_rejections_total{reason="caller_gone"} 3.0' in metrics
+
+
+def test_a_slot_that_comes_too_late_is_given_back(make_settings):
+    """The caller leaves at the very moment its turn comes."""
+    service = create_app(settings=make_settings(), engine=FakeEngine()).state.service
+
+    async def scenario() -> None:
+        running = await service.admit()
+
+        async def leaves_with_the_slot() -> None:
+            running.release()
+
+        with pytest.raises(CallerGoneError):
+            await service.admit(leaves_with_the_slot)
+        await asyncio.sleep(0.01)
+        assert (service.admission.inflight, service.admission.waiting) == (0, 0)
+        (await service.admit()).release()
+
+    asyncio.run(scenario())
 
 
 def test_a_connected_caller_is_not_cancelled(slow_server):

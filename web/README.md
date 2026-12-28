@@ -1,10 +1,10 @@
 # Web UI
 
-A browser playground for the FastAPI Niche Assistant: React 19, TypeScript and Vite,
-no UI framework and no server of its own. It exists to make the service's behaviour
-visible: streamed tokens, cited documentation sources, token usage and latency, the
-edge cache and rate-limit headers, explicit back-pressure (429/503 with
-`Retry-After`), feedback, and the two API styles.
+The browser workspace of the FastAPI Niche Assistant: React 19, TypeScript and Vite, no
+UI framework and no server of its own. It is a chat for FastAPI questions that also shows
+how each answer was made: streamed tokens, the documentation passages behind it, token
+usage and latency, the edge cache and rate-limit headers, back-pressure (429/503 with
+`Retry-After`), and the request as code for either of the two API styles.
 
 ## Run it
 
@@ -21,51 +21,64 @@ start the API first, for example:
 API_KEY=dev fastapi-assistant serve
 ```
 
-Then paste `dev` into Settings. A server that requires a key and has none saved
-shows a card explaining how to add one, and a question asked anyway opens Settings at
-the key field instead of being sent; a 401 (a wrong key) still opens Settings too.
+Then choose "Enter API key" and paste `dev`.
 
 ```bash
 npm run typecheck    # tsc --noEmit
-npm test             # vitest (jsdom), including an end-to-end App test with mocked fetch
+npm test             # vitest (jsdom), including tests of the whole App with a mocked fetch
 npm run build        # writes dist/
 ```
 
 ## What it does
 
-- **First run.** The empty conversation is a welcome screen: one sentence on what the
-  assistant is, a status line from `/health` (model version, fine-tuned or base model,
-  ready or loading), example questions, each beside the title of the FastAPI
-  documentation page that covers it, and links to the docs site, GitHub and the API
-  reference (`/docs`).
+- **A new chat.** The state of the model from `/health` (version, fine-tuned or base
+  model, ready or starting), how the server can be used, and example questions, each
+  beside the title of the FastAPI documentation page that covers it. The examples are
+  the exported constant `EXAMPLES` in `src/examples.ts`.
 - **Access.** `/health` may report `access`: `"public"` (no key needed, rate-limited
-  per IP at the edge) or `"key"`. Public servers get a "Public demo" note and the key
-  becomes optional. Key servers, and older servers that omit the field, get the key
-  card described above until a key is saved.
-- **Theme.** System, light or dark, from the header toggle (cycles) or Settings,
-  Appearance. The choice is stored in `localStorage` (`fastapi-assistant.theme.v1`)
-  and applied as `data-theme` on `<html>`; "system" follows `prefers-color-scheme`.
-  Colours are CSS custom properties in `src/styles.css`: one petrol accent, and code
-  blocks in the same deep petrol in both themes. Text pairs meet WCAG AA in both
-  themes.
+  per IP at the edge) or `"key"`. A server that needs a key and has none saved says so,
+  and a question asked anyway opens the settings at the key field instead of being
+  sent. Older servers omit the field and are treated as `"key"`.
+- **Chats.** Kept in `localStorage`, one key per chat
+  (`fastapi-assistant.chat.v1.<id>`), and followed by other tabs of the same browser.
+  They can be searched (titles, questions and answers), renamed, exported as Markdown
+  and deleted (with Undo), or cleared at once in the settings. Past 100 chats or
+  2 million characters the oldest go first, and a notice says so. Which chat is open is
+  remembered per tab, in `sessionStorage`. The API key is stored with the settings and
+  never in a chat, an export or a snippet.
+- **Questions.** The last question can be edited or asked again. Both add a version, so
+  the earlier wording and answer stay available. At temperature 0 the same question gets
+  the same text, so "Regenerate" samples at 0.7 and says so in the details.
+- **Answers.** Streamed Markdown with a caret where the next token will appear, code
+  blocks whose header names the path operations they declare (`POST /items/`, read from
+  the `@app.post(...)` decorators), the passages the model was given as numbered links,
+  copy, and a rating with an optional comment for answers that ended normally.
+- **Details.** Beside the chat, for the answer it was opened on: the sources with their
+  scores, the numbers of the run (model, settings, tokens, time to first token, speed,
+  finish reason, edge cache, request id) and the same request as curl, Python or
+  JavaScript. A row whose value the server did not report is left out.
+- **When something goes wrong.** Each outcome says what happened and offers what helps:
+  a 429 or 503 counts down its `Retry-After` and asks again by itself, a 401 leads to
+  the key, an answer that reached its token limit can be asked again with a higher one,
+  and offline, a broken stream, a refused question and a server that is starting are
+  told apart (`src/state/outcome.ts`).
+- **Keyboard.** `Enter` sends, `Shift+Enter` starts a new line, `Ctrl+K` searches the
+  chats, `Alt+N` starts a new one, `Escape` stops the answer or closes what is open, and
+  `?` lists them (`Cmd` and `Option` on a Mac).
+- **Theme.** System, light or dark, stored as `fastapi-assistant.theme.v1` and applied
+  as `data-theme` on `<html>`; "system" follows `prefers-color-scheme`. The colours are
+  CSS custom properties in `src/styles/tokens.css`: one petrol accent, and code blocks
+  in the same deep petrol in both themes.
 - **Type.** Red Hat Text for the interface and the answers, Red Hat Mono only for
   code, endpoints, header names and identifiers. Both are variable fonts from
   Fontsource, bundled by Vite and served from this origin.
-- **Layout.** Below 900px the side panel is an off-canvas drawer opened from the
-  header Settings button: a modal dialog with a close button and backdrop, closed by
-  Escape, with focus moved into it and back to the trigger. The composer stays pinned
-  to the bottom of the viewport (`100dvh`).
-- **Answers.** Each question heads its answer like a section of a documentation page.
-  Streamed Markdown, with a caret where the next token will appear; highlighted,
-  copyable code blocks whose header names the path operations the code declares
-  (`POST /items/`, read from its `@app.post(...)` decorators); cited sources as a
-  numbered list; copy, rating and an optional comment, then a compact line of model,
-  time, tokens, speed and cache status with the rest behind Details.
-- **Conversation.** Kept in `sessionStorage`, so it survives a reload and ends with
-  the tab. The Status tab downloads it as a Markdown file.
-- **Accessibility.** Visible focus rings, labelled controls, arrow-key tabs, and one
-  polite live region that announces when an answer starts and finishes rather than
-  every token. Animations stop under `prefers-reduced-motion`.
+- **Layout.** Three columns: chats, chat and details. Below 1200px the details are a
+  drawer, below 900px the chats are one too. Drawers and dialogs are native `<dialog>`
+  elements, which keep the focus inside and give it back.
+- **Accessibility.** Text meets WCAG AA contrast in both themes, controls have labels
+  and visible focus rings, and touch targets are at least 40px. One polite live region
+  announces when an answer starts and ends rather than every token. Animations stop
+  under `prefers-reduced-motion`.
 
 The Content-Security-Policy in `public/_headers` allows no external or inline scripts
 and styles and fonts only from this site, so the fonts are bundled rather than loaded
@@ -98,30 +111,34 @@ network errors.
 
 ```text
 src/
+  App.tsx            puts the panels, the dialogs and the shortcuts together
+  examples.ts        EXAMPLES, the questions offered in a new chat
+  links.ts           the docs site and the GitHub repository
   api/types.ts       request/response types mirroring schemas.py
+  api/requests.ts    generateRequest and chatRequest: the exact bodies this page sends
   api/sse.ts         dependency-free SSE parser (fetch + ReadableStream; EventSource cannot POST)
   api/client.ts      askNative (/generate), askChat (/v1/chat/completions), feedback, health,
                      ApiError with status/Retry-After/request id; one AnswerEvent stream for both APIs
   api/snippets.ts    curl / Python / JavaScript snippet builders
-  links.ts           the docs site and the GitHub repository
-  state/settings.ts  persisted settings, bounded to the API's limits
-  state/theme.ts     theme preference: load, save, apply (data-theme on <html>)
-  state/access.ts    access mode from /health (absent means "key")
-  state/conversation.ts  turn model and reducer (streaming, done, error, stopped, feedback)
-  state/export.ts    the conversation as a Markdown file
-  state/storage.ts   localStorage and sessionStorage, or null where they are blocked
-  hooks/             useSettings, useTheme, useMediaQuery, useHealth (30 s poll, paused when
-                     hidden), useConversation (send, stop, retry on 429/503, rate)
-  components/        Header (health badge), ThemeToggle, Welcome (first-run screen),
-                     AccessNotice (public note, key card), MessageList, Message (Markdown,
-                     sources, meta row, feedback), Markdown (code blocks and their path
-                     operations), Composer, RetryBanner, SidePanel (inline panel or
-                     drawer) with its tabs SettingsPanel, StatusPanel and SnippetsPanel,
-                     CopyButton, ExternalLink, Icons
-test/                unit tests for the API layer, reducer, theme, access and code block
-                     labels; App, onboarding and shell (theme, drawer) tests with mocked
-                     fetch and matchMedia
+  state/             pure functions: chat (model and reducer: chats, exchanges, versions),
+                     chatStorage (limits, damaged entries, migration), chatList (groups and
+                     search), outcome (what to say when an answer did not end normally), run
+                     (the rows of the details), export, settings (bounded to the API's
+                     limits), access, theme, layout, storage
+  hooks/             useChats (ask, stop, retry on 429/503, versions, rating), useHealth
+                     (30 s poll, paused when hidden), useFollow (scrolling with the text),
+                     useShortcuts, useAnnouncement, useRefocus and smaller ones
+  components/        Rail and ChatRow (the chat list), TopBar, Transcript with Question and
+                     AnswerView (AnswerNotice, Sources, Feedback, Markdown), Composer,
+                     Inspector (the details), EmptyState, SettingsDialog, and the shared
+                     Dialog, Menu, Tabs, Toast, Keys, CopyButton, ExternalLink, Icons
+  styles/            tokens, base and controls, then one file per part of the page
+test/                unit tests for api/ and state/; component tests of the whole App with a
+                     mocked fetch (asking, versions, chats, access, settings, shortcuts)
 ```
+
+`generateRequest` and `EXAMPLES` import nothing but types, so a script can build the
+same request as this page, for example to fill the edge cache with the example answers.
 
 Pinned dependencies: react, react-dom, react-markdown, remark-gfm, rehype-highlight,
 highlight.js (only the languages the model emits are registered), and the fonts

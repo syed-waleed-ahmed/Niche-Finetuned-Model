@@ -89,8 +89,8 @@ than 0.02 below the current one on a held-out evaluation.
 ## The web UI
 
 <figure class="screenshot" markdown="span">
-  ![The web UI welcome screen: the fine-tuned model is ready, the public demo needs no key, with example questions and the settings panel](assets/web-ui.jpg){ loading=lazy }
+  ![The web UI: the chat list, an answer with highlighted code and its documentation sources, and the details panel with the numbers of the run](assets/web-ui.jpg){ loading=lazy }
   <figcaption>Ask a FastAPI question and get a streamed answer; with documentation
-  retrieval on, it cites the passages it was grounded on. The badge in the header shows
-  which model is serving.</figcaption>
+  retrieval on, it lists the passages it was grounded on. The details beside the chat show
+  how the answer was made.</figcaption>
 </figure>

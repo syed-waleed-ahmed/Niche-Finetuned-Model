@@ -114,7 +114,7 @@ flowchart LR
 
 | Path | Responsibility |
 | --- | --- |
-| `web/src/` | React + Vite playground: streaming answers, sources, usage, `Retry-After` handling, feedback, client snippets. The API key is kept in browser `localStorage` (`web/src/state/settings.ts`). |
+| `web/src/` | React + Vite UI: chats, streaming answers, sources, usage, `Retry-After` handling, feedback, client snippets. The API key and the chats are kept in browser `localStorage` (`web/src/state/settings.ts`, `web/src/state/chatStorage.ts`). |
 | `web/public/_headers` | CSP and other browser security headers for the static files. |
 
 ### Origin (Python package `src/fastapi_assistant/`)

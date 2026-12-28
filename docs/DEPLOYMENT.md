@@ -142,7 +142,7 @@ curl -s "$EDGE_URL/generate" -H "X-API-Key: $KEY" -H 'Content-Type: application/
 The second identical call returns `X-Cache: HIT` in milliseconds.
 
 The same deploy publishes the web UI: Release builds `web/` and Wrangler uploads
-`web/dist` as static assets, so `$EDGE_URL/` opens the playground while every API
+`web/dist` as static assets, so `$EDGE_URL/` opens the web UI while every API
 path still reaches the Worker.
 
 By default visitors need a key: create one with `fastapi-assistant keys create demo`

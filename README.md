@@ -18,7 +18,7 @@ evaluation gates.
 [Documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![The web UI welcome screen: the fine-tuned model v2026.11.14-72d6b37 is ready, the public demo needs no key, with example questions and the settings panel](docs/assets/web-ui.jpg)
+![The web UI: the chat list, an answer with highlighted code and its documentation sources, and the details panel with the numbers of the run](docs/assets/web-ui.jpg)
 
 > **Status.** Since 2026-11-15 the live service runs `v2026.11.14-72d6b37`
 > (`model-release.json`: `finetuned: true`), a LoRA fine-tune of
@@ -192,17 +192,19 @@ Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 
 ## Web UI
 
-`web/` is a small React + TypeScript playground for the service, served by the edge
+`web/` is the assistant in the browser: a React + TypeScript app served by the edge
 Worker as static assets on the same hostname as the API (so no CORS, no extra host,
-no cost). It shows what the API does: answers stream token by token, each one with
-its documentation sources, model version, token usage, latency and edge cache
-status; a 429 or 503 is shown with its `Retry-After` countdown and retried; answers
-can be rated (`POST /v1/feedback`). A welcome screen shows the model's status and
-example questions. A settings panel holds the API key (browser only), switches
-between the native `/generate` API and the OpenAI-compatible multi-turn
-`/v1/chat/completions`, and toggles streaming and retrieval. A code panel turns the
-current question into copyable curl, Python and JavaScript requests. It has light and
-dark themes, works on phones (the panel becomes a drawer), and meets WCAG AA contrast.
+no cost). Several chats are kept in the browser only, and can be searched, renamed,
+exported as Markdown and deleted. Answers stream token by token; the last question can
+be edited or its answer regenerated without losing the earlier version, and answers can
+be rated (`POST /v1/feedback`). A details panel shows how an answer was made: its
+documentation sources, model version, token usage, latency, edge cache status and the
+same request as curl, Python and JavaScript. A 429 or 503 is shown with its
+`Retry-After` countdown and retried, and every other failure says what happened and what
+to do. The settings hold the API key (browser only), switch between the native
+`/generate` API and the OpenAI-compatible multi-turn `/v1/chat/completions`, and control
+temperature, length, streaming and retrieval. It has light and dark themes, keyboard
+shortcuts and a phone layout, and meets WCAG AA contrast.
 
 [![Play the demo video of FastAPI Niche Assistant](docs/assets/demo-video.jpg)](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo)
 
@@ -368,7 +370,7 @@ eval/                                baseline reports the gate compares against
 model-release.json                   the deployed model, pinned to Hub revisions
 docs/                                architecture, operations, security, audit reports
 examples/                            OpenAI SDK, native SSE and curl clients (tested in CI)
-web/                                 browser playground (React + Vite), served by the Worker
+web/                                 browser UI (React + Vite), served by the Worker
 deploy/                              Cloudflare Worker, Cloud Run, VM, HF Space, Grafana
 kaggle/, scripts/                    GPU training pipeline, GGUF export
 tests/, tests/load/                  pytest suite, k6 load/smoke scenarios

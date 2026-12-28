@@ -24,7 +24,8 @@ groups:
 
       - alert: AssistantSaturated
         # Sustained 429s mean every replica is busy: add a replica or raise maxScale.
-        expr: sum(rate(assistant_admission_rejections_total[15m])) > 0.05
+        # Without the callers that left the queue by themselves: nobody refused them.
+        expr: sum(rate(assistant_admission_rejections_total{reason!="caller_gone"}[15m])) > 0.05
         for: 15m
         labels: { severity: ticket }
         annotations:

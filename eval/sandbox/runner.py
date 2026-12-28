@@ -8,7 +8,8 @@ object to stdout, ``{"status": ..., "reason": ...}``, where the status is
   in it (``app.openapi()``), which is when it looks at most of the route declarations;
 * ``error``: it does not;
 * ``not_scored``: it could not be tried, because it needs something that is not part of
-  the answer: another package, an environment variable, a file, or the network.
+  the answer: another package, a file, the network, or an environment variable for which
+  a made-up value does not do.
 
 Running is not the same as being right: no request is sent to the app.
 """
@@ -17,6 +18,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import traceback
 import types
@@ -47,8 +49,17 @@ def _missing_settings(exc: BaseException) -> list[str]:
     return [str(e["loc"][-1]) for e in exc.errors() if e["type"] == "missing" and e["loc"]]
 
 
+def _missing_variables(exc: BaseException) -> list[str]:
+    """The environment variables without a value, when that is why the code stopped."""
+    if isinstance(exc, KeyError):
+        frames = traceback.extract_tb(exc.__traceback__)
+        if frames and frames[-1].filename in ("<frozen os>", os.__file__):
+            return [str(exc.args[0])]
+    return _missing_settings(exc)
+
+
 def _needs(exc: BaseException) -> str | None:
-    """What the code needs from its surroundings, when that is why it stopped."""
+    """What else the code needs from its surroundings, when that is why it stopped."""
     if isinstance(exc, ImportError) and exc.name:
         root = exc.name.partition(".")[0]
         if root == MODULE or find_spec(root) is None:
@@ -56,12 +67,6 @@ def _needs(exc: BaseException) -> str | None:
     text = str(exc)
     if isinstance(exc, AssertionError) and text.endswith("could not be found."):
         return "an installed package"  # StaticFiles(packages=...)
-    if isinstance(exc, KeyError):
-        frames = traceback.extract_tb(exc.__traceback__)
-        if frames and frames[-1].filename in ("<frozen os>", os.__file__):
-            return f"the environment variable {exc.args[0]}"
-    if missing := _missing_settings(exc):
-        return f"the settings {', '.join(missing)}"
     if isinstance(exc, ConnectionError) or type(exc).__name__ in (
         "ConnectError",
         "ConnectTimeout",
@@ -98,7 +103,10 @@ def _execute(code: str) -> None:
 
 
 def _leaves_out(exc: BaseException) -> bool:
-    return isinstance(exc, NameError) or (isinstance(exc, ImportError) and exc.name == MODULE)
+    """Whether the code uses a name that it does not define."""
+    if isinstance(exc, ImportError):
+        return exc.name == MODULE
+    return isinstance(exc, NameError) or "is not fully defined" in str(exc)
 
 
 def _attempt(code: str, context: str) -> None:
@@ -128,7 +136,7 @@ async def _do_not_serve(*args: object, **kwargs: object) -> None:
 
 
 def _reason(exc: BaseException) -> str:
-    text = " ".join(str(exc).split())[:200]
+    text = re.sub(r" \(/[^)]*\)", "", " ".join(str(exc).split()))[:200]  # without paths
     lines = [f.lineno for f in traceback.extract_tb(exc.__traceback__) if f.filename == FILENAME]
     if isinstance(exc, SyntaxError):
         lines = [exc.lineno]
@@ -143,9 +151,22 @@ def run(code: str, context: str = "") -> dict[str, str]:
     uvicorn.Server.serve = _do_not_serve
     for folder in FOLDERS:
         os.makedirs(folder, exist_ok=True)
+    made_up: list[str] = []
     try:
-        _attempt(code, context)
+        while True:
+            try:
+                _attempt(code, context)
+                break
+            except Exception as exc:
+                missing = [name for name in _missing_variables(exc) if name not in made_up]
+                if not missing:
+                    raise
+                made_up += missing
+                os.environ.update(dict.fromkeys(missing, "1"))
     except (Exception, SystemExit) as exc:
+        if made_up:
+            names = ", ".join(made_up)
+            return {"status": "not_scored", "reason": f"needs the environment variable {names}"}
         if needs := _needs(exc):
             return {"status": "not_scored", "reason": f"needs {needs}"}
         if context and _leaves_out(exc) and not _complete(context):

@@ -11,11 +11,13 @@ email-validator
 python-multipart
 jinja2
 itsdangerous
-sqlalchemy
+sqlalchemy[asyncio]
 sqlmodel
 aiosqlite
 asyncpg
 psycopg[binary]
+psycopg2-binary
+redis
 pyjwt
 pwdlib[argon2]
 pytest

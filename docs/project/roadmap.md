@@ -23,7 +23,6 @@ To propose something new, open a
 | Item | Why |
 | --- | --- |
 | Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |
-| A generation check in the uptime probe | The probe covers `/health` and `/v1/models`; a tiny generation would also catch a broken model. |
 
 ## Later
 

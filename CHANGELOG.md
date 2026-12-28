@@ -28,6 +28,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   that the edge can tell it from one that was cut off by the time limit.
 - The edge caches streamed answers that are complete, so a repeated question in the web UI is
   answered at once. Until now it cached only answers that were not streamed.
+- The uptime probe also asks for a short answer, so it notices a model that loads but cannot
+  generate.
 
 ### Changed
 

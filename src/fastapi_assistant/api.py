@@ -468,6 +468,12 @@ def _sse(data: Any, event: str | None = None) -> str:
     return f"{prefix}data: {payload}\n\n"
 
 
+# A stream has sent its headers before anyone knows how it ends, and the OpenAI format has
+# no word for a timeout. This comment before the last event tells the edge that the answer
+# may be cached; every SSE client skips it.
+_SSE_COMPLETE = ": complete\n\n"
+
+
 def _event_stream(events: AsyncIterator[str], background: BackgroundTasks) -> StreamingResponse:
     return StreamingResponse(
         events,
@@ -512,13 +518,17 @@ def _usage_event(
     )
 
 
-def _mark_unfinished(response: Response, reason: str) -> None:
-    """Keep an answer that was cut off out of every cache.
+def _is_unfinished(reason: str | None) -> bool:
+    """Whether an answer was cut off by something other than its token limit.
 
     How far a generation gets within its time limit depends on the load, so the next
-    request may well get the whole answer.
+    request may well get the whole answer. Such an answer must stay out of every cache.
     """
-    if reason in ("timeout", "cancelled"):
+    return reason in ("timeout", "cancelled")
+
+
+def _mark_unfinished(response: Response, reason: str) -> None:
+    if _is_unfinished(reason):
         response.headers["Cache-Control"] = "no-store"
 
 
@@ -643,6 +653,8 @@ def _native_routes(service: AssistantService, require_principal: RequirePrincipa
                         background.add_task(
                             service.record_usage, usage_event(final, "".join(parts))
                         )
+                        if not _is_unfinished(final.finish_reason):
+                            yield _SSE_COMPLETE
                         yield _sse(
                             {
                                 "finish_reason": final.finish_reason,
@@ -798,6 +810,8 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                         yield chunk({}, _openai_finish(final.finish_reason or "stop"))
                         if with_usage:
                             yield raw_chunk([], _usage(final))
+                        if not _is_unfinished(final.finish_reason):
+                            yield _SSE_COMPLETE
                 except PromptTooLongError:
                     yield _sse(
                         {

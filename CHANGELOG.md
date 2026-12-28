@@ -24,6 +24,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `POST /v1/chat/completions` supports `stop`, `seed`, `stream_options.include_usage`,
   content as a list of text parts, and the `developer` role, which is ignored like
   `system`. The first three were ignored silently, the other two refused.
+- A stream with a whole answer carries the SSE comment `: complete` before its last event, so
+  that the edge can tell it from one that was cut off by the time limit.
 
 ### Changed
 

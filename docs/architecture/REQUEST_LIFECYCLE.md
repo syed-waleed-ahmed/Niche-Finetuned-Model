@@ -198,6 +198,11 @@ edge, clients receive those as the normalised edge errors in the table above.
   {"include_usage": true}` every chunk has a `usage` of `null`, and one more chunk
   before `[DONE]` has empty `choices` and the token usage. The slot is released as soon as the
   engine has finished, before the final chunk is sent.
+- A stream whose answer is whole, or ended at its token limit, has the SSE comment
+  `: complete` before its last event (`done` or `[DONE]`). An answer cut off by the time
+  limit and a stream with an error do not have it. The headers are long gone by then and
+  the OpenAI format calls a timeout `length`, so this is how the edge can tell which
+  streams are fit for its cache. SSE clients skip comments.
 - A failure after the 200 is reported in-band: `{"error": {"type":
   "invalid_request_error", "code": "context_length_exceeded"}}` (the backstop in
   `engines/llamacpp_engine.py` `_context_errors`) or `{"error": {"type":

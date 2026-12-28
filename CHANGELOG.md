@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.5.0] - 2026-12-28
+
 ### Added
 
 - The README links the demo video, a silent film of the live demo.
@@ -66,8 +68,6 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
-- Caching a streamed answer no longer costs the edge Worker CPU time for every token. It took 76
-  to 96 ms per answer, and Cloudflare's free plan allows 10 ms per request.
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current
   scorer measures it, -0.13, like the README and the model card. It still had -0.14, the
   figure of the earlier scorer.
@@ -779,7 +779,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.5.0...HEAD
+[2.5.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...v2.5.0
 [2.4.8]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...v2.4.7
 [2.4.6]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.5...v2.4.6

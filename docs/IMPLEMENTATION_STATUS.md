@@ -1,7 +1,7 @@
 # Implementation status
 
 What runs in the live deployment and what is optional. Last updated 2026-12-25, for
-version 2.4.8. What each release changed is in the [changelog](../CHANGELOG.md).
+version 2.5.0. What each release changed is in the [changelog](../CHANGELOG.md).
 
 ## What is live
 
@@ -12,10 +12,10 @@ version 2.4.8. What each release changed is in the [changelog](../CHANGELOG.md).
 | Origin | Cloud Run `fastapi-assistant` in us-central1, deployed by the Release workflow from `main`, `maxScale: 1` (`CLOUD_RUN_MAX_INSTANCES=1`, to bound the cost of keyless traffic), scale to zero |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (`finetuned: true`): a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (986,048,160 bytes), pinned to its Hub tag and SHA-256. Live since 2026-11-15, deployed by Release run 43696171917 after #53; `/health` reports `"model_version":"v2026.11.14-72d6b37"` and `"uses_adapter":true`. In the production eval it scores 0.6663 against 0.5463 for the previous release, `v2026.11.13-2b04940` (a TinyLlama-1.1B-Chat fine-tune, deployed from #33). On Cloud Run it generates about 7.6 tokens/s. Its answers are better but still often wrong ([MODEL_CARD.md](../MODEL_CARD.md)) |
 | Access | Public demo (`PUBLIC_DEMO=true`): requests without a key are served, 10 per minute per IP at the edge; `/health` reports `"access": "public"`. A wrong key is still rejected. The static owner API key (Secret Manager) still works, and the origin is locked to the edge with a shared secret |
-| Uptime probe | GitHub Actions through the edge (`EDGE_URL` is set): `/health`, plus the authenticated `/v1/models` and, from the next release on, a short generation. Scheduled every 10 minutes, but GitHub skips most scheduled runs: 82 ran in the 30 days to 2026-12-22, 1 to 6 a day |
+| Uptime probe | GitHub Actions through the edge (`EDGE_URL` is set): `/health`, plus the authenticated `/v1/models` and a short generation. Scheduled every 10 minutes, but GitHub skips most scheduled runs: 82 ran in the 30 days to 2026-12-22, 1 to 6 a day |
 | Branch protection | "Protect main" ruleset: pull requests and the core CI and security checks required, no force-push or deletion |
 | Rate limiting | Live and shared across isolates through Upstash Redis (20 per minute per key, 10 per IP for anonymous calls). A per-isolate counter takes over if Upstash fails (`rl_scope: "local"`) |
-| Answer cache | Live (Upstash): an identical deterministic request is answered from the edge. From the next release on, complete streamed answers are cached too, requests with a `temperature` above 0 are not, and every deployed commit starts an empty cache |
+| Answer cache | Live (Upstash): an identical deterministic request is answered from the edge. Complete streamed answers are cached too, requests with a `temperature` above 0 are not, and every deployed commit starts an empty cache |
 | Per-user keys, usage, feedback storage | Live (Neon Postgres, database `fastapi_assistant`): migrations applied; the CI smoke-test key is a database key |
 | Dashboards and alert rules | Live: A Grafana Cloud Metrics Endpoint job scrapes the Cloud Run `/metrics` every minute with `METRICS_TOKEN`; the dashboard (`deploy/grafana/dashboard.json`) and the 7 rules in `deploy/grafana/alerts.yaml` are loaded in the stack as Grafana-managed rules, routed to an email contact point (a test notification was delivered) |
 | Error tracking | Off (no Sentry DSN) |

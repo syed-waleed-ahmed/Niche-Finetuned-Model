@@ -17,7 +17,7 @@ Edge layer in front of the FastAPI inference service. Each origin replica runs a
 It fits the Workers free plan: one Upstash pipeline call before the origin, at most
 two after (inside `waitUntil`), and only hashing/small JSON work on the CPU path. A
 streamed answer is passed on by the runtime, and its copy for the cache is read once, at
-the end. Keep it that way: code that ran for every chunk took 76 to 96 ms of CPU time per
+the end. Keep it that way: code that ran for every chunk took 76 to 176 ms of CPU time per
 answer in production, and the free plan allows 10 ms per request. To check it, run
 `wrangler tail --format json` and read `cpuTime` for a long answer with `x-cache: MISS`.
 

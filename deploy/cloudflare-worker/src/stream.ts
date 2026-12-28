@@ -97,7 +97,7 @@ async function readCopy(
  * cap, otherwise with null. It never rejects.
  *
  * The runtime moves the bytes, and this code runs only at the end: code that ran for
- * every chunk took 76 to 96 ms of CPU time per answer in production, where the free plan
+ * every chunk took 76 to 176 ms of CPU time per answer in production, where the free plan
  * allows 10. That is also why the copy is not read while the answer is being generated;
  * reading it with `text()` would even hold the client's chunks back until the end.
  *

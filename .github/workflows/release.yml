@@ -323,8 +323,11 @@ jobs:
       # The Worker serves web/dist as static assets (wrangler.toml [assets]).
       - run: npm ci && npm run build
         working-directory: web
-      - id: model
-        run: echo "version=$(jq -r .model_version model-release.json)" >> "$GITHUB_OUTPUT"
+      # What the Worker puts in front of its cache keys. The commit is part of it, so every
+      # deployed commit starts an empty answer cache: a changed prompt, default or
+      # documentation index changes the answers as much as a new model does.
+      - id: cache
+        run: echo "namespace=$(jq -r .model_version model-release.json)-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
       # Upload only the Worker secrets that exist: Upstash is optional, and the action
       # fails on a listed secret with no value.
       - id: edge-secrets
@@ -346,11 +349,11 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: deploy/cloudflare-worker
-          # MODEL_VERSION namespaces the answer cache, so a new model never serves
-          # answers cached from the previous one.
+          # The Worker uses MODEL_VERSION for nothing but its cache keys. The origin's
+          # MODEL_VERSION, which answers and metrics show, is the plain model version.
           command: >-
             deploy
-            --var MODEL_VERSION:${{ steps.model.outputs.version }}
+            --var MODEL_VERSION:${{ steps.cache.outputs.namespace }}
             --var ORIGINS:${{ vars.EDGE_ORIGINS }}
             --var REQUIRE_API_KEY:${{ vars.PUBLIC_DEMO == 'true' && 'false' || 'true' }}
           secrets: ${{ steps.edge-secrets.outputs.names }}

@@ -180,7 +180,12 @@ decoding, 256 new tokens, on the eval set.
 | --- | --- | --- |
 | Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | Candidate composite must not be more than `MAX_REGRESSION` (0.02) below the reference |
 | PR that changes `model-release.json` | Same as above | Same |
-| PR that changes only prompts, engines, evaluation code or the eval set | The committed `eval/baseline.json` | Same; a PR that changes the eval set without changing the model must also commit a new baseline |
+| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `requirements/serve.txt`, the workflow or the eval set | The committed `eval/baseline.json` | Same; a PR that changes the eval set without changing the model must also commit a new baseline |
+
+The gate installs the llama-cpp-python version pinned in `requirements/serve.txt`, the
+one the production image runs. It asks the engine directly, without retrieval: a change
+to `service.py`, `retrieval.py` or `docs_corpus.py` starts it, but the score does not
+measure the effect on served answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
 validity (every Python block parses), and ROUGE-L against the reference. The

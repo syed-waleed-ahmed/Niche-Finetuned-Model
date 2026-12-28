@@ -40,8 +40,8 @@ Many paths are load-bearing:
 - `deploy/cloudflare-worker/wrangler.toml` serves `../../web/dist`;
 - `ci.yml`, `release.yml` and `security.yml` use `deploy/cloudflare-worker` and `web`
   as working directories and lockfile paths;
-- `eval.yml` triggers on `src/fastapi_assistant/prompts.py` and
-  `src/fastapi_assistant/engines/**`;
+- `eval.yml` triggers on files in `src/fastapi_assistant/` by path, for example
+  `prompts.py` and `engines/**`, and on `requirements/serve.txt`;
 - `Dockerfile` copies `src` and `requirements/serve.txt`, and `.dockerignore`
   excludes `deploy`, `web`, `kaggle`, `data` and `eval` from the build context;
 - `config.py` locates `data/` and `outputs/` relative to the repository root;

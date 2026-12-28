@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 
+import pytest
 from fastapi.testclient import TestClient
 
 from fastapi_assistant.api import create_app
@@ -252,3 +253,87 @@ def test_server_errors_are_typed_server_error(make_settings):
         r = c.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": "x"}]})
     assert r.status_code == 500
     assert r.json()["error"]["type"] == "server_error"
+
+
+# -- what OpenAI clients send --------------------------------------------------------
+def _chat(client, **fields):
+    payload = {"messages": [{"role": "user", "content": "hello there"}], **fields}
+    return client.post("/v1/chat/completions", json=payload)
+
+
+def _chunks(resp) -> list[dict]:
+    lines = [line[6:] for line in resp.text.splitlines() if line.startswith("data: ")]
+    assert lines.pop() == "[DONE]"
+    return [json.loads(line) for line in lines]
+
+
+def test_a_stream_reports_its_usage_on_request(client):
+    chunks = _chunks(_chat(client, stream=True, stream_options={"include_usage": True}))
+    assert chunks[-1]["choices"] == []
+    assert chunks[-1]["usage"] == {"prompt_tokens": 7, "completion_tokens": 3, "total_tokens": 10}
+    assert all(c["usage"] is None for c in chunks[:-1])
+    # Only on request: older clients read choices[0] of every chunk.
+    plain = _chunks(_chat(client, stream=True))
+    assert all(c["choices"] and "usage" not in c for c in plain)
+
+
+def test_stop_and_seed_reach_the_engine(client, fake_engine):
+    assert _chat(client, stop="\n\n", seed=7).status_code == 200
+    assert _chat(client, stop=["a", "b"]).status_code == 200
+    assert _chat(client, stop=None, seed=None).status_code == 200
+    params = [call["params"] for call in fake_engine.calls]
+    assert [(p.stop, p.seed) for p in params] == [(("\n\n",), 7), (("a", "b"), None), ((), None)]
+
+
+def test_content_can_be_a_list_of_text_parts(client, fake_engine):
+    parts = [{"type": "text", "text": "What is"}, {"type": "text", "text": "Depends?"}]
+    assert _chat(client, messages=[{"role": "user", "content": parts}]).status_code == 200
+    assert fake_engine.calls[0]["messages"][-1]["content"] == "What is\nDepends?"
+
+
+def test_a_developer_message_is_ignored_like_a_system_message(client, fake_engine):
+    messages = [
+        {"role": "developer", "content": "You are a pirate."},
+        {"role": "user", "content": "hi"},
+    ]
+    assert _chat(client, messages=messages).status_code == 200
+    assert fake_engine.calls[0]["messages"] == [
+        {"role": "system", "content": SYSTEM_PROMPT},
+        {"role": "user", "content": "hi"},
+    ]
+
+
+@pytest.mark.parametrize(
+    ("fields", "message"),
+    [
+        ({"tools": [{"type": "function"}]}, "tool calling is not supported"),
+        ({"functions": [{"name": "f"}]}, "tool calling is not supported"),
+        ({"response_format": {"type": "json_object"}}, "only the type 'text' is supported"),
+        (
+            {"messages": [{"role": "user", "content": [{"type": "image_url"}]}]},
+            "only text parts are supported",
+        ),
+        ({"stop": ["a", "b", "c", "d", "e"]}, "at most 4"),
+        ({"stop": ""}, "at least 1"),
+        ({"stop": 5}, "valid list"),
+        ({"seed": -1}, "greater than or equal to 0"),
+    ],
+)
+def test_what_cannot_be_honoured_is_refused(client, fake_engine, fields, message):
+    resp = _chat(client, **fields)
+    assert resp.status_code == 400
+    assert message in resp.json()["error"]["message"]
+    assert fake_engine.calls == []
+
+
+def test_empty_tools_and_the_text_format_are_fine(client):
+    resp = _chat(client, tools=[], functions=None, response_format={"type": "text"})
+    assert resp.status_code == 200
+
+
+def test_the_schema_offers_the_forms_that_are_accepted(client):
+    schemas = client.get("/openapi.json").json()["components"]["schemas"]
+    content = schemas["ChatMessage"]["properties"]["content"]
+    stop = schemas["ChatCompletionRequest"]["properties"]["stop"]
+    assert [form["type"] for form in content["anyOf"]] == ["string", "array"]
+    assert [form["type"] for form in stop["anyOf"]] == ["string", "array", "null"]

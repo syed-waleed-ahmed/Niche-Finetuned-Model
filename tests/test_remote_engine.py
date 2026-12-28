@@ -39,6 +39,26 @@ def _remote_stream(sse: str) -> RemoteEngine:
     return _remote(handler)
 
 
+def test_the_callers_stop_sequences_and_seed_are_forwarded():
+    bodies = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/v1/models":
+            return httpx.Response(200, json={"data": []})
+        bodies.append(json.loads(request.content))
+        return httpx.Response(
+            200, json={"choices": [{"message": {"content": "a"}, "finish_reason": "stop"}]}
+        )
+
+    engine = _remote(handler)
+    question = [{"role": "user", "content": "q"}]
+    engine.generate(question, GenerationParams(stop=("END",), seed=0))
+    engine.generate(question, GenerationParams())
+    assert bodies[0]["stop"] == [*STOP_SEQUENCES, "END"]
+    assert bodies[0]["seed"] == 0
+    assert "seed" not in bodies[1]
+
+
 def test_remote_engine_generate():
     def handler(request: httpx.Request) -> httpx.Response:
         if request.url.path == "/v1/models":

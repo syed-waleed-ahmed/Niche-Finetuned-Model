@@ -67,7 +67,7 @@ class RemoteEngine(BaseEngine):
         self._uses_adapter = self._settings.finetuned_weights
 
     def _payload(self, messages: Sequence[Message], params: GenerationParams, stream: bool) -> dict:
-        return {
+        payload = {
             "model": self.model_id,
             "messages": list(messages),
             "max_tokens": params.max_new_tokens,
@@ -77,9 +77,12 @@ class RemoteEngine(BaseEngine):
             "repetition_penalty": params.repetition_penalty,
             # The chat template's role markers (see prompts.STOP_SEQUENCES); the
             # server also stops at the model's end-of-sequence token.
-            "stop": list(STOP_SEQUENCES),
+            "stop": [*STOP_SEQUENCES, *params.stop],
             "stream": stream,
         }
+        if params.seed is not None:
+            payload["seed"] = params.seed
+        return payload
 
     def generate(
         self,

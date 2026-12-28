@@ -128,10 +128,10 @@ Middleware order was confirmed by building the app and reading
 | 2. Body cap | `receive` is wrapped: a declared length over `MAX_REQUEST_BYTES` (65,536), or a streamed count over it, raises 413 on the first read, before JSON parsing. | `limits.py` |
 | 3. JSON decode | Malformed JSON is a 400 on `/v1/*` (a 422 on `/generate`). | FastAPI, `api.py` `validation_error` |
 | 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If Postgres is unreachable, a key it accepted recently still works (`KEY_CACHE_STALE_S`, 300 s) and any other database key gets 503 `store_unavailable`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. | `auth.py`, `api.py` |
-| 5. Schema | Pydantic validation: 1 to 100 messages, each at most 8,000 characters; `max_tokens` 1 to 1,024 (lowered to `MAX_NEW_TOKENS_LIMIT`, 384 on Cloud Run); `n` must be 1. 400 on `/v1/*`, 422 on `/generate`. | `schemas.py` |
+| 5. Schema | Pydantic validation: 1 to 100 messages, each at most 8,000 characters; `max_tokens` 1 to 1,024 (lowered to `MAX_NEW_TOKENS_LIMIT`, 384 on Cloud Run); `n` must be 1; up to 4 `stop` sequences. Content can be a list of text parts. `tools`, `functions` and a `response_format` other than `text` are refused, because an answer that ignores them would break the client. 400 on `/v1/*`, 422 on `/generate`. | `schemas.py` |
 | 6. Character cap | A last user message over `MAX_INPUT_CHARS` (6,000) is a 400 "The message is too long". | `api.py` `chat_completions` |
 | 7. Retrieval | Only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `retrieve` |
-| 8. Normalise | Client system messages are dropped, the last `MAX_CHAT_TURNS` (6) messages kept, and of these the oldest left out while all together exceed `MAX_INPUT_CHARS`; retrieved context attached. A conversation that does not end with a user message is a 400. | `prompts.py` `normalize_chat` |
+| 8. Normalise | Client `system` and `developer` messages are dropped, the last `MAX_CHAT_TURNS` (6) messages kept, and of these the oldest left out while all together exceed `MAX_INPUT_CHARS`; retrieved context attached. A conversation that does not end with a user message is a 400. | `prompts.py` `normalize_chat` |
 | 9. Token budget | `service.fit_chat` (`service.fit` for `/generate`) runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left, and on `/generate`, it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `service.py`, `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
 | 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full, or an expected wait over that limit (from a moving average of service time): 429 at once; wait expired: 503. Both use type `overloaded` and a `Retry-After` with the expected wait. A caller that disconnects while it waits leaves the queue, and the engine never starts for it. | `admission.py`, `api.py` `admission_error` |
 | 11. Generation | Runs in a worker thread holding the slot. `GENERATION_TIMEOUT_S` (60 s on Cloud Run, 120 s default) is checked per token and ends the answer with `finish_reason` `length` on the OpenAI API (`timeout` internally). A JSON answer that was cut off, by the time limit or because a remote model server aborted it, carries `Cache-Control: no-store`. | `service.py`, `engines/base.py` `Deadline`, `api.py` `_mark_unfinished` |
@@ -194,7 +194,9 @@ edge, clients receive those as the normalised edge errors in the table above.
   passes the origin's body through unbuffered (`src/proxy.ts`).
 - The origin acquires the admission slot, then returns a `StreamingResponse`. The
   first chunk is `{"role": "assistant"}`, then one chunk per token, a final chunk with
-  `finish_reason`, and `data: [DONE]` (`api.py`). The slot is released as soon as the
+  `finish_reason`, and `data: [DONE]` (`api.py`). With `stream_options:
+  {"include_usage": true}` every chunk has a `usage` of `null`, and one more chunk
+  before `[DONE]` has empty `choices` and the token usage. The slot is released as soon as the
   engine has finished, before the final chunk is sent.
 - A failure after the 200 is reported in-band: `{"error": {"type":
   "invalid_request_error", "code": "context_length_exceeded"}}` (the backstop in

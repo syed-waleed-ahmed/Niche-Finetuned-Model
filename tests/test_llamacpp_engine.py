@@ -8,8 +8,9 @@ import pytest
 
 from fastapi_assistant.config import Settings
 from fastapi_assistant.engines import llamacpp_engine
-from fastapi_assistant.engines.base import GenerationParams, PromptTooLongError
+from fastapi_assistant.engines.base import GenerationParams, PromptTooLongError, StopFilter
 from fastapi_assistant.engines.llamacpp_engine import LlamaCppEngine, _context_errors
+from fastapi_assistant.prompts import STOP_SEQUENCES
 
 
 class _FakeLlama:
@@ -43,6 +44,40 @@ def test_llamacpp_stops_at_the_template_role_markers(monkeypatch):
         "<|assistant|>",
     ]
     assert events[-1].finish_reason == "stop"
+
+
+def test_the_callers_stop_sequences_and_seed_are_passed_on(monkeypatch):
+    fake = _FakeLlama()
+    engine = LlamaCppEngine(Settings(_env_file=None, engine_backend="llamacpp"))
+    monkeypatch.setattr(engine, "_load_impl", lambda: setattr(engine, "_llm", fake))
+    question = [{"role": "user", "content": "q"}]
+    list(engine.stream(question, GenerationParams(stop=("END",), seed=2**40 + 5)))
+    assert fake.kwargs["stop"] == [*STOP_SEQUENCES, "END"]
+    assert 0 <= fake.kwargs["seed"] < 2**32 - 1
+    list(engine.stream(question, GenerationParams()))
+    assert fake.kwargs["seed"] is None
+
+
+@pytest.mark.parametrize(
+    ("chunks", "sent"),
+    [
+        (["one ", "END two"], "one "),
+        (["one E", "N", "D two"], "one "),  # split across chunks
+        (["one E", "N", "ough"], "one ENough"),  # it only looked like one
+        (["one EN"], "one EN"),  # the text ends while it is held back
+        (["a##b", "END"], "a"),  # the first one in the text counts
+    ],
+)
+def test_stop_filter(chunks, sent):
+    stop_filter = StopFilter(["END", "##"])
+    out = ""
+    for chunk in chunks:
+        text, stopped = stop_filter.feed(chunk)
+        out += text
+        assert "EN" not in text or "ENough" in text  # nothing is sent and then taken back
+        if stopped:
+            break
+    assert out + stop_filter.flush() == sent
 
 
 def test_llamacpp_context_overflow_is_translated():

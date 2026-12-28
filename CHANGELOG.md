@@ -21,6 +21,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The model card says how the limit of 256 new tokens affects the comparison with the
   base model: most of the `code_valid` failures that are left are answers cut off inside
   a code block, and the base model has more of them.
+- `POST /v1/chat/completions` supports `stop`, `seed`, `stream_options.include_usage`,
+  content as a list of text parts, and the `developer` role, which is ignored like
+  `system`. The first three were ignored silently, the other two refused.
 
 ### Changed
 
@@ -28,6 +31,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   which is how every release is evaluated. A request can still ask for sampling.
 - `MAX_NEW_TOKENS_LIMIT` lowers what a request can ask for. On Cloud Run it is 384: longer
   answers could not be finished within the 60 seconds that a generation gets there.
+- `tools`, `functions` and a `response_format` other than `text` are refused with a 400. They
+  were ignored, so a client that asked for JSON or a tool call got prose.
 
 ### Fixed
 

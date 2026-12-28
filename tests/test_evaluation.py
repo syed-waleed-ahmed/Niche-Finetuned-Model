@@ -222,6 +222,15 @@ def test_the_best_release_is_kept_until_a_better_one_or_other_questions():
     assert "update it" in gate(lower, best=other).reasons[0]
 
 
+def test_the_best_release_was_scored_on_the_questions_of_the_baseline():
+    """Otherwise the gate refuses every pull request, until eval/best.json is updated."""
+    folder = Path(__file__).resolve().parents[1] / "eval"
+    best = json.loads((folder / "best.json").read_text(encoding="utf-8"))
+    summary = json.loads((folder / "baseline.json").read_text(encoding="utf-8"))["summary"]
+    assert best["items"] == summary["items"]
+    assert best["score"] >= summary["score"]
+
+
 def test_gate():
     assert gate(_report(0.5)).passed
     assert not gate(_report(0.5), min_score=0.6).passed

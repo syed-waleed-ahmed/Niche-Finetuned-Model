@@ -22,6 +22,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   containers, one per answer, with the library versions of production. The composite score
   and the gate's decision are the same as before.
 - `fastapi-assistant gate` compares an existing report with a baseline.
+- The release gate compares the models question by question. It also refuses a model whose
+  score, share of answers without invented APIs or share with code that runs is worse beyond
+  chance, or whose score is more than 0.02 below the best release so far (`eval/best.json`).
+  The report shows each change with its 95% interval.
 - 166 new questions in the evaluation set, 274 in total and at least 6 in each category
   (33 of the 41 had fewer than 5). Scores on it are not comparable with earlier ones: the
   new questions are harder, because the training data covers most of the simple ones.

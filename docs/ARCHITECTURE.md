@@ -224,7 +224,8 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 4. Export: merge, convert, quantize to Q4_K_M, push adapter and GGUF to the Hub
    under an immutable tag.
 5. Gate 2 (CI, `eval.yml`): score the GGUF with the production backend; it must not
-   regress more than 0.02 against the model on `main`.
+   regress more than 0.02 against the model on `main` or the best release so far, nor get
+   worse beyond chance in score, invented APIs or code that runs.
 6. Release: a PR updates `model-release.json` (pinned revisions) and
    `eval/baseline.json`. Merging deploys; reverting rolls back.
 

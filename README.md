@@ -301,7 +301,9 @@ The two gates:
 
 - **Kaggle:** the fine-tune must beat the base model's composite score by at least 0.005.
 - **CI:** the quantized GGUF, run on llama.cpp as in production, must not fall more than
-  0.02 below the model it replaces.
+  0.02 below the model it replaces or the best release so far. It must also not get worse
+  beyond chance in its score, its share of answers with invented APIs, or its share with
+  code that runs.
 
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.

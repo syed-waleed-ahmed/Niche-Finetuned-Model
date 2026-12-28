@@ -255,7 +255,9 @@ held-out question with greedy decoding and scores each answer against the refere
 - **`score`:** the composite. For each item, the mean of the metrics that apply to it;
   then the mean over items. `api_valid`, `code_runs` and `cut_off` are not part of it.
 
-Latency is wall-clock time per item. The release gate compares composite scores.
+Latency is wall-clock time per item. The release gate compares the
+composite, `api_valid` and `code_runs`, question by question
+([rules](docs/architecture/MODEL_PIPELINE.md#gate-2-production-backend-eval)).
 
 ### Results (deployed model)
 

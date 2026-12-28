@@ -17,7 +17,8 @@ referenced as F-nn are in [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.m
 | [ADR-008](#adr-008-fall-back-to-in-isolate-rate-limiting-instead-of-failing-open) | Fall back to in-isolate rate limiting instead of failing open | Accepted |
 | [ADR-009](#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app) | Serve the origin over HTTP/2 so that client disconnects reach the app | Accepted |
 
-ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14.
+ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14. ADR-003 was
+updated on 2026-12-28.
 
 ---
 
@@ -110,7 +111,7 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 - Run the service on Cloud Run with `run.googleapis.com/cpu-throttling: "true"`
   (request-based billing) and `minScale: 0`.
 - Set `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2), with 2 vCPU, 2 GiB and
-  `containerConcurrency: 4`.
+  `containerConcurrency: 4` (8 since the update below).
 - Deploy from Release through Workload Identity Federation
   (`deploy/cloudrun/service.yaml`, `.github/workflows/release.yml`,
   `deploy/gcp/bootstrap.sh`).
@@ -130,6 +131,25 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 - Ingress is `all` with `allUsers` as invoker, so the origin secret, not IAM, is what
   blocks direct use (ADR-004).
 - The GCP project must have billing enabled, even within the free tier.
+
+**Update, 2026-12-28: `containerConcurrency` is 8 instead of 4.**
+- 4 was exactly one running generation plus `MAX_QUEUE=3` waiting. With those places
+  taken, Cloud Run's front end holds the next request itself, for about 10 s, and then
+  refuses it with a plain-text 429. The app's own 429, immediate and with a computed
+  `Retry-After`, could hardly occur. `/health` calls and `/metrics` scrapes took places
+  from the same four.
+- The four extra places let such a request reach the app, which answers it. No more
+  generations run or wait: `MAX_CONCURRENCY` and `MAX_QUEUE` are unchanged.
+- The trade-off: with `maxScale` above 1, Cloud Run scales out later, because it sees
+  free places on an instance whose queue is full. It aims at
+  [60% of the maximum concurrency](https://docs.cloud.google.com/run/docs/about-instance-autoscaling)
+  by default, which is 4.8 requests instead of 2.4, and one instance admits only four
+  generations. Scale-out then depends mostly on the CPU load, its other signal, and more
+  requests can get a 429 before a second instance starts. With `maxScale` 1, as on the
+  live demo, there is nothing to scale out to.
+- The effect has not been measured on Cloud Run yet. The way to do it is
+  `tests/load/k6.js` against a non-production copy: the 429s it counts (`shed_429`)
+  should match `assistant_admission_rejections_total{reason="queue_full"}`.
 
 ---
 

@@ -28,8 +28,12 @@ spec:
         run.googleapis.com/execution-environment: gen2
     spec:
       # One generation runs per instance (MAX_CONCURRENCY=1); three more may queue
-      # inside the app. Beyond that the app answers 429 and the edge fails over.
-      containerConcurrency: 4
+      # inside the app (MAX_QUEUE=3). Beyond that the app answers 429 and the edge fails
+      # over. The four places on top let the app do that itself, at once and with
+      # Retry-After, and leave room for /health and /metrics. At 4, Cloud Run's front end
+      # held the next request for about 10 s and refused it in plain text. The effect of 8
+      # has not been measured on Cloud Run yet (DECISIONS.md, ADR-003).
+      containerConcurrency: 8
       timeoutSeconds: 300
       serviceAccountName: fastapi-assistant-run@${PROJECT_ID}.iam.gserviceaccount.com
       containers:

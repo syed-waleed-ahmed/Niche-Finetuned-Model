@@ -70,7 +70,7 @@ The configuration (`deploy/cloudrun/service.yaml`) is:
 | Billing | Request-based (`run.googleapis.com/cpu-throttling: "true"`) |
 | `minScale` | 0 |
 | `maxScale` | 2 by default; 1 on the live deployment (`CLOUD_RUN_MAX_INSTANCES`) |
-| `containerConcurrency` | 4 |
+| `containerConcurrency` | 8 |
 | `MAX_CONCURRENCY` | 1 |
 | `MAX_QUEUE` | 3 |
 
@@ -134,7 +134,7 @@ after #38, an abandoned generation now stops within about two seconds.
 |---|---|---|
 | `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) | `service.yaml`, `release.yml` | Hard cap on parallel billable instances |
 | `minScale 0` and request-based billing | `service.yaml` | No charge while idle |
-| One generation per instance, a queue of 3, and `containerConcurrency 4` | `service.yaml` | Excess load is refused quickly (429 or 503) instead of piling up billable work |
+| One generation per instance, a queue of 3, and `containerConcurrency 8` | `service.yaml` | Excess load is refused quickly (429 or 503) instead of piling up billable work |
 | `QUEUE_TIMEOUT_S=60`, `GENERATION_TIMEOUT_S=60` (sum under the edge's 150 s) | `service.yaml`, `config.py`, `wrangler.toml` | Bound how long one request can hold an instance |
 | Budget alert at 50% and 100% of `BUDGET_USD` (default 5 USD) | `deploy/gcp/bootstrap.sh` | Early warning only |
 | Edge returns 404 for unknown paths and `/metrics` | `deploy/cloudflare-worker/src/routes.ts` | Scanners never wake a scaled-to-zero origin |

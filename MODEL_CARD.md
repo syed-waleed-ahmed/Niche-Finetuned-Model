@@ -400,6 +400,14 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
 - All metrics are automatic and lexical. They reward naming the right APIs, parseable
   code, and overlap with a reference; they do not establish that an answer is
   correct. No human evaluation has been recorded.
+- Answers stop at 256 new tokens. In Gate 1 the base model writes the longer ones, so
+  the limit cuts it off more often. With the current scorer, 20 of its 23 `code_valid`
+  failures and 10 of the fine-tune's 15 are answers cut off inside a code block, which
+  leaves no complete block to check. On the 75 code items where neither answer is cut
+  off inside a block, the base model passes 72 and the fine-tune 71, so the difference in
+  `code_valid` that is left comes mostly from length, not from syntax. This subset was
+  chosen after the results were known. A cut-off answer can also miss required API
+  names, so part of the gain in the other metrics may come from length too.
 - The eval set was written by the same process as the training set. The leakage
   checks are lexical, so paraphrased overlap could go undetected.
 - Training never reads the held-out eval file. The best checkpoint is chosen by loss

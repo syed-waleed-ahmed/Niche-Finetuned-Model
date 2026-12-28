@@ -18,6 +18,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 ### Added
 
 - The README links the demo video, a silent film of the live demo.
+- The model card says how the limit of 256 new tokens affects the comparison with the
+  base model: most of the `code_valid` failures that are left are answers cut off inside
+  a code block, and the base model has more of them.
 
 ### Fixed
 

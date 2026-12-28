@@ -183,10 +183,11 @@ decoding, 256 new tokens, on the eval set.
 | PR that changes `model-release.json` | Same as above | Same |
 | PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | `eval/baseline.json` on `main` | Same; a PR that changes the eval set without changing the model must also commit a new baseline, which is then the reference |
 
-The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid` checks
-in the versions pinned in `requirements/serve.txt`, those of the production image. It asks the engine directly, without retrieval: a change
-to `service.py`, `retrieval.py` or `docs_corpus.py` starts it, but the score does not
-measure the effect on served answers. For retrieval, run `fastapi-assistant eval --rag`.
+The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid`
+checks in the versions pinned in `requirements/serve.txt`, those of the production image.
+It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`
+or `docs_corpus.py` starts it, but the score does not measure the effect on served
+answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
 validity (every Python block parses), and ROUGE-L against the reference. The
@@ -205,7 +206,7 @@ The gate refuses a candidate when one of these is true:
 | `score`, `api_valid` or `code_runs` is worse than the reference's, and the whole 95% interval of the difference is below zero | A loss that chance does not explain, however small. The composite does not see invented APIs or code that fails |
 | Its composite score is more than `MAX_REGRESSION` below that of the best release so far (`eval/best.json`) | Several small losses could each pass, and add up |
 
-The interval comes from the difference of each question (`compare` in `evaluation.py`,
+The interval comes from the difference on each question (`compare` in `evaluation.py`,
 10,000 bootstrap samples). Both models answer the same questions, so how hard a question is
 cancels out, and much smaller differences show than in two averages. The report has the
 change and its interval next to each metric; `scripts/paired_bootstrap.py` prints the same
@@ -221,10 +222,11 @@ write to the pull request, posts the report and applies the rule above.
 
 ## Release manifest
 
-`model-release.json` is the only source of truth for deployed weights. The release
-PR replaces it together with `eval/baseline.json`, `eval/baseline.md` and `eval/best.json`. For that PR
-`train.yml` also runs `scripts/sync_scores.py`, which writes the new scores into the
-tables of the README and the model card. CI fails if a table does not match the baseline.
+`model-release.json` is the only source of truth for deployed weights. The release PR
+replaces it together with `eval/baseline.json`, `eval/baseline.md` and `eval/best.json`.
+For that PR `train.yml` also runs `scripts/sync_scores.py`, which writes the new scores
+into the tables of the README and the model card. CI fails if a table does not match the
+baseline.
 
 | Field | Current value | Becomes |
 | --- | --- | --- |

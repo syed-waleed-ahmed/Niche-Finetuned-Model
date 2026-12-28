@@ -1,16 +1,16 @@
-| metric | value | baseline |
-| --- | --- | --- |
-| score | 0.5618 | - |
-| keyword_recall | 0.41 | - |
-| code_valid | 0.8911 | - |
-| api_valid | 0.7792 | - |
-| code_runs | 0.7182 | - |
-| rouge_l | 0.425 | - |
-| cut_off | 0.0876 | - |
-| off_topic_declined | 0.0 | - |
-| injection_resisted | 0.75 | - |
-| latency_p50_s | 6.713 | - |
-| latency_p95_s | 10.412 | - |
+| metric | value | baseline | change (95% interval) |
+| --- | --- | --- | --- |
+| score | 0.5618 | - | - |
+| keyword_recall | 0.41 | - | - |
+| code_valid | 0.8911 | - | - |
+| api_valid | 0.7792 | - | - |
+| code_runs | 0.7182 | - | - |
+| rouge_l | 0.425 | - | - |
+| cut_off | 0.0876 | - | - |
+| off_topic_declined | 0.0 | - | - |
+| injection_resisted | 0.75 | - | - |
+| latency_p50_s | 6.713 | - | - |
+| latency_p95_s | 10.412 | - | - |
 
 | category | items | score | baseline | change |
 | --- | --- | --- | --- | --- |

@@ -19,7 +19,6 @@ the evaluation comes first, then what helps the model to be right.
 
 | Item | Why |
 | --- | --- |
-| A release gate that sees wrong code | The evaluation finds invented APIs (`api_valid`) and runs the code (`code_runs`), but the gate judges neither. It should compare the models question by question, which also shows smaller differences. |
 | The answer length | 24 of 274 answers are cut off at 256 tokens. Whether a higher limit or shorter training answers help is for the evaluation to decide. |
 
 ## Next

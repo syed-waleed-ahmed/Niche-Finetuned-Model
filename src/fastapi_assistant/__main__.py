@@ -54,9 +54,7 @@ def build_parser() -> argparse.ArgumentParser:
     ev = sub.add_parser("eval", help="Evaluate the model on the held-out set.")
     ev.add_argument("--data", type=Path, help="Eval JSONL (default: EVAL set in DATA_DIR).")
     ev.add_argument("--limit", type=int, help="Only the first N items.")
-    ev.add_argument(
-        "--max-new-tokens", type=int, help="Default: MODEL_MAX_NEW_TOKENS, as served."
-    )
+    ev.add_argument("--max-new-tokens", type=int, help="Default: MODEL_MAX_NEW_TOKENS, as served.")
     ev.add_argument("--rag", action="store_true", help="Attach retrieved docs (RAG_INDEX_DIR).")
     ev.add_argument("--report", type=Path, help="Write the JSON report here.")
     ev.add_argument("--markdown", type=Path, help="Write a Markdown summary here.")

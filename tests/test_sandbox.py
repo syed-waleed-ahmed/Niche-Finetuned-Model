@@ -57,6 +57,9 @@ def test_openapi_finds_what_running_the_file_does_not(runner):
         ("def f(:\n    pass", "SyntaxError"),
         ("Depends(1)", "NameError"),
         ("import sys\nsys.exit(3)", "SystemExit: 3 (line 2)"),
+        # The variable is missing too, but no value of it makes this work.
+        ("import os\nKEY = os.environ['NO_SUCH_KEY_XYZ']\nDepends(1)", "NameError"),
+        ("import os\nKEY = os.environ['NO_SUCH_KEY_XYZ']\n(lambda: 1)(a=KEY)", "TypeError"),
     ],
 )
 def test_code_that_fails(runner, code, reason):
@@ -81,6 +84,7 @@ def test_code_that_fails(runner, code, reason):
             "the environment variable api_token_xyz",
         ),
         ("raise ConnectionRefusedError()", "the network"),
+        ("raise RuntimeError('could not resolve db: Failure in name resolution')", "the network"),
     ],
 )
 def test_code_that_needs_something_is_not_judged(runner, code, needs):

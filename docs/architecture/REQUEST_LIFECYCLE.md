@@ -133,7 +133,7 @@ Middleware order was confirmed by building the app and reading
 | 7. Retrieval | Only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `retrieve` |
 | 8. Normalise | Client system messages are dropped, the last `MAX_CHAT_TURNS` (6) messages kept, and of these the oldest left out while all together exceed `MAX_INPUT_CHARS`; retrieved context attached. A conversation that does not end with a user message is a 400. | `prompts.py` `normalize_chat` |
 | 9. Token budget | `service.fit_chat` (`service.fit` for `/generate`) runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left, and on `/generate`, it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `service.py`, `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
-| 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full: 429; wait expired: 503. Both use type `overloaded` and a `Retry-After` from a moving average of service time. | `admission.py`, `api.py` `admission_error` |
+| 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full, or an expected wait over that limit (from a moving average of service time): 429 at once; wait expired: 503. Both use type `overloaded` and a `Retry-After` with the expected wait. A caller that disconnects while it waits leaves the queue, and the engine never starts for it. | `admission.py`, `api.py` `admission_error` |
 | 11. Generation | Runs in a worker thread holding the slot. `GENERATION_TIMEOUT_S` (60 s on Cloud Run, 120 s default) is checked per token and ends the answer with `finish_reason` `length` on the OpenAI API (`timeout` internally). A JSON answer that was cut off, by the time limit or because a remote model server aborted it, carries `Cache-Control: no-store`. | `service.py`, `engines/base.py` `Deadline`, `api.py` `_mark_unfinished` |
 | 12. Response | Non-streaming: JSON `chat.completion`. Streaming: see [Streaming](#streaming). Usage is recorded in a background task after the response, so a slow write delays neither the client nor the next request. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
 
@@ -161,8 +161,9 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 413 | `request_too_large` | Edge | Body over 65,536 bytes | `body.ts`, `index.ts` |
 | 413 | `invalid_request_error`, code 413 | Origin | Body over `MAX_REQUEST_BYTES`; reachable directly or if the edge cap is raised | `limits.py` |
 | 429 | `rate_limited` | Edge | Per-minute limit exceeded (Redis or per-isolate) | `ratelimit.ts`, `index.ts` |
-| 429 | `overloaded` | Origin | Admission queue full | `admission.py`, `api.py` |
+| 429 | `overloaded` | Origin | Admission queue full, or its expected wait is over `QUEUE_TIMEOUT_S` | `admission.py`, `api.py` |
 | 429 | `overloaded` | Edge, normalised | The platform in front of the origin answered a non-JSON 429 (seen during a cold scale-out) | `index.ts` |
+| 499 | `client_closed_request` | Origin | The client disconnected while it waited for a slot; seen only in logs and metrics | `service.py`, `api.py` |
 | 500 | `server_error` | Origin | Engine raised during a non-streaming generation ("Generation failed") | `api.py` |
 | 500 | `edge_error` | Edge | Uncaught exception in the Worker | `index.ts` `createHandler` |
 | 502 | `upstream_unavailable` | Edge | No origin configured, or every attempt failed at the network level without a timeout on the last one | `index.ts`, `proxy.ts` |

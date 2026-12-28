@@ -15,7 +15,15 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 
-from .admission import AdmissionController, QueueFullError, QueueTimeoutError, Slot
+from .admission import (
+    AdmissionController,
+    AdmissionRejected,
+    CallerGoneError,
+    QueueFullError,
+    QueueTimeoutError,
+    Slot,
+    WaitTooLongError,
+)
 from .config import Settings
 from .engines.base import (
     Engine,
@@ -60,6 +68,21 @@ async def _disconnected(client_gone: ClientGone) -> bool:
 async def _cancel_on_disconnect(client_gone: ClientGone, cancel: threading.Event) -> None:
     if await _disconnected(client_gone):
         cancel.set()
+
+
+def _give_back(admission: asyncio.Task[Slot]) -> None:
+    """Free the slot that a request got although it does not want it any more."""
+    if not admission.cancelled() and admission.exception() is None:
+        admission.result().release()
+
+
+def _rejection_reason(exc: AdmissionRejected) -> str:
+    """The ``reason`` label of the rejection metric."""
+    if isinstance(exc, WaitTooLongError):
+        return "wait_too_long"
+    if isinstance(exc, QueueFullError):
+        return "queue_full"
+    return "queue_timeout" if isinstance(exc, QueueTimeoutError) else "caller_gone"
 
 
 def _close_when_idle(gen) -> None:
@@ -168,18 +191,34 @@ class AssistantService:
                 messages = shorter
 
     # -- admission ---------------------------------------------------------------
-    async def admit(self) -> Slot:
+    async def admit(self, client_gone: ClientGone | None = None) -> Slot:
+        """Wait for a slot. A caller that disconnects meanwhile leaves the queue."""
         started = time.perf_counter()
         try:
-            slot = await self.admission.acquire()
-        except QueueFullError:
-            self.metrics.rejections.labels(reason="queue_full").inc()
-            raise
-        except QueueTimeoutError:
-            self.metrics.rejections.labels(reason="queue_timeout").inc()
+            if client_gone is None or not self.admission.busy:
+                slot = await self.admission.acquire()
+            else:
+                slot = await self._acquire_unless_gone(client_gone)
+        except AdmissionRejected as exc:
+            self.metrics.rejections.labels(reason=_rejection_reason(exc)).inc()
             raise
         self.metrics.queue_wait_seconds.observe(time.perf_counter() - started)
         return slot
+
+    async def _acquire_unless_gone(self, client_gone: ClientGone) -> Slot:
+        admission = asyncio.create_task(self.admission.acquire())
+        gone = asyncio.create_task(_disconnected(client_gone))
+        try:
+            await asyncio.wait({admission, gone}, return_when=asyncio.FIRST_COMPLETED)
+            if gone.done() and gone.result():
+                raise CallerGoneError("The client closed the connection", 1)
+            return await admission
+        except BaseException:
+            admission.cancel()
+            admission.add_done_callback(_give_back)
+            raise
+        finally:
+            gone.cancel()
 
     # -- generation --------------------------------------------------------------
     def _observe(
@@ -208,12 +247,13 @@ class AssistantService:
     ) -> GenerationResult:
         """Generate a whole answer while holding a slot; always releases it.
 
-        ``client_gone`` is awaited while the engine runs and must return only when the
-        caller has disconnected. The engine is then told to stop, so an abandoned
-        request does not hold the slot until the generation timeout, and the result
-        has ``finish_reason="cancelled"``.
+        ``client_gone`` is awaited while the request waits and while the engine runs,
+        and must return only when the caller has disconnected. The request then leaves
+        the queue, or the engine is told to stop, so an abandoned request does not hold
+        the slot until the generation timeout, and the result has
+        ``finish_reason="cancelled"``.
         """
-        slot = await self.admit()
+        slot = await self.admit(client_gone)
         cancel = threading.Event()
         watcher = (
             asyncio.create_task(_cancel_on_disconnect(client_gone, cancel))

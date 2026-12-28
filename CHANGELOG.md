@@ -30,6 +30,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - While Postgres is unreachable, a request with a database key and a rating get 503 with
   `Retry-After` instead of 500, and an accepted key works for up to five minutes more
   (`KEY_CACHE_STALE_S`). A lookup that times out is not repeated for every request.
+- A caller that disconnects while it waits for a slot leaves the queue. It kept its place
+  before, and the engine was started for it.
+- A request that would wait longer than `QUEUE_TIMEOUT_S`, going by recent generations, is
+  refused with 429 at once instead of with 503 after the wait. `Retry-After` counts what
+  is left of the running generation.
 
 ## [2.4.8] - 2026-12-25
 

@@ -15,6 +15,7 @@ Routes:
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import time
@@ -34,7 +35,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.base import RequestResponseEndpoint
 
 from . import __version__
-from .admission import AdmissionController, AdmissionRejected, QueueFullError
+from .admission import AdmissionController, AdmissionRejected, CallerGoneError, QueueFullError, Slot
 from .auth import Authenticator, AuthError, extract_api_key, secrets_match
 from .config import Settings, get_settings
 from .engines import Engine, ModelNotReadyError, create_engine
@@ -335,6 +336,10 @@ def _add_error_handlers(app: FastAPI, metrics: Metrics) -> None:
 
     @app.exception_handler(AdmissionRejected)
     async def admission_error(request: Request, exc: AdmissionRejected) -> JSONResponse:
+        if isinstance(exc, CallerGoneError):
+            # Nobody reads this response. The status is for the log and the metrics; 499
+            # is the conventional "client closed request", as at the edge.
+            return _error(request, 499, str(exc), "client_closed_request")
         status = 429 if isinstance(exc, QueueFullError) else 503
         return _error(
             request, status, str(exc), "overloaded", {"Retry-After": str(exc.retry_after_s)}
@@ -382,17 +387,39 @@ def _principal_dependency(authenticator: Authenticator, store: Store | None) -> 
 
 
 # -- what the two inference APIs share ------------------------------------------------
-async def _client_gone(request: Request) -> None:
-    """Return once the client has disconnected.
+class _Disconnect:
+    """Awaiting an instance returns once the client has disconnected.
 
-    Waits on the connection's receive channel, as Starlette's streaming responses do.
-    ``request.is_disconnected()`` is not used: it polls without waiting, and behind the
-    request-context middleware that poll never sees the disconnect message.
+    A server reports the disconnect once, and a request is watched twice: while it waits
+    in the queue and while its answer is generated. So one task per request listens, and
+    a watch that is cancelled in between cannot swallow the message.
     """
-    while True:
-        message = await request.receive()
-        if message["type"] == "http.disconnect":
-            return
+
+    def __init__(self, request: Request) -> None:
+        self._request = request
+        self._listener: asyncio.Task[None] | None = None
+
+    async def _listen(self) -> None:
+        # Waits on the connection's receive channel, as Starlette's streaming responses
+        # do. ``request.is_disconnected()`` is not used: it polls without waiting, and
+        # behind the request-context middleware that poll never sees the message.
+        while (await self._request.receive())["type"] != "http.disconnect":
+            pass
+
+    async def __call__(self) -> None:
+        if self._listener is None:
+            self._listener = asyncio.create_task(self._listen())
+        await asyncio.shield(self._listener)
+
+    def close(self) -> None:
+        """Stop listening before there is a response.
+
+        Once the response has ended, the receive channel reports a disconnect itself, so
+        the listener of a streamed answer ends without this. Closing it there would stop
+        the watch that has to end an abandoned generation.
+        """
+        if self._listener is not None:
+            self._listener.cancel()
 
 
 async def _complete(
@@ -403,15 +430,34 @@ async def _complete(
     endpoint: str,
 ) -> GenerationResult:
     """Generate a whole answer. What went wrong in the engine stays in the log."""
+    disconnect = _Disconnect(request)
     try:
-        return await service.complete(
-            messages, params, endpoint, client_gone=partial(_client_gone, request)
-        )
+        return await service.complete(messages, params, endpoint, client_gone=disconnect)
     except (AdmissionRejected, ModelNotReadyError, PromptTooLongError):
         raise  # these have handlers of their own
     except Exception as exc:
         log.exception("Generation failed", extra={"request_id": request.state.request_id})
         raise HTTPException(status_code=500, detail="Generation failed") from exc
+    finally:
+        disconnect.close()
+
+
+async def _admit_stream(
+    service: AssistantService, request: Request, background: BackgroundTasks
+) -> tuple[Slot, _Disconnect]:
+    """A slot for a streamed answer, and the disconnect watch that goes with it.
+
+    Taken before the response starts, so that a refusal is a 429 or 503 and not an
+    error event after a 200.
+    """
+    disconnect = _Disconnect(request)
+    try:
+        slot = await service.admit(disconnect)
+    except BaseException:
+        disconnect.close()
+        raise
+    background.add_task(slot.release)
+    return slot, disconnect
 
 
 def _sse(data: Any, event: str | None = None) -> str:
@@ -574,15 +620,14 @@ def _native_routes(service: AssistantService, require_principal: RequirePrincipa
         )
 
         if payload.stream:
-            slot = await service.admit()
-            background.add_task(slot.release)
+            slot, disconnect = await _admit_stream(service, request, background)
 
             async def events() -> AsyncIterator[str]:
                 parts: list[str] = []
                 final: StreamEvent | None = None
                 try:
                     async for event in service.stream(
-                        messages, params, slot, "/generate", partial(_client_gone, request)
+                        messages, params, slot, "/generate", disconnect
                     ):
                         if event.delta:
                             parts.append(event.delta)
@@ -705,8 +750,7 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
         created = int(time.time())
 
         if payload.stream:
-            slot = await service.admit()
-            background.add_task(slot.release)
+            slot, disconnect = await _admit_stream(service, request, background)
 
             def chunk(delta: dict[str, str], finish: str | None = None) -> str:
                 return _sse(
@@ -729,7 +773,7 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                         params,
                         slot,
                         "/v1/chat/completions",
-                        partial(_client_gone, request),
+                        disconnect,
                     ):
                         if event.delta:
                             parts.append(event.delta)

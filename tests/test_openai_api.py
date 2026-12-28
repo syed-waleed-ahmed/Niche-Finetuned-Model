@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from fastapi_assistant.api import create_app
 from fastapi_assistant.engines.base import StreamEvent
 from fastapi_assistant.prompts import SYSTEM_PROMPT
-from fastapi_assistant.storage import MemoryStore
+from fastapi_assistant.storage import MemoryStore, UsageEvent
 from tests.conftest import FakeEngine
 
 
@@ -112,15 +112,60 @@ def test_feedback_recorded(make_settings, fake_engine):
     store = MemoryStore()
     key, _ = store.create_key("alice")
     app = create_app(settings=make_settings(), engine=fake_engine, store=store)
+    with TestClient(app, headers={"Authorization": f"Bearer {key}"}) as client:
+        native = client.post("/generate", json={"question": "hi"}).json()["request_id"]
+        chat = client.post(
+            "/v1/chat/completions", json={"messages": [{"role": "user", "content": "hi"}]}
+        ).json()["id"]
+        for request_id in (native, chat):
+            resp = client.post(
+                "/v1/feedback",
+                json={"request_id": request_id, "rating": -1, "comment": "wrong import"},
+            )
+            assert resp.status_code == 200
+    # A completion id is stored as the request id that the usage record has.
+    assert [f.request_id for f in store.feedback] == [e.request_id for e in store.usage]
+    assert {(f.rating, f.key_id) for f in store.feedback} == {(-1, 1)}
+
+
+def test_feedback_for_an_answer_that_does_not_exist_is_refused(make_settings, fake_engine):
+    store = MemoryStore()
+    app = create_app(settings=make_settings(public_demo=True), engine=fake_engine, store=store)
     with TestClient(app) as client:
-        resp = client.post(
-            "/v1/feedback",
-            json={"request_id": "r1", "rating": -1, "comment": "wrong import"},
-            headers={"Authorization": f"Bearer {key}"},
-        )
-    assert resp.status_code == 200
-    assert store.feedback[0].rating == -1
-    assert store.feedback[0].key_id == 1
+        resp = client.post("/v1/feedback", json={"request_id": "made-up", "rating": -1})
+    assert resp.status_code == 404
+    assert resp.json()["error"]["type"] == "not_found"
+    assert store.feedback == []
+
+
+def test_feedback_for_an_answer_of_another_instance(make_settings, fake_engine):
+    """Only the database knows it."""
+    store = MemoryStore()
+    answer = {"endpoint": "/generate", "status_code": 200, "latency_ms": 1.0, "model_version": "v"}
+    store.record_usage(UsageEvent(request_id="elsewhere", **answer))
+    app = create_app(settings=make_settings(public_demo=True), engine=fake_engine, store=store)
+    with TestClient(app) as client:
+        resp = client.post("/v1/feedback", json={"request_id": "elsewhere", "rating": 1})
+    assert resp.status_code == 200 and len(store.feedback) == 1
+
+
+def test_a_rating_can_arrive_before_the_usage_record(make_settings, fake_engine):
+    class LosesUsage(MemoryStore):
+        def record_usage(self, event):
+            raise ConnectionError("the write failed")
+
+    store = LosesUsage()
+    app = create_app(settings=make_settings(public_demo=True), engine=fake_engine, store=store)
+    with TestClient(app) as client:
+        request_id = client.post("/generate", json={"question": "hi"}).json()["request_id"]
+        resp = client.post("/v1/feedback", json={"request_id": request_id, "rating": 1})
+    assert resp.status_code == 200 and len(store.feedback) == 1
+
+
+def test_feedback_refuses_what_postgres_cannot_store(client):
+    for field in ({"comment": "a\x00b"}, {"request_id": "a\x00b"}):
+        payload = {"request_id": "r", "rating": 1, **field}
+        assert client.post("/v1/feedback", json=payload).status_code == 400
 
 
 def test_feedback_rejects_bad_rating(client):

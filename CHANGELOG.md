@@ -35,6 +35,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - A request that would wait longer than `QUEUE_TIMEOUT_S`, going by recent generations, is
   refused with 429 at once instead of with 503 after the wait. `Retry-After` counts what
   is left of the running generation.
+- `POST /v1/feedback` takes ratings only for answers that exist and answers 404 otherwise.
+  Anyone could store ratings under made-up request ids. The `id` of a chat completion is
+  accepted as well, and a NUL character, which Postgres cannot store, is a 400.
 
 ## [2.4.8] - 2026-12-25
 

@@ -187,7 +187,7 @@ model changes `MODEL_VERSION`, which moves the cache namespace.
 | --- | --- |
 | `api_keys` | `key_hash` (SHA-256, unique), display prefix, active flag. Plaintext keys are shown once and never stored. |
 | `usage_events` | Per request: key, endpoint, status, prompt/completion tokens, latency, finish reason, model version. Question/answer text only if `STORE_TRANSCRIPTS=true`. |
-| `feedback` | Rating (+1/-1) and comment, joined to usage by request id: the raw material for the next dataset iteration. |
+| `feedback` | Rating (+1/-1) and comment, joined to usage by request id (a rating without a recorded answer is refused): the raw material for the next dataset iteration. |
 | `doc_chunks` | Documentation chunks with `vector(384)` embeddings and an HNSW cosine index (pgvector backend). |
 
 Migrations are ordered SQL files applied by `fastapi-assistant db migrate`.

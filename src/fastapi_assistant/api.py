@@ -51,6 +51,7 @@ from .metrics import Metrics
 from .prompts import build_messages, normalize_chat
 from .retrieval import Passage, Retriever, create_retriever
 from .schemas import (
+    COMPLETION_ID_PREFIX,
     ChatChoice,
     ChatChoiceMessage,
     ChatCompletionRequest,
@@ -65,7 +66,7 @@ from .schemas import (
     Source,
     Usage,
 )
-from .service import AssistantService
+from .service import AssistantService, UnknownAnswerError
 from .storage import (
     Feedback,
     Principal,
@@ -746,7 +747,7 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                 payload.top_p,
             ),
         )
-        completion_id = f"chatcmpl-{request_id}"
+        completion_id = f"{COMPLETION_ID_PREFIX}{request_id}"
         created = int(time.time())
 
         if payload.stream:
@@ -823,14 +824,17 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
     async def feedback(
         payload: FeedbackRequest, principal: Principal = Depends(require_principal)
     ) -> FeedbackResponse:
-        """Rate an answer by the ``X-Request-ID`` it was served with."""
+        """Rate an answer by its request id."""
         record = Feedback(
             request_id=payload.request_id,
             rating=payload.rating,
             key_id=principal.key_id,
             comment=payload.comment,
         )
-        await run_in_threadpool(service.record_feedback, record)
+        try:
+            await run_in_threadpool(service.record_feedback, record)
+        except UnknownAnswerError as exc:
+            raise HTTPException(status_code=404, detail="No answer has this request_id") from exc
         return FeedbackResponse()
 
     return router

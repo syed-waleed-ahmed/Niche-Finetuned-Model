@@ -54,6 +54,7 @@ def test_keys_usage_feedback(store):
             finish_reason="stop",
         )
     )
+    assert store.has_answer("r1") and not store.has_answer("r2")
     store.record_feedback(Feedback(request_id="r1", rating=1, key_id=record.id))
     assert store.revoke_key(record.prefix) == 1
     assert store.lookup_key(hash_api_key(key)) is None

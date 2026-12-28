@@ -137,7 +137,7 @@ fastapi-assistant train                # GPU recommended; see kaggle/ for free G
 | `POST` | `/generate` | Answer a question. `stream: true` for Server-Sent Events. |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming supported). |
 | `GET` | `/v1/models` | OpenAI-compatible model list. |
-| `POST` | `/v1/feedback` | Rate an answer (+1/-1) by its request id. |
+| `POST` | `/v1/feedback` | Rate an answer (+1/-1) by its request id. An id that no answer has is a 404. |
 | `GET` | `/health`, `/ready` | Liveness; readiness (503 until the model is loaded). |
 | `GET` | `/metrics` | Prometheus metrics (optionally behind `METRICS_TOKEN`). |
 

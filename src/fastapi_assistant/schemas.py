@@ -9,7 +9,10 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+# The id of a chat completion is this and the id of its request.
+COMPLETION_ID_PREFIX = "chatcmpl-"
 
 
 class _Model(BaseModel):
@@ -101,10 +104,28 @@ class HealthResponse(_Model):
     )
 
 
+# Postgres cannot store the NUL character in text.
+_NO_NUL = r"^[^\x00]*$"
+
+
 class FeedbackRequest(_Model):
-    request_id: str = Field(..., min_length=1, max_length=128)
+    request_id: str = Field(
+        ...,
+        min_length=1,
+        max_length=128,
+        pattern=_NO_NUL,
+        description=(
+            "The answer to rate: `request_id` in its body, or the `id` of a chat completion. "
+            "An answer from the shared cache keeps the id of the request it was generated for."
+        ),
+    )
     rating: Literal[-1, 1] = Field(description="1 for a good answer, -1 for a bad one.")
-    comment: str | None = Field(default=None, max_length=2000)
+    comment: str | None = Field(default=None, max_length=2000, pattern=_NO_NUL)
+
+    @field_validator("request_id")
+    @classmethod
+    def _from_completion_id(cls, value: str) -> str:
+        return value.removeprefix(COMPLETION_ID_PREFIX)
 
 
 class FeedbackResponse(_Model):

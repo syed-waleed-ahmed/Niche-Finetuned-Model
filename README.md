@@ -369,11 +369,13 @@ src/fastapi_assistant/
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer
+  sandbox.py                         runs the code of evaluated answers in closed containers
   datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution
 main.py                              run from a clone without installing (python main.py --serve)
 data/                                curated train/eval sets
 eval/                                baseline reports the gate compares against
+eval/sandbox/                        the container that runs the code of evaluated answers
 model-release.json                   the deployed model, pinned to Hub revisions
 docs/                                architecture, operations, security, audit reports
 examples/                            OpenAI SDK, native SSE and curl clients (tested in CI)

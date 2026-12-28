@@ -31,6 +31,12 @@ from .config import get_settings
 from .logging_config import configure_logging
 
 
+def _add_gate_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--baseline", type=Path, help="Baseline report to gate against.")
+    parser.add_argument("--max-regression", type=float, default=0.02)
+    parser.add_argument("--min-score", type=float)
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="fastapi-assistant",
@@ -52,15 +58,22 @@ def build_parser() -> argparse.ArgumentParser:
     ev.add_argument("--rag", action="store_true", help="Attach retrieved docs (RAG_INDEX_DIR).")
     ev.add_argument("--report", type=Path, help="Write the JSON report here.")
     ev.add_argument("--markdown", type=Path, help="Write a Markdown summary here.")
-    ev.add_argument("--baseline", type=Path, help="Baseline report to gate against.")
-    ev.add_argument("--max-regression", type=float, default=0.02)
-    ev.add_argument("--min-score", type=float)
+    _add_gate_arguments(ev)
     ev.add_argument("--no-adapter", action="store_true", help="Score the base model only.")
-    ev.add_argument(
-        "--execute-code",
-        action="store_true",
-        help="Run generated code blocks in a subprocess (disposable environments only).",
+
+    rc = sub.add_parser(
+        "run-code", help="Run the code of evaluated answers in closed containers (needs Docker)."
     )
+    rc.add_argument(
+        "reports", nargs="+", type=Path, help="Reports of `eval`; code_runs is added to them."
+    )
+    rc.add_argument("--data", type=Path, help="Eval JSONL (default: EVAL set in DATA_DIR).")
+    rc.add_argument("--image", help="The image built from eval/sandbox.")
+
+    ga = sub.add_parser("gate", help="Compare a report with a baseline, as `eval` does.")
+    ga.add_argument("report", type=Path)
+    ga.add_argument("--markdown", type=Path, help="Write a Markdown summary here.")
+    _add_gate_arguments(ga)
 
     ex = sub.add_parser("export", help="Merge and publish model releases.")
     ex_sub = ex.add_subparsers(dest="export_command", required=True)
@@ -138,7 +151,7 @@ def _serve(settings) -> None:
 
 def _eval(args, settings) -> int:
     from .engines import create_engine
-    from .evaluation import gate, load_eval_items, render_markdown, run_eval
+    from .evaluation import load_eval_items, run_eval
 
     if args.no_adapter:
         settings = settings.model_copy(update={"use_adapter": False, "finetuned_weights": False})
@@ -160,7 +173,6 @@ def _eval(args, settings) -> int:
         engine,
         items,
         max_new_tokens=args.max_new_tokens,
-        execute_code=args.execute_code,
         meta={
             "model_version": settings.model_version,
             "data": str(args.data or settings.eval_path),
@@ -170,18 +182,55 @@ def _eval(args, settings) -> int:
         rag_top_k=settings.rag_top_k,
         rag_max_chars=settings.rag_max_context_chars,
     )
-    baseline = json.loads(args.baseline.read_text(encoding="utf-8")) if args.baseline else None
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
-        args.report.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        _write_json(args.report, report)
+    return _judge(report, args)
+
+
+def _read_json(path: Path) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def _write_json(path: Path, report: dict) -> None:
+    path.write_text(json.dumps(report, indent=2), encoding="utf-8")
+
+
+def _judge(report: dict, args) -> int:
+    """Show the report next to the baseline; 1 when the gate refuses it."""
+    from .evaluation import gate, render_markdown
+
+    baseline = _read_json(args.baseline) if args.baseline else None
     markdown = render_markdown(report, baseline)
     if args.markdown:
         args.markdown.write_text(markdown, encoding="utf-8")
     print(markdown)
     result = gate(report, baseline, max_regression=args.max_regression, min_score=args.min_score)
-    if not result.passed:
-        for reason in result.reasons:
-            print(f"GATE FAILED: {reason}", file=sys.stderr)
+    for reason in result.reasons:
+        print(f"GATE FAILED: {reason}", file=sys.stderr)
+    return 0 if result.passed else 1
+
+
+def _run_code(args, settings) -> int:
+    from functools import partial
+
+    from . import sandbox
+    from .evaluation import load_eval_items
+
+    items = load_eval_items(args.data or settings.eval_path)
+    run = partial(sandbox.run_in_container, image=args.image or sandbox.IMAGE)
+    try:
+        references = sandbox.check_references(items, run)
+        for name, outcome in references.items():
+            if outcome.reason:
+                print(f"reference {name}: {outcome.status}: {outcome.reason}", file=sys.stderr)
+        for path in args.reports:
+            report = _read_json(path)
+            sandbox.score_report(report, items, run)
+            _write_json(path, report)
+            print(f"{path}: code_runs {report['summary']['code_runs']}")
+    except sandbox.SandboxError as exc:
+        print(f"Cannot run the code: {exc}", file=sys.stderr)
         return 1
     return 0
 
@@ -351,6 +400,8 @@ def main(argv: list[str] | None = None) -> None:
     else:
         handler = {
             "eval": _eval,
+            "run-code": _run_code,
+            "gate": lambda args, _: _judge(_read_json(args.report), args),
             "export": _export,
             "data": _data,
             "rag": _rag,

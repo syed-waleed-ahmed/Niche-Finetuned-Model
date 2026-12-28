@@ -1,0 +1,24 @@
+# What the code of an answer may import in the container that runs it (Dockerfile next to
+# this file): the libraries of the FastAPI documentation and of the reference answers. The
+# versions that requirements/serve.txt pins are the ones of production.
+#
+# After a change here or in requirements/serve.txt, from the root of the repository:
+#   uv pip compile eval/sandbox/requirements.in -c requirements/serve.txt \
+#     --generate-hashes --python-version 3.11 --python-platform linux \
+#     -o eval/sandbox/requirements.txt
+fastapi
+pydantic-settings
+uvicorn
+httpx
+email-validator
+python-multipart
+jinja2
+itsdangerous
+sqlalchemy
+sqlmodel
+aiosqlite
+asyncpg
+psycopg[binary]
+pyjwt
+pwdlib[argon2]
+pytest

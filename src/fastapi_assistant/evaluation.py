@@ -5,14 +5,16 @@ any correct answer has to mention). For each item the model's answer is scored o
 
 * ``keyword_recall`` — fraction of ``must_include`` strings present (case-insensitive).
 * ``code_valid`` — every fenced Python block parses (only scored when the reference
-  contains code); optionally ``code_runs`` executes each block in a subprocess.
+  contains code).
 * ``rouge_l`` — ROUGE-L F1 against the reference (lexical overlap).
 
 The composite ``score`` is the mean of keyword recall, code validity, and ROUGE-L
-over the items where each applies. Two more are reported and leave the score alone:
+over the items where each applies. Three more are reported and leave the score alone:
 
 * ``api_valid`` — 1 when the check in :mod:`.apicheck` finds nothing wrong with the use of
   FastAPI and its companions, else 0; only for answers with Python code that parses.
+* ``code_runs`` — whether the code runs. This module never runs it: :mod:`.sandbox` does,
+  in closed containers, and adds the result to the report.
 * ``cut_off`` — whether the answer ran into the token limit.
 
 :func:`gate` compares a report with a baseline
@@ -27,9 +29,6 @@ import json
 import math
 import re
 import statistics
-import subprocess
-import sys
-import tempfile
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
@@ -61,7 +60,6 @@ class ItemResult:
     category: str
     keyword_recall: float | None
     code_valid: float | None
-    code_runs: float | None
     rouge_l: float
     score: float
     latency_s: float
@@ -69,6 +67,8 @@ class ItemResult:
     missing: list[str]
     api_valid: float | None = None
     api_problems: list[str] = field(default_factory=list)
+    code_runs: float | None = None  # these two are filled in by sandbox.score_report
+    run_problem: str = ""
     cut_off: float | None = None  # not known when a stored answer is scored again
 
 
@@ -156,34 +156,6 @@ def code_validity(answer: str) -> float:
     return ok / len(blocks)
 
 
-def code_execution(answer: str, timeout_s: float = 15.0) -> float:
-    """Fraction of code blocks that execute without error in a subprocess.
-
-    This runs model-generated code. Only enable it in a disposable environment
-    (a CI runner or container), never on a machine with secrets.
-    """
-    blocks = extract_code_blocks(answer)
-    if not blocks:
-        return 0.0
-    ok = 0
-    for block in blocks:
-        with tempfile.TemporaryDirectory() as tmp:
-            script = Path(tmp) / "snippet.py"
-            script.write_text(block, encoding="utf-8")
-            try:
-                proc = subprocess.run(  # noqa: S603 - deliberate, see docstring
-                    [sys.executable, "-I", str(script)],
-                    cwd=tmp,
-                    capture_output=True,
-                    timeout=timeout_s,
-                    check=False,
-                )
-                ok += proc.returncode == 0
-            except subprocess.TimeoutExpired:
-                pass
-    return ok / len(blocks)
-
-
 def _tokens(text: str) -> list[str]:
     return [t.lower() for t in _TOKEN.findall(text)]
 
@@ -209,11 +181,10 @@ def rouge_l(candidate: str, reference: str) -> float:
     return 2 * precision * recall / (precision + recall)
 
 
-def score_answer(item: EvalItem, answer: str, *, execute_code: bool = False) -> ItemResult:
+def score_answer(item: EvalItem, answer: str) -> ItemResult:
     recall, missing = keyword_recall(answer, item.must_include)
     reference_has_code = bool(extract_code_blocks(item.output))
     valid = code_validity(answer) if reference_has_code else None
-    runs = code_execution(answer) if (execute_code and reference_has_code) else None
     rl = rouge_l(answer, item.output)
     parts = [v for v in (recall, valid, rl) if v is not None]
     api = check_code(extract_code_blocks(answer))
@@ -222,7 +193,6 @@ def score_answer(item: EvalItem, answer: str, *, execute_code: bool = False) -> 
         category=item.category,
         keyword_recall=recall,
         code_valid=valid,
-        code_runs=runs,
         rouge_l=rl,
         score=sum(parts) / len(parts),
         latency_s=0.0,
@@ -234,7 +204,8 @@ def score_answer(item: EvalItem, answer: str, *, execute_code: bool = False) -> 
 
 
 # -- running -------------------------------------------------------------------------
-def _mean(values: list[float | None]) -> float | None:
+def mean(values: Sequence[float | None]) -> float | None:
+    """The mean of the values that are there, as the reports show it."""
     present = [v for v in values if v is not None]
     return round(statistics.fmean(present), 4) if present else None
 
@@ -248,13 +219,13 @@ def summarize(results: list[ItemResult], meta: dict) -> dict:
         "meta": meta,
         "summary": {
             "items": len(results),
-            "score": _mean([r.score for r in results]),
-            "keyword_recall": _mean([r.keyword_recall for r in results]),
-            "code_valid": _mean([r.code_valid for r in results]),
-            "api_valid": _mean([r.api_valid for r in results]),
-            "code_runs": _mean([r.code_runs for r in results]),
-            "rouge_l": _mean([r.rouge_l for r in results]),
-            "cut_off": _mean([r.cut_off for r in results]),
+            "score": mean([r.score for r in results]),
+            "keyword_recall": mean([r.keyword_recall for r in results]),
+            "code_valid": mean([r.code_valid for r in results]),
+            "api_valid": mean([r.api_valid for r in results]),
+            "code_runs": mean([r.code_runs for r in results]),
+            "rouge_l": mean([r.rouge_l for r in results]),
+            "cut_off": mean([r.cut_off for r in results]),
             "latency_p50_s": round(latencies[len(latencies) // 2], 3) if latencies else None,
             "latency_p95_s": (
                 round(latencies[max(0, math.ceil(len(latencies) * 0.95) - 1)], 3)
@@ -263,7 +234,7 @@ def summarize(results: list[ItemResult], meta: dict) -> dict:
             ),
         },
         "by_category": {
-            name: {"items": len(rs), "score": _mean([r.score for r in rs])}
+            name: {"items": len(rs), "score": mean([r.score for r in rs])}
             for name, rs in sorted(categories.items())
         },
         "items": [asdict(r) for r in results],
@@ -275,7 +246,6 @@ def run_eval(
     items: list[EvalItem],
     *,
     max_new_tokens: int = 256,
-    execute_code: bool = False,
     meta: dict | None = None,
     progress: Callable[[int, int, ItemResult], None] | None = None,
     retriever: Retriever | None = None,
@@ -298,7 +268,7 @@ def run_eval(
             docs, _ = format_context(passages, rag_max_chars)
             context = "\n\n".join(part for part in (item.input, docs) if part) or None
         generated = engine.generate(build_messages(item.instruction, context), params)
-        result = score_answer(item, generated.text, execute_code=execute_code)
+        result = score_answer(item, generated.text)
         result.latency_s = round(time.perf_counter() - started, 3)
         result.cut_off = float(generated.finish_reason == "length")
         results.append(result)
@@ -351,6 +321,11 @@ def gate(
     return GateResult(passed=not reasons, reasons=reasons)
 
 
+def _as_code(text: str) -> str:
+    """``text`` for a table cell. As code, so that ``@app.get`` notifies nobody on GitHub."""
+    return "`" + text.replace("`", "'").replace("|", "\\|") + "`"
+
+
 def render_markdown(report: dict, baseline: dict | None = None) -> str:
     s = report["summary"]
     lines = [
@@ -392,4 +367,10 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
     if wrong:
         lines += ["", "| item | wrong use of a library |", "| --- | --- |"]
         lines += [f"| {i['id']} | {'; '.join(i['api_problems'])} |" for i in wrong]
+    stopped = [i for i in report.get("items", []) if i.get("run_problem")]
+    for title, score in (("code does not run", 0.0), ("code could not be tried", None)):
+        rows = [i for i in stopped if i["code_runs"] == score]
+        if rows:
+            lines += ["", f"| item | {title} |", "| --- | --- |"]
+            lines += [f"| {i['id']} | {_as_code(i['run_problem'])} |" for i in rows]
     return "\n".join(lines)

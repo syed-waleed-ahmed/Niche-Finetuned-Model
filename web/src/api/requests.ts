@@ -24,7 +24,8 @@ export const DEFAULT_ANSWER_SETTINGS: AnswerSettings = {
   // Greedy decoding: the server's default, and what makes an answer cacheable.
   temperature: 0,
   topP: 0.9,
-  maxNewTokens: 256,
+  // The server's default too. No answer of the evaluation is longer.
+  maxNewTokens: 384,
   useRetrieval: null,
 };
 

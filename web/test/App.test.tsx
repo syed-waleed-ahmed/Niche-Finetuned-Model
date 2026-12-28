@@ -60,7 +60,7 @@ describe("asking a question", () => {
       question: "How do I return a 201?",
       temperature: 0,
       top_p: 0.9,
-      max_new_tokens: 256,
+      max_new_tokens: 384,
       stream: true,
     });
 
@@ -158,7 +158,7 @@ describe("asking a question", () => {
         { role: "assistant", content: "Reply" },
         { role: "user", content: "second" },
       ],
-      max_tokens: 256,
+      max_tokens: 384,
     });
   });
 });

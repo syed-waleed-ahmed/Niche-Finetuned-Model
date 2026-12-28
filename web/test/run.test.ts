@@ -32,7 +32,7 @@ describe("run details", () => {
       ["Model", "v1"],
       ["Endpoint", "POST /generate"],
       ["Temperature", "0"],
-      ["Token limit", "256"],
+      ["Token limit", "384"],
       ["Retrieval", "Server default"],
       ["Tokens", "40 in, 30 out"],
       ["First token", "500 ms"],

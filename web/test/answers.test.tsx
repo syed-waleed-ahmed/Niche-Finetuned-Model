@@ -115,6 +115,7 @@ describe("editing the last question", () => {
 
 describe("an answer cut off by its token limit", () => {
   it("can be asked again with a higher one, which is kept", async () => {
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify({ version: 3, maxNewTokens: 256 }));
     let n = 0;
     const { user, calls } = await start([], {
       "/generate": () =>

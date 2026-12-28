@@ -102,7 +102,7 @@ def test_no_request_generates_more_than_the_limit(make_settings, fake_engine):
     app = create_app(settings=make_settings(max_new_tokens_limit=100), engine=fake_engine)
     message = {"messages": [{"role": "user", "content": "hi"}]}
     with TestClient(app) as client:
-        client.post("/generate", json={"question": "hi"})  # the default, 256, is lowered too
+        client.post("/generate", json={"question": "hi"})  # the default, 384, is lowered too
         client.post("/generate", json={"question": "hi", "max_new_tokens": 1000})
         client.post("/generate", json={"question": "hi", "max_new_tokens": 50})
         client.post("/v1/chat/completions", json={**message, "max_tokens": 1000})

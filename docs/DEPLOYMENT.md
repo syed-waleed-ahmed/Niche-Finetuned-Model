@@ -30,7 +30,8 @@ Allowances as published in November 2026; check each provider before relying on 
 - one 2-vCPU Cloud Run instance generates about 7.6 tokens/s for a single request with
   the deployed Qwen model (Grafana, mean over an hour; the TinyLlama baseline in the
   audit measured 8 to 10), one generation at a time;
-- an uncached 256-token answer therefore takes roughly 34 s;
+- an uncached 256-token answer therefore takes roughly 34 s, and the longest one, of 384
+  tokens, about 50 s;
 - a burst that forces a cold scale-out can see some requests refused with 429 and a
   retry hint while the next instance loads the model.
 

@@ -34,6 +34,18 @@ describe("settings", () => {
     expect(loadSettings().temperature).toBe(0.2);
   });
 
+  it("follow the new default length, but only once", () => {
+    const saved = (settings: object) => {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+      return loadSettings().maxNewTokens;
+    };
+    expect(saved({ version: 2, maxNewTokens: 256 })).toBe(384);
+    expect(saved({ maxNewTokens: 256 })).toBe(384);
+    expect(saved({ version: 2, maxNewTokens: 128 })).toBe(128);
+    saveSettings({ ...DEFAULT_SETTINGS, maxNewTokens: 256 });
+    expect(loadSettings().maxNewTokens).toBe(256);
+  });
+
   it("keeps the key and the address out of what belongs to a request", () => {
     const sent = answerSettings({ ...DEFAULT_SETTINGS, apiKey: "fa_abc", baseUrl: "https://edge.example" });
     expect(sent).toEqual(DEFAULT_ANSWER_SETTINGS);

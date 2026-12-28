@@ -175,7 +175,8 @@ its tag but is never named by `model-release.json`, so it is never deployed.
 ## Gate 2: production backend eval
 
 `eval.yml` scores what will actually be served: the GGUF on llama.cpp, greedy
-decoding, 256 new tokens, on the eval set.
+decoding, the default answer length (`MODEL_MAX_NEW_TOKENS`, 384 new tokens), on the eval
+set. To try another length, start the workflow by hand with `max-new-tokens`.
 
 | Case | Reference | Rule |
 | --- | --- | --- |

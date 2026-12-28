@@ -35,6 +35,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- Answers have up to 384 tokens by default instead of 256 (`MODEL_MAX_NEW_TOKENS`), in the
+  service, the web UI and the evaluation. With 256, 24 of 274 evaluated answers were cut
+  off; with 384 none is. Whoever kept the old default in the web UI gets the new one.
+- `fastapi-assistant eval` takes its answer length from `MODEL_MAX_NEW_TOKENS`, and the
+  evaluation workflow has the input `max-new-tokens` to try another one.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
 - The scores of the deployed model in the README and the model card are generated from
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the

@@ -9,7 +9,7 @@ describe("request bodies", () => {
       question: "q",
       temperature: 0,
       top_p: 0.9,
-      max_new_tokens: 256,
+      max_new_tokens: 384,
       stream: true,
     });
   });
@@ -28,7 +28,7 @@ describe("request bodies", () => {
       messages,
       temperature: 0,
       top_p: 0.9,
-      max_tokens: 256,
+      max_tokens: 384,
       stream: true,
     });
   });

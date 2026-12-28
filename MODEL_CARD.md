@@ -237,12 +237,19 @@ held-out question with greedy decoding and scores each answer against the refere
 - **`code_valid`:** scored only when the reference answer contains code (104 of 108
   items): the fraction of the answer's fenced Python blocks that parse. An answer with
   no code block scores 0.
+- **`api_valid`:** scored for every answer with a Python block that parses: 1 if the check
+  in `src/fastapi_assistant/apicheck.py` finds nothing wrong, else 0. It looks up every
+  import, attribute and call argument that belongs to FastAPI, Starlette, Pydantic,
+  pydantic-settings, HTTPX or Uvicorn in the installed version, without running the code.
+  It reports only what is certain, so a finding is reliable, and no finding does not mean
+  that the code is right.
+- **`cut_off`:** the share of answers that ran into the token limit.
 - **`code_runs`:** optional (`--execute-code`): the fraction of blocks that run without
   error in a subprocess. Not measured in the baselines below.
 - **`rouge_l`:** ROUGE-L F1 against the reference over code-aware tokens (identifiers,
   numbers, punctuation).
 - **`score`:** the composite. For each item, the mean of the metrics that apply to it;
-  then the mean over items.
+  then the mean over items. `api_valid` and `cut_off` are not part of it.
 
 Latency is wall-clock time per item. The release gate compares composite scores.
 
@@ -263,6 +270,16 @@ request #53. The report is `eval/baseline.md`, and the per-item answers are in
 | `rouge_l` | 0.4488 | 0.3866 |
 | `latency_p50_s` | 5.725 | 4.426 |
 | `latency_p95_s` | 8.887 | 6.793 |
+
+**About one in five answers with code uses an API that does not exist.** `api_valid` was
+added after this run. In the CI gate, with the versions production runs (llama.cpp 0.3.38,
+FastAPI 0.168.4), it is 0.8152 for the deployed model: 17 of 92 answers have a finding. The
+answers stored in `eval/baseline.json`, written with llama.cpp 0.3.36, give 0.75, 23 of 92.
+Examples are `from fastapi import RedirectResponse`,
+`BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The other metrics
+do not see this: 5 of the 49 stored answers with full keyword recall and valid code are
+among the 23. As a control, the same check finds nothing in the 104 reference answers with code and
+the 477 training answers with code.
 
 The composite rises by 0.120, most of it from keyword recall (+0.259): the new model
 names the APIs a question needs far more often, where the TinyLlama fine-tune had not
@@ -384,7 +401,9 @@ fine-tune's scores stay the same. With the current scorer:
 
 The intervals of the composite, keyword recall and ROUGE-L exclude zero, so on these
 metrics the fine-tune is better than its base on this set. The interval of
-`code_valid` includes zero: a gain in code validity is not shown. The intervals cover
+`code_valid` includes zero: a gain in code validity is not shown. Nor is one in
+`api_valid`: on the 72 items where both answers have code that parses it is 0.8056 against
+0.7917, a difference of +0.014 (-0.111 to 0.139). The intervals cover
 the sampling of items only:
 there is one training run with one seed, so the variation between runs is
 unknown, and the caveats below apply to every row.

@@ -23,7 +23,7 @@ from pathlib import Path
 from statistics import fmean
 
 RESAMPLES = 10_000
-METRICS = ("score", "keyword_recall", "code_valid", "rouge_l")
+METRICS = ("score", "keyword_recall", "code_valid", "rouge_l", "api_valid")
 EVAL_SET = Path(__file__).resolve().parents[1] / "data" / "fastapi_qa_eval.jsonl"
 
 
@@ -49,7 +49,7 @@ def main(first_path: str, second_path: str, rescore: bool = False) -> None:
     ids = sorted(set(first) & set(second))
     print(f"{Path(first_path).name} minus {Path(second_path).name}, {len(ids)} shared items")
     for metric in METRICS:
-        pairs = [(first[i][metric], second[i][metric]) for i in ids]
+        pairs = [(first[i].get(metric), second[i].get(metric)) for i in ids]
         deltas = [a - b for a, b in pairs if a is not None and b is not None]
         if not deltas:
             continue

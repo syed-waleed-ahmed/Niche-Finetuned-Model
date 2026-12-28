@@ -12,14 +12,14 @@ To propose something new, open a
 [feature request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
 
 The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
-in five answers with code uses a FastAPI API that does not exist, and the evaluation does
-not see it. So the evaluation comes first, then what helps the model to be right.
+in five answers with code uses an API that does not exist. `api_valid` measures that now. So
+the evaluation comes first, then what helps the model to be right.
 
 ## Now
 
 | Item | Why |
 | --- | --- |
-| An evaluation that sees wrong code | Check every import, attribute and keyword argument of an answer against the pinned FastAPI version (`api_valid`), and run the code in a closed container to fill in `code_runs`. Report unfinished answers next to `code_valid`. |
+| An evaluation that sees wrong code | `api_valid` finds invented APIs, but it does not run anything. Run the code in a closed container to fill in `code_runs`, and let the release gate judge both. |
 | A larger evaluation set | 108 items can only show differences of about 0.058, and the release gate judges 0.02. About 300 items, at least 5 in each category, with off-topic questions and injection attempts, and a gate that compares the models question by question. |
 | The answer length | 14 of 108 answers are cut off at 256 tokens. Whether a higher limit or shorter training answers help is for the evaluation to decide. |
 

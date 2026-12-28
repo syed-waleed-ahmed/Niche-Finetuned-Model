@@ -182,14 +182,17 @@ decoding, 256 new tokens, on the eval set.
 | PR that changes `model-release.json` | Same as above | Same |
 | PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `requirements/serve.txt`, the workflow or the eval set | The committed `eval/baseline.json` | Same; a PR that changes the eval set without changing the model must also commit a new baseline |
 
-The gate installs the llama-cpp-python version pinned in `requirements/serve.txt`, the
-one the production image runs. It asks the engine directly, without retrieval: a change
+The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid` checks
+in the versions pinned in `requirements/serve.txt`, those of the production image. It asks the engine directly, without retrieval: a change
 to `service.py`, `retrieval.py` or `docs_corpus.py` starts it, but the score does not
 measure the effect on served answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
 validity (every Python block parses), and ROUGE-L against the reference. The
-composite is their mean over the items where each applies.
+composite is their mean over the items where each applies. The report also has `api_valid`,
+the share of answers with code in which `apicheck.py` finds no invented FastAPI, Starlette,
+Pydantic, HTTPX or Uvicorn API, and `cut_off`, the share that ran into the token limit.
+Neither changes the composite or the gate's decision. The report lists every finding.
 
 ## Release manifest
 

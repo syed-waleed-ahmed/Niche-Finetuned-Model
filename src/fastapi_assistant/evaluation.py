@@ -9,7 +9,13 @@ any correct answer has to mention). For each item the model's answer is scored o
 * ``rouge_l`` — ROUGE-L F1 against the reference (lexical overlap).
 
 The composite ``score`` is the mean of keyword recall, code validity, and ROUGE-L
-over the items where each applies. :func:`gate` compares a report with a baseline
+over the items where each applies. Two more are reported and leave the score alone:
+
+* ``api_valid`` — 1 when the check in :mod:`.apicheck` finds nothing wrong with the use of
+  FastAPI and its companions, else 0; only for answers with Python code that parses.
+* ``cut_off`` — whether the answer ran into the token limit.
+
+:func:`gate` compares a report with a baseline
 and fails on regressions, which is what CI and the training pipeline use to decide
 whether a new model may be released.
 """
@@ -29,6 +35,7 @@ from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
+from .apicheck import check_code, library_versions
 from .engines.base import Engine, GenerationParams
 from .prompts import build_messages
 from .retrieval import Retriever, format_context
@@ -60,6 +67,9 @@ class ItemResult:
     latency_s: float
     answer: str
     missing: list[str]
+    api_valid: float | None = None
+    api_problems: list[str] = field(default_factory=list)
+    cut_off: float | None = None  # not known when a stored answer is scored again
 
 
 def load_eval_items(path: Path, limit: int | None = None) -> list[EvalItem]:
@@ -206,6 +216,7 @@ def score_answer(item: EvalItem, answer: str, *, execute_code: bool = False) -> 
     runs = code_execution(answer) if (execute_code and reference_has_code) else None
     rl = rouge_l(answer, item.output)
     parts = [v for v in (recall, valid, rl) if v is not None]
+    api = check_code(extract_code_blocks(answer))
     return ItemResult(
         id=item.id,
         category=item.category,
@@ -217,6 +228,8 @@ def score_answer(item: EvalItem, answer: str, *, execute_code: bool = False) -> 
         latency_s=0.0,
         answer=answer,
         missing=missing,
+        api_valid=float(not api.problems) if api.blocks else None,
+        api_problems=api.problems,
     )
 
 
@@ -238,8 +251,10 @@ def summarize(results: list[ItemResult], meta: dict) -> dict:
             "score": _mean([r.score for r in results]),
             "keyword_recall": _mean([r.keyword_recall for r in results]),
             "code_valid": _mean([r.code_valid for r in results]),
+            "api_valid": _mean([r.api_valid for r in results]),
             "code_runs": _mean([r.code_runs for r in results]),
             "rouge_l": _mean([r.rouge_l for r in results]),
+            "cut_off": _mean([r.cut_off for r in results]),
             "latency_p50_s": round(latencies[len(latencies) // 2], 3) if latencies else None,
             "latency_p95_s": (
                 round(latencies[max(0, math.ceil(len(latencies) * 0.95) - 1)], 3)
@@ -285,6 +300,7 @@ def run_eval(
         generated = engine.generate(build_messages(item.instruction, context), params)
         result = score_answer(item, generated.text, execute_code=execute_code)
         result.latency_s = round(time.perf_counter() - started, 3)
+        result.cut_off = float(generated.finish_reason == "length")
         results.append(result)
         if progress:
             progress(i, len(items), result)
@@ -296,6 +312,7 @@ def run_eval(
             "uses_adapter": engine.uses_adapter,
             "max_new_tokens": max_new_tokens,
             "retrieval": retriever is not None,
+            "libraries": library_versions(),
             **(meta or {}),
         },
     )
@@ -345,8 +362,10 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         "score",
         "keyword_recall",
         "code_valid",
+        "api_valid",
         "code_runs",
         "rouge_l",
+        "cut_off",
         "latency_p50_s",
         "latency_p95_s",
     ):
@@ -369,4 +388,8 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         )
         base_text = "-" if base is None else base
         lines.append(f"| {name} | {cat['items']} | {score} | {base_text} | {change} |")
+    wrong = [i for i in report.get("items", []) if i.get("api_problems")]
+    if wrong:
+        lines += ["", "| item | wrong use of a library |", "| --- | --- |"]
+        lines += [f"| {i['id']} | {'; '.join(i['api_problems'])} |" for i in wrong]
     return "\n".join(lines)

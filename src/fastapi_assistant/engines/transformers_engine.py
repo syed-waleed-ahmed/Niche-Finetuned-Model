@@ -33,6 +33,7 @@ from .base import (
     GenerationParams,
     GenerationResult,
     Message,
+    StopFilter,
     StreamEvent,
 )
 
@@ -139,6 +140,11 @@ class TransformersEngine(BaseEngine):
         return input_ids, kwargs
 
     @staticmethod
+    def _seed(params: GenerationParams) -> None:
+        if params.seed is not None:
+            torch.manual_seed(params.seed)
+
+    @staticmethod
     def _finish_reason(deadline: Deadline, n_new: int, params: GenerationParams) -> FinishReason:
         if deadline.reason is not None:
             return deadline.reason
@@ -151,9 +157,12 @@ class TransformersEngine(BaseEngine):
         params: GenerationParams,
         cancel: threading.Event | None = None,
     ) -> GenerationResult:
+        if params.stop:
+            return super().generate(messages, params, cancel)  # the stream looks for them
         deadline = Deadline(params.timeout_s, cancel)
         input_ids, kwargs = self._prepare(messages, params, deadline)
         with self._generate_lock, torch.no_grad():
+            self._seed(params)
             output = self._model.generate(**kwargs)
         new_tokens = output[0, input_ids.shape[1] :]
         text = self._tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
@@ -187,15 +196,25 @@ class TransformersEngine(BaseEngine):
                 error.append(exc)
                 streamer.end()
 
+        stop_filter = StopFilter(params.stop)
+        stopped = False
         with self._generate_lock:
+            self._seed(params)
             worker = threading.Thread(target=_run, name="generate-stream", daemon=True)
             worker.start()
             parts: list[str] = []
             try:
-                for text in streamer:
+                for raw in streamer:
+                    text, stopped = stop_filter.feed(raw)
                     if text:
                         parts.append(text)
                         yield StreamEvent(delta=text)
+                    if stopped:
+                        break
+                rest = stop_filter.flush()
+                if rest:
+                    parts.append(rest)
+                    yield StreamEvent(delta=rest)
             finally:
                 # Stop the generation thread if the consumer went away early.
                 cancel.set()
@@ -204,7 +223,7 @@ class TransformersEngine(BaseEngine):
             raise error[0]
         n_new = len(self._tokenizer.encode("".join(parts), add_special_tokens=False))
         yield StreamEvent(
-            finish_reason=self._finish_reason(deadline, n_new, params),
+            finish_reason="stop" if stopped else self._finish_reason(deadline, n_new, params),
             prompt_tokens=int(input_ids.shape[1]),
             completion_tokens=n_new,
         )

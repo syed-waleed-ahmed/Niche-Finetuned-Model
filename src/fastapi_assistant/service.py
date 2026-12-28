@@ -149,6 +149,8 @@ class AssistantService:
         max_new_tokens: int | None = None,
         temperature: float | None = None,
         top_p: float | None = None,
+        stop: Sequence[str] = (),
+        seed: int | None = None,
     ) -> GenerationParams:
         s = self.settings
         return GenerationParams(
@@ -157,6 +159,8 @@ class AssistantService:
             top_p=top_p or s.model_top_p,
             repetition_penalty=s.model_repetition_penalty,
             timeout_s=s.generation_timeout_s,
+            stop=tuple(stop),
+            seed=seed,
         )
 
     async def retrieve(self, query: str, enabled: bool | None = None) -> list[Passage]:

@@ -746,6 +746,8 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                 payload.max_completion_tokens or payload.max_tokens,
                 payload.temperature,
                 payload.top_p,
+                payload.stop or (),
+                payload.seed,
             ),
         )
         completion_id = f"{COMPLETION_ID_PREFIX}{request_id}"
@@ -754,16 +756,22 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
         if payload.stream:
             slot, disconnect = await _admit_stream(service, request, background)
 
+            with_usage = payload.stream_options is not None and payload.stream_options.include_usage
+
+            def raw_chunk(choices: list[dict[str, Any]], usage: Usage | None = None) -> str:
+                body: dict[str, Any] = {
+                    "id": completion_id,
+                    "object": "chat.completion.chunk",
+                    "created": created,
+                    "model": PUBLIC_MODEL_ID,
+                    "choices": choices,
+                }
+                if with_usage:
+                    body["usage"] = usage.model_dump() if usage else None
+                return _sse(body)
+
             def chunk(delta: dict[str, str], finish: str | None = None) -> str:
-                return _sse(
-                    {
-                        "id": completion_id,
-                        "object": "chat.completion.chunk",
-                        "created": created,
-                        "model": PUBLIC_MODEL_ID,
-                        "choices": [{"index": 0, "delta": delta, "finish_reason": finish}],
-                    }
-                )
+                return raw_chunk([{"index": 0, "delta": delta, "finish_reason": finish}])
 
             async def events() -> AsyncIterator[str]:
                 parts: list[str] = []
@@ -788,6 +796,8 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                             service.record_usage, usage_event(final, "".join(parts))
                         )
                         yield chunk({}, _openai_finish(final.finish_reason or "stop"))
+                        if with_usage:
+                            yield raw_chunk([], _usage(final))
                 except PromptTooLongError:
                     yield _sse(
                         {

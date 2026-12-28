@@ -56,6 +56,8 @@ class GenerationParams:
     top_p: float = 0.9
     repetition_penalty: float = 1.05
     timeout_s: float | None = None
+    stop: tuple[str, ...] = ()  # the caller's own, besides the template's role markers
+    seed: int | None = None
 
     @property
     def do_sample(self) -> bool:
@@ -119,6 +121,35 @@ class Engine(Protocol):
     ) -> Iterator[StreamEvent]: ...
 
     def close(self) -> None: ...
+
+
+class StopFilter:
+    """Ends a streamed text before the first stop sequence, for engines that cannot.
+
+    Text that could be the start of a stop sequence is held back until it is clear.
+    """
+
+    def __init__(self, stop: Sequence[str]) -> None:
+        self._stop = tuple(stop)
+        self._held = ""
+
+    def feed(self, text: str) -> tuple[str, bool]:
+        """The text that can be sent on, and whether a stop sequence was reached."""
+        text = self._held + text
+        found = [text.index(s) for s in self._stop if s in text]
+        if found:
+            self._held = ""
+            return text[: min(found)], True
+        held = max(
+            (n for s in self._stop for n in range(1, len(s)) if text.endswith(s[:n])), default=0
+        )
+        self._held = text[len(text) - held :]
+        return text[: len(text) - held], False
+
+    def flush(self) -> str:
+        """What was held back, once the text has ended without a stop sequence."""
+        held, self._held = self._held, ""
+        return held
 
 
 class Deadline:

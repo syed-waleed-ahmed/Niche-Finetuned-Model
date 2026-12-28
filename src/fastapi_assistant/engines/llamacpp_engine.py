@@ -112,7 +112,9 @@ class LlamaCppEngine(BaseEngine):
                 repeat_penalty=params.repetition_penalty,
                 # Added to the template's own end-of-sequence stop; llama.cpp holds
                 # back text that could be the start of a stop sequence while streaming.
-                stop=list(STOP_SEQUENCES),
+                stop=[*STOP_SEQUENCES, *params.stop],
+                # llama.cpp takes 32 bits, and the highest value means "random".
+                seed=None if params.seed is None else params.seed % 0xFFFFFFFF,
                 stream=True,
             )
             try:

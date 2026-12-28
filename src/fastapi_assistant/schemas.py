@@ -34,13 +34,16 @@ class GenerateRequest(_Model):
         default=None,
         ge=1,
         le=1024,
-        description="Override the server default for maximum generated tokens.",
+        description=(
+            "Override the server default for maximum generated tokens. The server may allow "
+            "fewer (MAX_NEW_TOKENS_LIMIT)."
+        ),
     )
     temperature: float | None = Field(
         default=None,
         ge=0.0,
         le=2.0,
-        description="Sampling temperature. 0 disables sampling (greedy decoding).",
+        description=("Sampling temperature. 0, the default, disables sampling (greedy decoding)."),
     )
     top_p: float | None = Field(
         default=None,

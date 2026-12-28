@@ -52,7 +52,7 @@ class GenerationParams:
     """Sampling and budget parameters for one generation."""
 
     max_new_tokens: int = 256
-    temperature: float = 0.4
+    temperature: float = 0.0
     top_p: float = 0.9
     repetition_penalty: float = 1.05
     timeout_s: float | None = None

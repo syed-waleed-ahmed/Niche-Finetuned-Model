@@ -180,7 +180,7 @@ The web UI is served from the same Worker as static assets.
   (`src/cache.ts`).
 - Streamed answers are cached too, because the web UI streams by default. The Worker
   splits the stream with `tee()`, lets the runtime pipe one branch to the client, and
-  reads the other once, after the end. Copying every chunk in code took 76 to 96 ms of
+  reads the other once, after the end. Copying every chunk in code took 76 to 176 ms of
   CPU time per answer in production, against 2 ms for a stream that is only passed on.
   Two details matter. Reading the second branch with `text()` from the start holds the
   client's chunks back until the end. Without the pipe, a client that leaves goes

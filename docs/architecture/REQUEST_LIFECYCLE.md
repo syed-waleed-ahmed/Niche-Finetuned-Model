@@ -77,6 +77,7 @@ sequenceDiagram
     A->>E: generate in a worker thread while holding the slot
     alt stream is true
         E-->>C: SSE chunks through origin and Worker, then a final DONE event
+        W-)R: waitUntil: SET key marker, and SET cache entry if the stream is complete
     else stream is false
         E-->>H: text and token counts
         H-->>W: 200 chat.completion JSON
@@ -104,10 +105,10 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 5. Redis pipeline | One Upstash `/pipeline` call: `INCR rl:<id>:<minute>`, `EXPIRE ... 70`, and for cacheable requests `GET c:<model>:<hash>` and `GET kv:<id>`. 2 s timeout. | `src/ratelimit.ts`, `src/cache.ts`, `src/upstash.ts` |
 | 6. Fallback limit | When Upstash is not configured or the pipeline throws, the same fixed window is counted in isolate memory. Rate limiting never turns off. | `src/ratelimit.ts` `LocalRateLimiter` |
 | 7. 429 | Count above the limit: 429 `rate_limited`, `Retry-After` (seconds to the end of the window), `X-RateLimit-Limit`, `-Remaining`, `-Reset`. | `src/ratelimit.ts` |
-| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, and `stream` is absent, null or false. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` |
+| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, `temperature` is absent, null or 0, `stream` is a boolean, null or absent, and the request does not come from a page on another origin (a hit has no CORS headers). A streamed and a JSON answer have separate entries. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` |
 | 9. Forward | Origins tried in order. Open circuits are skipped while another origin is available; if every circuit is open, all are tried. The timeout (`ORIGIN_TIMEOUT_MS`, 150 s as deployed; 60 s code default) covers the wait for response headers only, never a streaming body. | `src/proxy.ts` `forwardWithFailover` |
 | 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
-| 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). Both writes go in one pipeline inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts` |
+| 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written once its last event has passed, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
 | 12. Platform errors | If the response that survives failover is a 429, 502, 503 or 504 without a JSON content type, it came from the platform in front of the origin (for example Cloud Run's front end while a new instance starts), not from the app. The Worker discards the body and answers the same status in its JSON shape: type `overloaded` for 429, `upstream_unavailable` otherwise, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized: true`. The app's own 429 and 503 are JSON and pass through unchanged. | `index.ts` (`PLATFORM_RETRY_AFTER_SECONDS`) |
 | 13. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
 
@@ -151,7 +152,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | Status | Type or code | Origin of the response | Condition | Code |
 | --- | --- | --- | --- | --- |
 | 200 | `chat.completion` or SSE | Origin | Success | `api.py` |
-| 200 | cached JSON, `X-Cache: HIT` | Edge | Cache HIT rule satisfied | `index.ts` |
+| 200 | cached JSON or SSE, `X-Cache: HIT` | Edge | Cache HIT rule satisfied | `index.ts` |
 | 400 | `invalid_request_error` | Origin | Malformed JSON, schema violation, over 6,000 characters, or last message not from the user | `api.py`, `schemas.py`, `prompts.py` |
 | 400 | `invalid_request_error`, code `context_length_exceeded` | Origin | Prompt does not fit the context window with 16 tokens to spare | `engines/base.py`, `api.py` |
 | 401 | `authentication_error` | Edge | Protected path, no key, `REQUIRE_API_KEY` true | `index.ts` |
@@ -190,8 +191,11 @@ edge, clients receive those as the normalised edge errors in the table above.
 
 ## Streaming
 
-- The Worker never caches a streaming request (`wantsStream` in `src/cache.ts`), and
-  passes the origin's body through unbuffered (`src/proxy.ts`).
+- The Worker passes the origin's body on chunk by chunk, unbuffered. On a cache MISS it
+  copies the text on the way (`src/stream.ts`) and stores it only if the line
+  `: complete` was in it, it ends with the endpoint's last event, and no error event
+  came by. A client that leaves cancels the origin's body, and nothing is stored. A HIT
+  sends the stored text at once, with the ids of the request it was generated for.
 - The origin acquires the admission slot, then returns a `StreamingResponse`. The
   first chunk is `{"role": "assistant"}`, then one chunk per token, a final chunk with
   `finish_reason`, and `data: [DONE]` (`api.py`). With `stream_options:

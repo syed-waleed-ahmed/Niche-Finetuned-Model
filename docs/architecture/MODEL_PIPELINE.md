@@ -198,7 +198,7 @@ PR replaces it together with `eval/baseline.json` and `eval/baseline.md`.
 
 | Field | Current value | Becomes |
 | --- | --- | --- |
-| `model_version` | `v2026.11.14-72d6b37` | `MODEL_VERSION` (responses, metrics, usage), Cloud Run revision label, edge cache namespace |
+| `model_version` | `v2026.11.14-72d6b37` | `MODEL_VERSION` (responses, metrics, usage), Cloud Run revision label, first part of the edge cache namespace |
 | `base_model` | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `BASE_MODEL_NAME` |
 | `finetuned` | `true` | `FINETUNED_WEIGHTS`, reported as `uses_adapter` by `/health` |
 | `chat_format` | absent (the base release set `zephyr`) | `LLAMACPP_CHAT_FORMAT`; absent for a fine-tune, which uses the GGUF's embedded template |
@@ -221,9 +221,9 @@ The translation is `export.manifest_env`, exposed as
    its SHA-256, and loads it. The startup probe holds traffic until `/ready` answers 200
    (up to 240 s). If the hash does not match, the load fails and the revision never
    becomes ready.
-4. `deploy-edge` sets the Worker's `MODEL_VERSION` to the new version, which moves
-   the shared answer cache to a new namespace so answers from the previous model are
-   never served.
+4. `deploy-edge` sets the Worker's `MODEL_VERSION` to the new version plus the commit,
+   which moves the shared answer cache to a new namespace so answers from the previous
+   model are never served.
 
 ## Rollback
 

@@ -55,7 +55,7 @@ since 2026-11-14, on their free plans. Sentry is not configured.
 
 | Service | Free allowance | Usage pattern in this repository |
 |---|---|---|
-| Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 6 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
+| Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 6 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
 | Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
 | Sentry | Developer plan event quota [vendor, re-check] | Unhandled errors only; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
 | Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 17 metric families in `metrics.py`, each with a few bounded labels |

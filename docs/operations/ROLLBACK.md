@@ -154,10 +154,11 @@ revision still exists on the Hub, or its copy in the GitHub release
    branch protection, the owner must decide whether to override it. Keep step 1 in
    place meanwhile.
 4. **Worker cache.** Cached answers are
-   namespaced by `MODEL_VERSION`, and the revert's Release run sets it on the Worker
-   from the restored `model-release.json` (`deploy-edge`). After a traffic-only
-   rollback (step 1), the Worker keeps the newer value until that Release; to change
-   it sooner, redeploy by hand with `--var MODEL_VERSION:<restored model_version>`
+   namespaced by the Worker's `MODEL_VERSION`, which the revert's Release run sets to
+   the restored model version plus the commit (`deploy-edge`), so the cache starts
+   empty. After a traffic-only rollback (step 1), the Worker keeps serving cached answers
+   of the newer model until that Release; to stop that sooner, redeploy by hand with
+   `--var MODEL_VERSION:<restored model_version>`
    ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)).
 5. **Verify.** `curl -sS "$EDGE_URL/health"` shows the restored `model_version`, and
    `assistant_build_info` on `/metrics` agrees.

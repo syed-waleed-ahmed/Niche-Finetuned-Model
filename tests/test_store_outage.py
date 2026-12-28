@@ -138,10 +138,12 @@ def test_a_rating_that_is_not_stored_is_503(make_settings):
     store = FlakyStore()
     app = create_app(settings=make_settings(public_demo=True), engine=FakeEngine(), store=store)
     with TestClient(app) as client:
+        request_id = client.post("/generate", json={"question": "hi"}).json()["request_id"]
+        rating = {"request_id": request_id, "rating": 1}
         store.down = True
-        failed = client.post("/v1/feedback", json={"request_id": "r1", "rating": 1})
+        failed = client.post("/v1/feedback", json=rating)
         store.down = False
-        stored = client.post("/v1/feedback", json={"request_id": "r1", "rating": 1})
+        stored = client.post("/v1/feedback", json=rating)
     assert failed.status_code == 503 and int(failed.headers["retry-after"]) >= 1
     assert failed.json()["error"]["type"] == "store_unavailable"
     assert stored.status_code == 200 and len(store.feedback) == 1

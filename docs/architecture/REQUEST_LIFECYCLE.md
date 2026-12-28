@@ -158,6 +158,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 401 | `authentication_error` | Origin | Key missing or not recognised | `auth.py`, `api.py` |
 | 403 | `{"detail": ...}` | Origin | `X-Origin-Secret` missing or wrong (direct origin access) | `api.py` `request_context` |
 | 404 | `not_found` | Edge | `/metrics`, or a path outside the contract | `routes.ts`, `index.ts` |
+| 404 | `not_found` | Origin | `/v1/feedback` for a request id that no answer has | `service.py`, `api.py` |
 | 413 | `request_too_large` | Edge | Body over 65,536 bytes | `body.ts`, `index.ts` |
 | 413 | `invalid_request_error`, code 413 | Origin | Body over `MAX_REQUEST_BYTES`; reachable directly or if the edge cap is raised | `limits.py` |
 | 429 | `rate_limited` | Edge | Per-minute limit exceeded (Redis or per-isolate) | `ratelimit.ts`, `index.ts` |

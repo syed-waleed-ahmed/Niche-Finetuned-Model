@@ -11,6 +11,7 @@ import asyncio
 import logging
 import threading
 import time
+from collections import deque
 from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
@@ -47,6 +48,14 @@ DISCONNECT_GRACE_S = 1.0
 
 # Retry-After for a rating that could not be stored.
 FEEDBACK_RETRY_S = 10
+
+# How many of its latest answers an instance knows without asking the database.
+RECENT_ANSWERS = 1000
+
+
+class UnknownAnswerError(LookupError):
+    """A rating for a request id that no answer has (HTTP 404)."""
+
 
 # Returns once the caller has disconnected.
 ClientGone = Callable[[], Awaitable[None]]
@@ -121,6 +130,8 @@ class AssistantService:
         self.retriever = retriever
         # Disconnect watches of streams whose consumer may have abandoned them.
         self._watchers: set[asyncio.Task[None]] = set()
+        # Usage is written after the response, so a quick rating can arrive before it.
+        self._recent_answers: deque[str] = deque(maxlen=RECENT_ANSWERS)
         metrics.queue_depth.set_function(lambda: admission.waiting)
         metrics.inflight.set_function(lambda: admission.inflight)
         metrics.model_loaded.set_function(lambda: 1.0 if engine.is_loaded else 0.0)
@@ -364,6 +375,7 @@ class AssistantService:
     # -- accounting --------------------------------------------------------------
     def record_usage(self, event: UsageEvent) -> None:
         """Persist a usage event (blocking; run as a background task)."""
+        self._recent_answers.append(event.request_id)
         if self.store is None:
             return
         if not self.settings.store_transcripts:
@@ -378,6 +390,7 @@ class AssistantService:
         """Persist a rating (blocking).
 
         Raises:
+            UnknownAnswerError: no answer has this request id, so there is nothing to rate.
             StoreUnavailableError: the database did not take it. Unlike a usage event, a
                 rating is what the caller asked to have stored, so it is told.
         """
@@ -392,9 +405,15 @@ class AssistantService:
             )
             return
         try:
-            self.store.record_feedback(feedback)
+            known = feedback.request_id in self._recent_answers or self.store.has_answer(
+                feedback.request_id
+            )
+            if known:
+                self.store.record_feedback(feedback)
         except Exception as exc:
             log.exception("Failed to record feedback", extra={"request_id": feedback.request_id})
             raise StoreUnavailableError(
                 "The rating could not be stored right now", FEEDBACK_RETRY_S
             ) from exc
+        if not known:
+            raise UnknownAnswerError(feedback.request_id)

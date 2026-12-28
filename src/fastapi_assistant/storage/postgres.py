@@ -130,6 +130,13 @@ class PostgresStore:
                 ),
             )
 
+    def has_answer(self, request_id: str) -> bool:
+        with self._conn() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM usage_events WHERE request_id = %s LIMIT 1", (request_id,)
+            ).fetchone()
+        return row is not None
+
     def record_feedback(self, feedback: Feedback) -> None:
         with self._conn() as conn:
             conn.execute(

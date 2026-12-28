@@ -61,6 +61,10 @@ class MemoryStore:
         with self._lock:
             self.usage.append(event)
 
+    def has_answer(self, request_id: str) -> bool:
+        with self._lock:
+            return any(event.request_id == request_id for event in self.usage)
+
     def record_feedback(self, feedback: Feedback) -> None:
         with self._lock:
             self.feedback.append(feedback)

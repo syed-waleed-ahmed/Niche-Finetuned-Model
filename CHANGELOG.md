@@ -23,6 +23,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   and the gate's decision are the same as before.
 - `fastapi-assistant gate` compares an existing report with a baseline.
 
+### Changed
+
+- The README describes the new demo video, recorded with the web UI of 2.5.0.
+
 ### Removed
 
 - `fastapi-assistant eval --execute-code`, which ran generated code in a plain subprocess of

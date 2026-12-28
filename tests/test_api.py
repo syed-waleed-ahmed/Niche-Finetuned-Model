@@ -93,6 +93,22 @@ def test_generate_forwards_generation_params(make_settings):
     assert params.top_p == 0.5
 
 
+def test_the_default_is_greedy_decoding_as_in_the_evaluation(client, fake_engine):
+    client.post("/generate", json={"question": "hi"})
+    assert not fake_engine.calls[0]["params"].do_sample
+
+
+def test_no_request_generates_more_than_the_limit(make_settings, fake_engine):
+    app = create_app(settings=make_settings(max_new_tokens_limit=100), engine=fake_engine)
+    message = {"messages": [{"role": "user", "content": "hi"}]}
+    with TestClient(app) as client:
+        client.post("/generate", json={"question": "hi"})  # the default, 256, is lowered too
+        client.post("/generate", json={"question": "hi", "max_new_tokens": 1000})
+        client.post("/generate", json={"question": "hi", "max_new_tokens": 50})
+        client.post("/v1/chat/completions", json={**message, "max_tokens": 1000})
+    assert [c["params"].max_new_tokens for c in fake_engine.calls] == [100, 100, 50, 100]
+
+
 def test_generate_uses_shared_prompt_format(client, fake_engine):
     client.post("/generate", json={"question": "  spaced  "})
     messages = fake_engine.calls[0]["messages"]

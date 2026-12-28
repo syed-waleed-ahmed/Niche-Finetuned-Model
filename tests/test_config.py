@@ -20,7 +20,7 @@ def test_defaults():
     settings = Settings(_env_file=None)
     assert settings.base_model_name.startswith("Qwen/")
     assert settings.api_port == 8000
-    assert settings.model_temperature == pytest.approx(0.4)
+    assert settings.model_temperature == 0.0
     assert settings.lora_target_modules[:4] == ["q_proj", "k_proj", "v_proj", "o_proj"]
     assert settings.engine_backend == "transformers"
     assert settings.api_key is None and settings.database_url is None

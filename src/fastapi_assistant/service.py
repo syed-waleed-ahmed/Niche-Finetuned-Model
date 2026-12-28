@@ -152,7 +152,7 @@ class AssistantService:
     ) -> GenerationParams:
         s = self.settings
         return GenerationParams(
-            max_new_tokens=max_new_tokens or s.model_max_new_tokens,
+            max_new_tokens=min(max_new_tokens or s.model_max_new_tokens, s.max_new_tokens_limit),
             temperature=s.model_temperature if temperature is None else temperature,
             top_p=top_p or s.model_top_p,
             repetition_penalty=s.model_repetition_penalty,

@@ -22,6 +22,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   base model: most of the `code_valid` failures that are left are answers cut off inside
   a code block, and the base model has more of them.
 
+### Changed
+
+- Answers are generated with temperature 0 by default (`MODEL_TEMPERATURE`, 0.4 before),
+  which is how every release is evaluated. A request can still ask for sampling.
+- `MAX_NEW_TOKENS_LIMIT` lowers what a request can ask for. On Cloud Run it is 384: longer
+  answers could not be finished within the 60 seconds that a generation gets there.
+
 ### Fixed
 
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current

@@ -340,6 +340,8 @@ documents every one. The most important:
 | `ORIGIN_SHARED_SECRET` | unset | Reject traffic that did not come through the edge. |
 | `MAX_CONCURRENCY` / `MAX_QUEUE` / `QUEUE_TIMEOUT_S` | `1` / `8` / `30` | Back-pressure. |
 | `GENERATION_TIMEOUT_S` | `120` | Wall-clock budget per generation. |
+| `MODEL_TEMPERATURE` | `0` | Greedy decoding, as in the evaluation; a request can ask for sampling. |
+| `MODEL_MAX_NEW_TOKENS` / `MAX_NEW_TOKENS_LIMIT` | `256` / `1024` | Answer length by default, and the most a request can ask for (384 on Cloud Run). |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
 | `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset | Observability. |
 

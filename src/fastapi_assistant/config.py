@@ -188,7 +188,18 @@ class Settings(BaseSettings):
 
     # --- Generation defaults (bounded) -----------------------------------
     model_max_new_tokens: int = Field(default=256, ge=1, le=2048)
-    model_temperature: float = Field(default=0.4, ge=0.0, le=2.0)
+    max_new_tokens_limit: int = Field(
+        default=1024,
+        ge=1,
+        le=2048,
+        description=(
+            "Most tokens a request can ask for; a higher number is lowered to it. Set it to "
+            "what the hardware generates within GENERATION_TIMEOUT_S, so that a long answer "
+            "ends at a length and not at a time."
+        ),
+    )
+    # Greedy, which is how every release is evaluated, and what the answer cache assumes.
+    model_temperature: float = Field(default=0.0, ge=0.0, le=2.0)
     model_top_p: float = Field(default=0.9, gt=0.0, le=1.0)
     model_repetition_penalty: float = Field(default=1.05, ge=1.0, le=2.0)
 

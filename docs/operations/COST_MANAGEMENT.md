@@ -119,9 +119,9 @@ Other inputs:
   Both are far below 2 million requests. Each call can also keep an instance warm or
   start one.
 
-**Long generations.** A non-streaming request with a large `max_new_tokens` (up to
-1,024) generates for at most `GENERATION_TIMEOUT_S` (60 s on Cloud Run). The edge waits
-150 s, longer than queue plus generation, so that time always produces an answer
+**Long generations.** A non-streaming request with a large `max_new_tokens`
+(lowered to 384 on Cloud Run) generates for at most `GENERATION_TIMEOUT_S` (60 s
+there). The edge waits 150 s, longer than queue plus generation, so that time always produces an answer
 rather than a 504. An abandoned generation stops only if the client's disconnect
 reaches the app. On Cloud Run over HTTP/1.1 it did not: measured after #37, an
 abandoned request (streamed or not) ran and billed to the end of its budget. #38

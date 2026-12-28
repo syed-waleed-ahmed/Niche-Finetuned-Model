@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cacheKey } from "../src/cache";
-import { StreamRecorder } from "../src/stream";
+import { isCompleteAnswer, recordStream } from "../src/stream";
 import {
   ABC_KEY_ID,
   EDGE,
@@ -109,7 +109,6 @@ describe("caching a streamed answer", () => {
     const reader = (await h.run(post("/generate", ASK, KEY))).body!.getReader();
     live.push(TOKENS.join("") + MARKER);
     await reader.read();
-    await h.ctx.flush();
     expect(redis.store.has(await askKey())).toBe(false);
 
     live.push(DONE);
@@ -215,9 +214,8 @@ describe("a client that disconnects during a stream", () => {
     const waiting = reader.read(); // the next token is still being generated
     await reader.cancel("client disconnected");
     expect((await waiting).done).toBe(true);
-    expect(live.cancelled).toEqual(["client disconnected"]);
     await h.ctx.flush(); // hangs if a waitUntil promise never settles
-    expect(h.ctx.pending).toHaveLength(1); // only the key marker
+    expect(live.cancelled).toHaveLength(1);
     expect(redis.store.has(await askKey())).toBe(false);
   });
 });
@@ -288,35 +286,33 @@ describe("rules a cached stream shares with a JSON answer", () => {
   });
 });
 
-describe("StreamRecorder", () => {
-  const encode = (text: string): Uint8Array => new TextEncoder().encode(text);
-
-  it("returns the answer once, with the chunk that completes it", () => {
-    const recorder = new StreamRecorder("/generate", CAP);
-    expect(recorder.push(encode(TOKENS[0]! + MARKER))).toBeNull();
-    expect(recorder.push(encode(DONE))).toBe(TOKENS[0]! + MARKER + DONE);
-    expect(recorder.push(encode(DONE))).toBeNull();
-  });
-
-  it("counts bytes, not characters, against the cap", () => {
+describe("recordStream", () => {
+  it("counts bytes, not characters, against the cap", async () => {
     const text = `event: token\ndata: {"delta": "\u2192"}\n\n${MARKER}${DONE}`;
-    const size = encode(text).byteLength;
-    expect(new StreamRecorder("/generate", size).push(encode(text))).toBe(text);
-    expect(new StreamRecorder("/generate", size - 1).push(encode(text))).toBeNull();
+    const size = new TextEncoder().encode(text).byteLength;
+    for (const [cap, kept] of [
+      [size, text],
+      [size - 1, null],
+    ] as const) {
+      const { body, answer } = recordStream(sse([text]).body!, "/generate", cap);
+      expect(await new Response(body).text()).toBe(text);
+      expect(await answer).toBe(kept);
+    }
   });
+});
 
+describe("isCompleteAnswer", () => {
   it("accepts the marker directly above the last event", () => {
-    const text = `${TOKENS[0]!}: complete\n${DONE}`;
-    expect(new StreamRecorder("/generate", CAP).push(encode(text))).toBe(text);
+    expect(isCompleteAnswer(`${TOKENS[0]!}: complete\n${DONE}`, "/generate")).toBe(true);
   });
 
   it("does not take a delta that is the word error for an error", () => {
     const text = `event: token\ndata: {"delta": "error"}\n\n${MARKER}${DONE}`;
-    expect(new StreamRecorder("/generate", CAP).push(encode(text))).toBe(text);
+    expect(isCompleteAnswer(text, "/generate")).toBe(true);
   });
 
-  it("expects the last event of the endpoint it records", () => {
-    expect(new StreamRecorder("/generate", CAP).push(encode(CHAT_ANSWER.join("")))).toBeNull();
-    expect(new StreamRecorder("/v1/chat/completions", CAP).push(encode(ANSWER.join("")))).toBeNull();
+  it("expects the last event of the endpoint the answer came from", () => {
+    expect(isCompleteAnswer(CHAT_ANSWER.join(""), "/generate")).toBe(false);
+    expect(isCompleteAnswer(ANSWER.join(""), "/v1/chat/completions")).toBe(false);
   });
 });

@@ -1,6 +1,9 @@
 import { createHandler, type Deps, type Env } from "../src/index";
 import type { RedisClient, RedisCommand, RedisReply } from "../src/upstash";
 
+/** Only the Workers runtime has it. For bytes the standard class without a transformer is the same. */
+Object.assign(globalThis, { IdentityTransformStream: TransformStream });
+
 /** 2023-11-14T22:13:50Z: 30 s into epoch minute 28333333, so the window resets in 10 s. */
 export const NOW = 1_700_000_030_000;
 export const EPOCH_MINUTE = 28_333_333;

@@ -108,7 +108,7 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, `temperature` is absent, null or 0, `stream` is a boolean, null or absent, and the request does not come from a page on another origin (a hit has no CORS headers). A streamed and a JSON answer have separate entries. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` |
 | 9. Forward | Origins tried in order. Open circuits are skipped while another origin is available; if every circuit is open, all are tried. The timeout (`ORIGIN_TIMEOUT_MS`, 150 s as deployed; 60 s code default) covers the wait for response headers only, never a streaming body. | `src/proxy.ts` `forwardWithFailover` |
 | 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
-| 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written once its last event has passed, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
+| 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written after its end, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
 | 12. Platform errors | If the response that survives failover is a 429, 502, 503 or 504 without a JSON content type, it came from the platform in front of the origin (for example Cloud Run's front end while a new instance starts), not from the app. The Worker discards the body and answers the same status in its JSON shape: type `overloaded` for 429, `upstream_unavailable` otherwise, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized: true`. The app's own 429 and 503 are JSON and pass through unchanged. | `index.ts` (`PLATFORM_RETRY_AFTER_SECONDS`) |
 | 13. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
 
@@ -192,9 +192,10 @@ edge, clients receive those as the normalised edge errors in the table above.
 ## Streaming
 
 - The Worker passes the origin's body on chunk by chunk, unbuffered. On a cache MISS it
-  copies the text on the way (`src/stream.ts`) and stores it only if the line
-  `: complete` was in it, it ends with the endpoint's last event, and no error event
-  came by. A client that leaves cancels the origin's body, and nothing is stored. A HIT
+  keeps a copy, reads it when the stream has ended (`src/stream.ts`), and stores it only
+  if the line `: complete` is in it, it ends with the endpoint's last event, and there is
+  no error event. A client that leaves early cancels the origin's body within 250 ms, and
+  nothing is stored. A HIT
   sends the stored text at once, with the ids of the request it was generated for.
 - The origin acquires the admission slot, then returns a `StreamingResponse`. The
   first chunk is `{"role": "assistant"}`, then one chunk per token, a final chunk with

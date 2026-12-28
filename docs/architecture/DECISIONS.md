@@ -179,9 +179,12 @@ The web UI is served from the same Worker as static assets.
   A cache hit is served only to a key the origin accepted within 300 s
   (`src/cache.ts`).
 - Streamed answers are cached too, because the web UI streams by default. The Worker
-  copies the stream itself instead of using `tee()`, which in a local test with
-  `workerd` delivered the answer in one piece. The copy costs a little CPU time for
-  every chunk.
+  splits the stream with `tee()`, lets the runtime pipe one branch to the client, and
+  reads the other once, after the end. Copying every chunk in code took 76 to 96 ms of
+  CPU time per answer in production, against 2 ms for a stream that is only passed on.
+  Two details matter. Reading the second branch with `text()` from the start holds the
+  client's chunks back until the end. Without the pipe, a client that leaves goes
+  unnoticed, and the origin generates to the end.
 - Only the origin knows whether a stream is complete, so it marks one that is
   (`: complete`). Without the mark nothing is stored.
 - One hostname serves the UI and the API, so the UI makes same-origin calls.

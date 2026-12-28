@@ -16,7 +16,7 @@ Allowances as published in November 2026; check each provider before relying on 
 | Primary origin | Google Cloud Run | 180k vCPU-s, 360k GiB-s, 2M requests per month (request-based billing) | CPU time per uncached answer (no monthly answer count is claimed without a load test; see audit/PERFORMANCE_BASELINE.md) |
 | Image storage | Artifact Registry | 0.5 GB | one amd64 image (cleanup policy keeps two) |
 | Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total (halved in 2026) | one VM |
-| Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | about 1 ms CPU per request; more for a streamed answer that is recorded for the cache, in proportion to its length |
+| Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | 1 to 2 ms CPU for a cached answer or one that is only passed on; storing a streamed answer adds one read of it at its end |
 | Cache and rate limits | Upstash Redis | about 500k commands/month | 3-5 commands per request |
 | Database | Neon Postgres | 0.5-1 GB storage, compute scales to zero | keys, usage, feedback, optional pgvector index |
 | Metrics and logs | Grafana Cloud | 10k active series, 50 GB logs, 14-day retention | about 150 series |

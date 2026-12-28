@@ -1,6 +1,6 @@
 /**
  * Streamed (SSE) answers: handing them to the client chunk by chunk while a copy is
- * recorded for the shared cache.
+ * kept for the shared cache.
  *
  * Only an answer that is known to be complete may be cached. The origin says so with
  * the comment line `: complete`, sent just before the last event of an answer that
@@ -28,98 +28,102 @@ function isErrorEvent(name: string, data: string): boolean {
   }
 }
 
-/** Follows one SSE stream and gives back its text once the answer is complete. */
-export class StreamRecorder {
-  private readonly decoder = new TextDecoder();
-  private readonly text: string[] = [];
-  private recording = true;
-  private bytes = 0;
-  /** The start of a line whose end has not arrived yet. */
-  private partialLine = "";
-  /** The fields of the event being read. */
-  private name = "";
-  private data = "";
-  private marked = false;
+/** True when `text` is a whole SSE answer of this endpoint, without an error event. */
+export function isCompleteAnswer(text: string, pathname: string): boolean {
+  let name = "";
+  let data = "";
+  let marked = false;
   /** The last thing read was the endpoint's last event. */
-  private ended = false;
+  let ended = false;
 
-  constructor(
-    private readonly pathname: string,
-    private readonly maxBytes: number,
-  ) {}
-
-  /**
-   * Records a chunk. Returns the whole text when this chunk completes the answer, and
-   * null otherwise. Recording stops there, on an error event and over the size cap.
-   */
-  push(chunk: Uint8Array): string | null {
-    if (!this.recording) return null;
-    this.bytes += chunk.byteLength;
-    if (this.bytes > this.maxBytes) return this.stop();
-
-    const text = this.decoder.decode(chunk, { stream: true });
-    this.text.push(text);
-    const lines = (this.partialLine + text).split("\n");
-    this.partialLine = lines.pop() ?? "";
-    for (const line of lines) {
-      if (!this.readLine(line)) return this.stop();
-    }
-    if (!this.marked || !this.ended || this.partialLine) return null;
-    const answer = this.text.join("");
-    this.stop();
-    return answer;
-  }
-
-  private stop(): null {
-    this.recording = false;
-    this.text.length = 0;
-    return null;
-  }
-
-  /** Returns false when the line ends an error event. */
-  private readLine(line: string): boolean {
-    if (line === COMPLETE_MARKER) this.marked = true;
-    if (line.startsWith(":")) return true;
+  const lines = text.split("\n");
+  if (lines.pop() !== "") return false; // breaks off inside a line
+  for (const line of lines) {
+    if (line === COMPLETE_MARKER) marked = true;
+    if (line.startsWith(":")) continue;
     if (line !== "") {
-      this.ended = false;
-      if (line.startsWith("event:")) this.name = line.slice(6).trim();
+      ended = false;
+      if (line.startsWith("event:")) name = line.slice(6).trim();
       // The origin writes the data of an event on one line.
-      if (line.startsWith("data:")) this.data = line.slice(5).trim();
-      return true;
+      if (line.startsWith("data:")) data = line.slice(5).trim();
+      continue;
     }
     // A blank line ends an event; after a comment there is none to end.
-    const { name, data } = this;
-    this.name = this.data = "";
-    if (!name && !data) return true;
-    this.ended = isLastEvent(this.pathname, name, data);
-    return !isErrorEvent(name, data);
+    if (!name && !data) continue;
+    if (isErrorEvent(name, data)) return false;
+    ended = isLastEvent(pathname, name, data);
+    name = data = "";
+  }
+  return marked && ended;
+}
+
+/**
+ * How long the copy may still wait for its end once the client has left. Clients often
+ * close the connection at the last event, just before the origin does.
+ */
+const CLIENT_LEFT_WAIT_MS = 250;
+
+/** The text of `copy`, or null when it is over the cap. */
+async function readCopy(
+  copy: ReadableStream<Uint8Array>,
+  maxBytes: number,
+  waitMs: number | null = null,
+): Promise<string | null> {
+  const reader = copy.getReader();
+  const cancel = (): Promise<void> => reader.cancel().catch(() => undefined);
+  const timer = waitMs === null ? null : setTimeout(cancel, waitMs);
+  const decoder = new TextDecoder();
+  let text = "";
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) return text + decoder.decode();
+      bytes += value.byteLength;
+      if (bytes > maxBytes) {
+        await cancel();
+        return null;
+      }
+      text += decoder.decode(value, { stream: true });
+    }
+  } finally {
+    clearTimeout(timer);
   }
 }
 
 /**
- * Passes `source` on unbuffered and shows `onChunk` every chunk on the way. One chunk is
- * read each time the client asks for one, and a client that goes away cancels `source`,
- * so the origin stops generating (`tee()` would do neither: it reads ahead for the
- * slower branch and cancels only when both are cancelled).
+ * Passes `source` on to the client unbuffered (`body`) and keeps a copy. `answer` settles
+ * after the end of the stream: with the text if the answer is complete and within the
+ * cap, otherwise with null. It never rejects.
+ *
+ * The runtime moves the bytes, and this code runs only at the end: code that ran for
+ * every chunk took 76 to 96 ms of CPU time per answer in production, where the free plan
+ * allows 10. That is also why the copy is not read while the answer is being generated;
+ * reading it with `text()` would even hold the client's chunks back until the end.
+ *
+ * Without the pipe nobody would notice a client that goes away, because `tee()` cancels
+ * `source` only when both branches are cancelled. The pipe then fails, the copy is
+ * cancelled too, and the origin stops generating.
  */
-export function tapStream(
+export function recordStream(
   source: ReadableStream<Uint8Array>,
-  onChunk: (chunk: Uint8Array) => void,
-): ReadableStream<Uint8Array> {
-  const reader = source.getReader();
-  return new ReadableStream<Uint8Array>(
-    {
-      async pull(controller) {
-        const { done, value } = await reader.read();
-        if (done) {
-          controller.close();
-          return;
-        }
-        onChunk(value);
-        controller.enqueue(value);
+  pathname: string,
+  maxBytes: number,
+): { body: ReadableStream<Uint8Array>; answer: Promise<string | null> } {
+  const [live, copy] = source.tee();
+  const { readable, writable } = new IdentityTransformStream();
+  const answer = live
+    // Cancelling one branch settles only when the other is cancelled too, so the pipe
+    // must not wait for that.
+    .pipeTo(writable, { preventCancel: true })
+    .then(
+      () => readCopy(copy, maxBytes),
+      (reason: unknown) => {
+        live.cancel(reason).catch(() => undefined);
+        return readCopy(copy, maxBytes, CLIENT_LEFT_WAIT_MS);
       },
-      cancel: (reason) => reader.cancel(reason),
-    },
-    { highWaterMark: 0 },
-  );
+    )
+    .then((text) => (text !== null && isCompleteAnswer(text, pathname) ? text : null))
+    .catch(() => null); // the origin broke off
+  return { body: readable, answer };
 }

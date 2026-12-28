@@ -42,7 +42,7 @@ import {
   rateLimitHeaders,
 } from "./ratelimit";
 import { classifyPath, isCacheableEndpoint } from "./routes";
-import { StreamRecorder, tapStream } from "./stream";
+import { recordStream } from "./stream";
 import {
   createUpstashClient,
   type FetchLike,
@@ -223,7 +223,7 @@ async function platformRefusal(
 
 /**
  * True for an answer of the requested kind that the shared cache may hold. Whether a
- * stream is complete, and how large it is, is known only at its end (`StreamRecorder`).
+ * stream is complete, and how large it is, is known only at its end (`recordStream`).
  */
 function isStorable(
   upstream: Response,
@@ -441,17 +441,15 @@ async function handle(
     const entry = cKey;
     const answerWrite = (text: string): RedisCommand =>
       cacheWriteCommand(entry, text, config.cacheTtlSeconds);
-    const write = (commands: RedisCommand[]): void =>
-      ctx.waitUntil(
-        redis.pipeline(commands).then(
-          () => undefined,
-          (err: unknown) =>
-            deps.log({
-              event: "cache_write_error",
-              request_id: log.request_id,
-              error: errorMessage(err),
-            }),
-        ),
+    const write = (commands: RedisCommand[]): Promise<void> =>
+      redis.pipeline(commands).then(
+        () => undefined,
+        (err: unknown) =>
+          deps.log({
+            event: "cache_write_error",
+            request_id: log.request_id,
+            error: errorMessage(err),
+          }),
       );
     const writes: RedisCommand[] = [];
     if (upstream.ok && checkMarker && !found.keyVerified) {
@@ -461,21 +459,18 @@ async function handle(
     const maxBytes = streaming ? config.maxCachedStreamBytes : config.maxCachedBodyBytes;
     if (found.cached === null && upstream.body && isStorable(upstream, isKind, maxBytes)) {
       if (streaming) {
-        const recorder = new StreamRecorder(path, maxBytes);
-        // Registered only once there is an answer to write: work that waits for the end of
-        // the stream would keep this context, and with it the origin request, alive after
-        // the client is gone.
-        responseBody = tapStream(upstream.body, (chunk) => {
-          const text = recorder.push(chunk);
-          if (text !== null) write([answerWrite(text)]);
-        });
+        const { body: live, answer } = recordStream(upstream.body, path, maxBytes);
+        responseBody = live;
+        ctx.waitUntil(
+          answer.then((text) => (text === null ? undefined : write([answerWrite(text)]))),
+        );
       } else {
         const buffered = await upstream.arrayBuffer();
         responseBody = buffered;
         if (buffered.byteLength <= maxBytes) writes.push(answerWrite(decoder.decode(buffered)));
       }
     }
-    if (writes.length) write(writes);
+    if (writes.length) ctx.waitUntil(write(writes));
   }
 
   const headers = new Headers(upstream.headers);

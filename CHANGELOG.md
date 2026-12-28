@@ -44,8 +44,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `fastapi-assistant eval` reports `api_valid`: the share of answers with code that use only
   FastAPI, Starlette, Pydantic, HTTPX and Uvicorn APIs that exist in the installed version. The
   code is looked at, not run. The report lists what is wrong in each answer. For the deployed
-  model it is 0.75, 23 of 92 answers with a finding; the audit's first version of the check had
-  found 19. The composite score and the gate are unchanged.
+  model it is 0.8152 in the CI gate, 17 of 92 answers with a finding. The composite score and
+  the gate are unchanged.
 - The report also has `cut_off`, the share of answers that ran into the token limit.
 
 ### Changed

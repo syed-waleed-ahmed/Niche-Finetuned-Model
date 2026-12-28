@@ -11,10 +11,9 @@ is in the [changelog](../../CHANGELOG.md).
 To propose something new, open a
 [feature request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
 
-The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): many
-answers with code use an API that does not exist, one in four by the check that now
-measures it (`api_valid`). So the evaluation comes first, then what helps the model to be
-right.
+The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
+in five answers with code uses an API that does not exist. `api_valid` measures that now. So
+the evaluation comes first, then what helps the model to be right.
 
 ## Now
 

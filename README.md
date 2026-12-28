@@ -234,8 +234,8 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 scores keyword recall (required API identifiers), code validity (every Python block
 parses), and ROUGE-L against a reference. The composite score gates releases. The report
 also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
-(`api_valid`): one in four of the deployed model's answers with code, so check its code
-before you use it.
+(`api_valid`): about one in five of the deployed model's answers with code, so check its
+code before you use it.
 
 Measured on the 108-item held-out set with the production backend (Q4_K_M GGUF on
 llama.cpp, greedy decoding, 256 new tokens). Both models were scored in the same run

@@ -271,13 +271,14 @@ request #53. The report is `eval/baseline.md`, and the per-item answers are in
 | `latency_p50_s` | 5.725 | 4.426 |
 | `latency_p95_s` | 8.887 | 6.793 |
 
-**One in four answers with code uses an API that does not exist.** `api_valid` was added
-after this run and computed from the stored answers, with the versions pinned in
-`requirements/serve.txt` (FastAPI 0.168.4): it is 0.75 for the deployed model, 23 of 92
-answers with a finding. Examples are `from fastapi import RedirectResponse`,
+**About one in five answers with code uses an API that does not exist.** `api_valid` was
+added after this run. In the CI gate, with the versions production runs (llama.cpp 0.3.38,
+FastAPI 0.168.4), it is 0.8152 for the deployed model: 17 of 92 answers have a finding. The
+answers stored in `eval/baseline.json`, written with llama.cpp 0.3.36, give 0.75, 23 of 92.
+Examples are `from fastapi import RedirectResponse`,
 `BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The other metrics
-do not see this: 5 of the 49 answers with full keyword recall and valid code are among the
-23. As a control, the same check finds nothing in the 104 reference answers with code and
+do not see this: 5 of the 49 stored answers with full keyword recall and valid code are
+among the 23. As a control, the same check finds nothing in the 104 reference answers with code and
 the 477 training answers with code.
 
 The composite rises by 0.120, most of it from keyword recall (+0.259): the new model

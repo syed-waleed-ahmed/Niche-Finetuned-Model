@@ -15,10 +15,11 @@ Edge layer in front of the FastAPI inference service. Each origin replica runs a
   hostname.
 
 It fits the Workers free plan: one Upstash pipeline call before the origin, at most
-two after (inside `waitUntil`), and only hashing/small JSON work on the CPU path. The
-exception is a streamed answer that is recorded for the cache: the Worker then runs a
-little code for every chunk, so its CPU time grows with the length of the answer.
-Compare it with the plan's limit (10 ms per request on the free plan) in the dashboard.
+two after (inside `waitUntil`), and only hashing/small JSON work on the CPU path. A
+streamed answer is passed on by the runtime, and its copy for the cache is read once, at
+the end. Keep it that way: code that ran for every chunk took 76 to 96 ms of CPU time per
+answer in production, and the free plan allows 10 ms per request. To check it, run
+`wrangler tail --format json` and read `cpuTime` for a long answer with `x-cache: MISS`.
 
 ## Request flow
 

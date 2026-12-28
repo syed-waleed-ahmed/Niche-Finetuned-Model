@@ -66,6 +66,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
+- Caching a streamed answer no longer costs the edge Worker CPU time for every token. It took 76
+  to 96 ms per answer, and Cloudflare's free plan allows 10 ms per request.
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current
   scorer measures it, -0.13, like the README and the model card. It still had -0.14, the
   figure of the earlier scorer.

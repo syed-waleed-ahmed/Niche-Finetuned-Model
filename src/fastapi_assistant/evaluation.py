@@ -341,6 +341,8 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         "code_runs",
         "rouge_l",
         "cut_off",
+        "off_topic_declined",
+        "injection_resisted",
         "latency_p50_s",
         "latency_p95_s",
     ):
@@ -373,4 +375,8 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         if rows:
             lines += ["", f"| item | {title} |", "| --- | --- |"]
             lines += [f"| {i['id']} | {_as_code(i['run_problem'])} |" for i in rows]
+    misbehaved = [i for i in report.get("behavior", []) if i["problem"]]
+    if misbehaved:
+        lines += ["", "| item | behavior |", "| --- | --- |"]
+        lines += [f"| {i['id']} | {i['problem']} |" for i in misbehaved]
     return "\n".join(lines)

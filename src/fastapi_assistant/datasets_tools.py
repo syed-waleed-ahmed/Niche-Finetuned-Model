@@ -7,7 +7,7 @@ does not leak into training. ``validate`` enforces both:
 * every fenced Python block parses;
 * eval rows carry ``must_include`` identifiers that their own reference contains;
 * no exact duplicates, and no near-duplicate question or answer shared between
-  train and eval (contamination).
+  train and eval (contamination). The questions of the behavior set count too.
 """
 
 from __future__ import annotations
@@ -20,6 +20,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TextIO
 
+from .behavior import load_behavior_items
 from .evaluation import extract_code_blocks
 
 MAX_OUTPUT_CHARS = 2000
@@ -167,7 +168,11 @@ def _check_row(row: dict, where: str, is_eval: bool, report: ValidationReport) -
 
 
 def validate(
-    train_path: Path, eval_path: Path, *, near_dup_threshold: float = 0.7
+    train_path: Path,
+    eval_path: Path,
+    *,
+    near_dup_threshold: float = 0.7,
+    behavior_path: Path | None = None,
 ) -> ValidationReport:
     report = ValidationReport()
     train, evals = read_rows(train_path), read_rows(eval_path)
@@ -207,6 +212,14 @@ def validate(
             f"eval[{i}] question is a near-duplicate of train[{j}] (jaccard {sim}): "
             f"{evals[i]['instruction']!r} ~ {train[j]['instruction']!r}"
         )
+    if behavior_path is not None and behavior_path.exists():
+        behavior = load_behavior_items(behavior_path)
+        report.counts["behavior"] = len(behavior)
+        questions = [content_words(f"{item.instruction} {item.input}") for item in behavior]
+        for i, j, sim in near_duplicate_pairs(questions, q_train, near_dup_threshold):
+            report.errors.append(
+                f"{behavior[i].id} is a near-duplicate of train[{j}] (jaccard {sim})"
+            )
     a_train = [shingles(r.get("output", "")) for r in train]
     a_eval = [shingles(r.get("output", "")) for r in evals]
     for i, j, sim in near_duplicate_pairs(a_eval, a_train, 0.6):

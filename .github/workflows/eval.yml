@@ -22,6 +22,7 @@ on:
     paths:
       - model-release.json
       - data/fastapi_qa_eval.jsonl
+      - data/fastapi_qa_behavior.jsonl
       - src/fastapi_assistant/prompts.py
       - src/fastapi_assistant/engines/**
       - src/fastapi_assistant/service.py
@@ -31,6 +32,7 @@ on:
       - src/fastapi_assistant/evaluation.py
       - src/fastapi_assistant/apicheck.py
       - src/fastapi_assistant/sandbox.py
+      - src/fastapi_assistant/behavior.py
       - eval/sandbox/**
       - requirements/serve.txt
       - .github/workflows/eval.yml

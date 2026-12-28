@@ -287,6 +287,10 @@ class Settings(BaseSettings):
         return self.data_dir / "fastapi_qa_eval.jsonl"
 
     @property
+    def behavior_path(self) -> Path:
+        return self.data_dir / "fastapi_qa_behavior.jsonl"
+
+    @property
     def has_trained_adapter(self) -> bool:
         return (self.output_dir / "adapter_config.json").is_file()
 

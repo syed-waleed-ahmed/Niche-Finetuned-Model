@@ -153,12 +153,14 @@ jobs:
         id: gate
         run: |
           mkdir report
-          cp answers/eval-report.json report/
+          cp answers/eval-report.json eval/best.json report/
           set +e
           fastapi-assistant gate report/eval-report.json --markdown report/eval-report.md \
-            --baseline answers/baseline.json --max-regression "$MAX_REGRESSION" > /dev/null
+            --baseline answers/baseline.json --max-regression "$MAX_REGRESSION" \
+            --best eval/best.json > /dev/null 2> gate.log
           code=$?
           set -e
+          cat gate.log
           test -s report/eval-report.md
           echo "code=$code" >> "$GITHUB_OUTPUT"
           {
@@ -166,9 +168,13 @@ jobs:
             echo
             echo "Candidate: \`$(jq -r .model_version answers/model-release.json)\`, reference: \`$(jq -r .model_version answers/base-release.json)\`, allowed regression ${MAX_REGRESSION}."
             echo
+            grep "GATE FAILED" gate.log || true
+            echo
             cat report/eval-report.md
           } > report/comment.md
           cat report/comment.md >> "$GITHUB_STEP_SUMMARY"
+          # For train.yml: the record of the best release once this model is released.
+          fastapi-assistant gate report/eval-report.json --best report/best.json --update-best > /dev/null
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: eval-report

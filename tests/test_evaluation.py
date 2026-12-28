@@ -12,7 +12,9 @@ import pytest
 from fastapi_assistant.engines.base import StreamEvent
 from fastapi_assistant.evaluation import (
     EvalItem,
+    better_of,
     code_validity,
+    compare,
     extract_code_blocks,
     gate,
     keyword_recall,
@@ -157,7 +159,67 @@ def test_eval_uses_greedy_decoding(tmp_path):
 
 
 def _report(score: float) -> dict:
-    return {"summary": {"score": score}}
+    return {"summary": {"items": 1, "score": score}, "by_category": {}}
+
+
+def _items(metric: str, *values: float | None) -> list[dict]:
+    return [{"id": str(n), metric: value} for n, value in enumerate(values)]
+
+
+def test_compare_pairs_the_questions():
+    before = _report(0.5) | {"items": _items("score", 0.1, 0.9, 0.5, 0.4)}
+    after = _report(0.5) | {"items": _items("score", 0.2, 1.0, 0.6, 0.5)}
+    change = compare(after, before)["score"]
+    assert change.items == 4
+    # Each question is 0.1 better, although the questions themselves differ a lot.
+    assert [round(v, 6) for v in (change.mean, change.low, change.high)] == [0.1, 0.1, 0.1]
+    assert str(change) == "+0.100 (+0.100 to +0.100)"
+    assert "| score | 0.5 | 0.5 | +0.100 (+0.100 to +0.100) |" in render_markdown(after, before)
+
+
+def test_compare_leaves_out_what_one_side_did_not_measure():
+    before = _report(0.5) | {"items": _items("code_runs", 1.0, None, 1.0)}
+    after = _report(0.5) | {"items": _items("code_runs", 1.0, 1.0, None)}
+    assert compare(after, before)["code_runs"].items == 1
+    assert compare(after, _report(0.5)) == {}
+
+
+@pytest.mark.parametrize("metric", ["score", "api_valid", "code_runs"])
+def test_gate_refuses_what_is_worse_beyond_chance(metric):
+    before = _report(0.5) | {"items": _items(metric, *[1.0] * 40)}
+    worse = _report(0.5) | {"items": _items(metric, *[1.0] * 30, *[0.0] * 10)}
+    result = gate(worse, before)
+    assert not result.passed and result.reasons[0].startswith(f"{metric} is worse")
+    # One answer in forty can be chance, and an improvement is no reason to refuse.
+    assert gate(_report(0.5) | {"items": _items(metric, *[1.0] * 39, 0.0)}, before).passed
+    assert gate(before, worse).passed
+
+
+def test_gate_does_not_judge_the_parts_of_the_score_alone():
+    before = _report(0.5) | {"items": _items("rouge_l", *[1.0] * 40)}
+    after = _report(0.5) | {"items": _items("rouge_l", *[0.0] * 40)}
+    assert gate(after, before).passed
+
+
+def test_small_losses_cannot_add_up():
+    best = {"model_version": "v1", "items": 1, "score": 0.52}
+    second, third = _report(0.505), _report(0.49)
+    assert gate(second, _report(0.52), best=best).passed
+    assert gate(third, second).passed
+    refused = gate(third, second, best=best)
+    assert not refused.passed and "v1 with 0.5200" in refused.reasons[0]
+
+
+def test_the_best_release_is_kept_until_a_better_one_or_other_questions():
+    first = _report(0.5) | {"meta": {"model_version": "v1"}}
+    record = better_of(first, None)
+    assert record == {"model_version": "v1", "items": 1, "score": 0.5}
+    lower = _report(0.49) | {"meta": {"model_version": "v2"}}
+    assert better_of(lower, record) == record
+    assert better_of(_report(0.6) | {"meta": {"model_version": "v3"}}, record)["score"] == 0.6
+    other = record | {"items": 99, "score": 0.9}
+    assert better_of(lower, other)["model_version"] == "v2"
+    assert "update it" in gate(lower, best=other).reasons[0]
 
 
 def test_gate():

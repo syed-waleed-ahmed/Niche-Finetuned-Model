@@ -218,8 +218,17 @@ def test_run_code_and_gate_commands(tmp_path, monkeypatch, capsys):
         with pytest.raises(SystemExit) as done:
             main(["gate", str(path), "--markdown", str(markdown), "--min-score", minimum])
         assert done.value.code == code
-        assert "| code_runs | 0.5 | - |" in markdown.read_text(encoding="utf-8")
+        assert "| code_runs | 0.5 | - | - |" in markdown.read_text(encoding="utf-8")
     assert "GATE FAILED" in capsys.readouterr().err
+
+    best = tmp_path / "best.json"
+    updated = first | {"meta": {"model_version": "v1"}}
+    updated["summary"]["items"] = 3
+    path.write_text(json.dumps(updated), encoding="utf-8")
+    with pytest.raises(SystemExit) as done:
+        main(["gate", str(path), "--best", str(best), "--update-best"])
+    assert done.value.code == 0
+    assert json.loads(best.read_text(encoding="utf-8"))["model_version"] == "v1"
 
     monkeypatch.setattr(sandbox, "run_in_container", lambda *a, **k: Outcome("error", "broken"))
     with pytest.raises(SystemExit) as done:

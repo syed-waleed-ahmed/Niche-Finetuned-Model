@@ -70,12 +70,15 @@ def test_code_that_fails(runner, code, reason):
     [
         ("import not_a_package_xyz", "the module not_a_package_xyz"),
         ("from main import app", "the module main"),
-        ("import os\nos.environ['NO_SUCH_KEY_XYZ']", "the environment variable NO_SUCH_KEY_XYZ"),
+        (
+            "import os\nassert os.environ['NO_SUCH_KEY_XYZ'].startswith('postgresql://')",
+            "the environment variable NO_SUCH_KEY_XYZ",
+        ),
         ("open('certificate.pem')", "a file"),
         (
             "from pydantic_settings import BaseSettings\n"
-            "class Settings(BaseSettings):\n    api_token_xyz: str\nSettings()",
-            "the settings api_token_xyz",
+            "class Settings(BaseSettings):\n    api_token_xyz: list[int]\nSettings()",
+            "the environment variable api_token_xyz",
         ),
         ("raise ConnectionRefusedError()", "the network"),
     ],
@@ -92,6 +95,15 @@ def test_an_answer_may_leave_out_the_app_and_what_the_question_shows(runner):
     assert runner(code, context) == Outcome("ok")
     # The question itself shows only a part: the answer cannot be blamed for that.
     assert runner(code, "class Item(Base):\n    name: str\n").status == "not_scored"
+
+
+def test_a_missing_environment_variable_gets_a_value(runner):
+    code = "import os\nfrom pydantic_settings import BaseSettings\n"
+    code += "KEY = os.environ['NO_SUCH_KEY_XYZ']\n"
+    code += (
+        "class Settings(BaseSettings):\n    api_token_xyz: str\n    limit_xyz: int\nSettings()\n"
+    )
+    assert runner(code) == Outcome("ok")
 
 
 def test_a_test_may_import_the_app_by_its_file_name(runner):

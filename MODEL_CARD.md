@@ -247,9 +247,9 @@ held-out question with greedy decoding and scores each answer against the refere
 - **`code_runs`:** scored in the CI gate for every answer with a Python block: 1 if the
   code runs from top to bottom and FastAPI can build the OpenAPI schema of its app, else
   0. All blocks of an answer run together, in a closed container with the library versions
-  of production. Code that needs something the answer does not have (another package, an
-  environment variable, a file) is not scored. No request is sent to the app, so code that
-  runs can still be wrong. Not measured in the baselines below.
+  of production. Code that needs something the answer does not have (another package, a
+  file, the network) is not scored. No request is sent to the app, so code that runs can
+  still be wrong. Not measured in the baselines below.
 - **`rouge_l`:** ROUGE-L F1 against the reference over code-aware tokens (identifiers,
   numbers, punctuation).
 - **`score`:** the composite. For each item, the mean of the metrics that apply to it;

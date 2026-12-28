@@ -403,7 +403,9 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
 - Answers stop at 256 new tokens. In Gate 1 the base model writes the longer ones, so
   the limit cuts it off more often. With the current scorer, 20 of its 23 `code_valid`
   failures and 10 of the fine-tune's 15 are answers cut off inside a code block, which
-  leaves no complete block to check. On the 75 code items where neither answer is cut
+  leaves no complete block to check. `code_valid` also passes some cut-off answers, because
+  it reads only the finished blocks: 5 more answers of the base model and 1 of the
+  fine-tune end inside an open block and score 1.0. On the 75 code items where neither answer is cut
   off inside a block, the base model passes 72 and the fine-tune 71, so the difference in
   `code_valid` that is left comes mostly from length, not from syntax. This subset was
   chosen after the results were known. A cut-off answer can also miss required API

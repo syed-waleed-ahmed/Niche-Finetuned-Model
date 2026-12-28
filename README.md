@@ -173,7 +173,9 @@ for chunk in client.chat.completions.create(
 
 Besides `messages`, a request can set `max_tokens`, `temperature`, `top_p`, `stop`, `seed`
 and `stream_options.include_usage`. The service always uses its own system prompt, so
-`system` and `developer` messages are ignored. Tool calling, JSON mode and images are not
+`system` and `developer` messages are ignored. With the same `seed`, or at temperature 0, a
+repeated request usually gets the same answer, but not always: llama.cpp reuses the start of
+the previous prompt, which changes its numbers slightly. Tool calling, JSON mode and images are not
 supported and get a 400.
 
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,

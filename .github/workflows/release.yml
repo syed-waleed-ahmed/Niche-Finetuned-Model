@@ -4,7 +4,7 @@ name: Release
 # publish it to GHCR, scan it, then deploy whatever is configured:
 #   * Cloud Run      when the GCP_* repository variables exist
 #   * the Worker     when CLOUDFLARE_ACCOUNT_ID exists
-#   * an edge smoke  when EDGE_URL exists
+#   * an edge smoke  when EDGE_URL exists, and the example answers for its cache
 # Each deploy step is skipped (not failed) until its platform is set up, so the
 # pipeline is safe to run from day one. See docs/DEPLOYMENT.md.
 
@@ -376,3 +376,26 @@ jobs:
         with:
           k6-version: "1.8.2"
       - run: k6 run -e SCENARIO=smoke -e BASE_URL="${{ vars.EDGE_URL }}" -e API_KEY="${{ secrets.SMOKE_API_KEY }}" tests/load/k6.js
+
+  # Every deployed commit starts with an empty answer cache. This asks the example
+  # questions of the web UI, so that visitors who click one do not wait for the model. A
+  # release is not worse without it, so a failure here does not fail the run.
+  warm-cache:
+    name: Warm the answer cache
+    needs: [deploy-edge, smoke-edge]
+    if: ${{ !failure() && !cancelled() && vars.EDGE_URL != '' && needs.deploy-edge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+      - run: node scripts/warm-cache.ts
+        working-directory: web
+        env:
+          EDGE_URL: ${{ vars.EDGE_URL }}
+          API_KEY: ${{ secrets.SMOKE_API_KEY }}

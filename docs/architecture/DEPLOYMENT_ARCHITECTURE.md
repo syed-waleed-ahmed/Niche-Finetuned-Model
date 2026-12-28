@@ -45,7 +45,8 @@ flowchart TB
         DeployRun["deploy-cloudrun<br/>runs if GCP_PROJECT_ID is set"]
         DeployEdge["deploy-edge<br/>runs if CLOUDFLARE_ACCOUNT_ID is set"]
         Smoke["smoke-edge<br/>k6 smoke, runs if EDGE_URL is set"]
-        Build --> Publish --> Scan --> DeployRun --> DeployEdge --> Smoke
+        Warm["warm-cache<br/>example questions, runs if EDGE_URL is set"]
+        Build --> Publish --> Scan --> DeployRun --> DeployEdge --> Smoke --> Warm
         Mirror --> DeployRun
     end
 
@@ -88,6 +89,7 @@ and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelle
 | `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys, grants `allUsers` the invoker role, then polls `/health` and `/ready` on the new URL. | Smoke: `/ready` must answer 200 |
 | `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set (#15). Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
 | `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
+| `warm-cache` | After `smoke-edge`, under the same conditions | Asks the web UI's example questions through the edge (`web/scripts/warm-cache.ts`), because every deployed commit starts with an empty answer cache. Takes up to a few minutes of the one instance; without Upstash it changes nothing. | None: a failure does not fail the run |
 
 Both deploy jobs use the `production` GitHub environment.
 

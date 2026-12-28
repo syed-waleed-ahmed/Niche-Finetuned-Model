@@ -408,7 +408,10 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
    - deploys Cloud Run;
    - polls `/health` and `/ready`;
    - builds `web/` and deploys the Worker with its static assets (`deploy-edge`);
-   - runs the k6 smoke test through the edge (`smoke-edge`).
+   - runs the k6 smoke test through the edge (`smoke-edge`);
+   - asks the example questions of the web UI once, so that the edge cache has their
+     answers (`warm-cache`). While it runs, for up to a few minutes, visitors share the
+     queue with it.
 
    Merges that change only `**.md`, `docs/**`, `eval/**` or `tests/load/**` do not
    trigger it.

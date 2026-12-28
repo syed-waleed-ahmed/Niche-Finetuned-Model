@@ -252,8 +252,8 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - Images: non-root user, no compiler or packaging tools, Debian security updates
   applied, hash-pinned dependencies, Trivy scan (fails on fixable high and critical
   CVEs), CodeQL, gitleaks, pip-audit, npm audit, dependency review, Dependabot.
-- Generated code is only executed by the evaluator when explicitly enabled
-  (`--execute-code`), and only in disposable environments.
+- Generated code runs only in the evaluation (`fastapi-assistant run-code`), each answer
+  in a container of its own without network, privileges or a writable file system.
 
 ## Failure modes
 

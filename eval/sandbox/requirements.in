@@ -2,10 +2,7 @@
 # this file): the libraries of the FastAPI documentation and of the reference answers. The
 # versions that requirements/serve.txt pins are the ones of production.
 #
-# After a change here or in requirements/serve.txt, from the root of the repository:
-#   uv pip compile eval/sandbox/requirements.in -c requirements/serve.txt \
-#     --generate-hashes --python-version 3.11 --python-platform linux \
-#     -o eval/sandbox/requirements.txt
+# `make lock` writes requirements.txt from this file. A test checks that both locks agree.
 fastapi
 pydantic-settings
 uvicorn

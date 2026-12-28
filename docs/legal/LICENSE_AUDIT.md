@@ -24,6 +24,9 @@ is marked **UNVERIFIED** rather than guessed.
 | Cloudflare Worker | Only this project's TypeScript source; it has no runtime npm dependencies. |
 | Model artifacts on the Hugging Face Hub (since #33) | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. Since 2.4.3, Release also keeps a copy of the deployed GGUF, with its NOTICE and the licence text, in a GitHub release. |
 
+Not distributed, and so not listed below: the image that runs the code of evaluated answers
+(`eval/sandbox`). CI builds it, uses it and throws it away.
+
 ## Verification methods
 
 | Method | Used for |

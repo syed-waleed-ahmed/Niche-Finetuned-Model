@@ -19,7 +19,7 @@ the evaluation comes first, then what helps the model to be right.
 
 | Item | Why |
 | --- | --- |
-| An evaluation that sees wrong code | `api_valid` finds invented APIs, but it does not run anything. Run the code in a closed container to fill in `code_runs`, and let the release gate judge both. |
+| A release gate that sees wrong code | The evaluation finds invented APIs (`api_valid`) and runs the code (`code_runs`), but the gate judges neither. |
 | A larger evaluation set | 108 items can only show differences of about 0.058, and the release gate judges 0.02. About 300 items, at least 5 in each category, with off-topic questions and injection attempts, and a gate that compares the models question by question. |
 | The answer length | 14 of 108 answers are cut off at 256 tokens. Whether a higher limit or shorter training answers help is for the evaluation to decide. |
 

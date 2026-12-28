@@ -54,17 +54,20 @@ rag-index:
 lock:
 	$(PY) -m uv pip compile pyproject.toml --extra serve --universal --python-version 3.11 \
 		--generate-hashes --no-header -o requirements/serve.txt
+	$(PY) -m uv pip compile eval/sandbox/requirements.in -c requirements/serve.txt \
+		--python-version 3.11 --python-platform linux \
+		--generate-hashes --no-header -o eval/sandbox/requirements.txt
 
 test:
 	$(PY) -m pytest
 
 lint:
-	$(PY) -m ruff check src tests examples
-	$(PY) -m ruff format --check src tests examples
+	$(PY) -m ruff check src tests examples eval/sandbox
+	$(PY) -m ruff format --check src tests examples eval/sandbox
 	$(PY) -m mypy
 
 fmt:
-	$(PY) -m ruff format src tests examples
+	$(PY) -m ruff format src tests examples eval/sandbox
 
 worker-test:
 	cd deploy/cloudflare-worker && npm ci && npm run typecheck && npm test

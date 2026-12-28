@@ -319,8 +319,10 @@ code, as untrusted:
 - review it before running;
 - never pipe it into a shell or `eval`.
 
-The evaluation's `--execute-code` option runs generated code, and is documented for
-disposable environments only.
+The evaluation runs generated code (`fastapi-assistant run-code`). Every answer gets a new
+container without network, capabilities or a writable file system, as an unprivileged user
+and with limits on memory, processes and time. In CI this is a job of its own, whose token
+can only read this public repository.
 
 **Rendering in the web UI:**
 

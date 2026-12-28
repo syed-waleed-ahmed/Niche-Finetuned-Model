@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cacheKey } from "../src/cache";
 import {
   ABC_KEY_ID,
+  EDGE,
   EPOCH_MINUTE,
   FakeRedis,
   ORIGIN_0,
@@ -246,6 +247,31 @@ describe("shared answer cache", () => {
     expect(await res.json()).toEqual(ANSWER);
     await h.ctx.flush();
     expect(redis.commands.map((c) => c.split(" ")[0])).toEqual(["INCR", "EXPIRE"]);
+  });
+
+  it("bypasses the cache for a page on another origin, whose browser would refuse a hit", async () => {
+    const redis = new FakeRedis();
+    redis.store.set(await generateKey(), JSON.stringify({ answer: "cached" }));
+    redis.store.set(`kv:${ABC_KEY_ID}`, "1");
+    const cors = { "access-control-allow-origin": "*" };
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER, 200, cors) }).fetch, redis });
+    for (const origin of ["https://elsewhere.test", "http://edge.test", "null"]) {
+      const res = await h.run(post("/generate", QUESTION, { ...KEY, origin }));
+      expect(res.headers.get("x-cache")).toBe("BYPASS");
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(await res.json()).toEqual(ANSWER);
+    }
+    await h.ctx.flush();
+    expect(redis.commands.filter((c) => !/^(INCR|EXPIRE) /.test(c))).toEqual([]);
+  });
+
+  it("stores and serves for the edge's own pages, which also send Origin on a POST", async () => {
+    const redis = new FakeRedis();
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER) }).fetch, redis });
+    const own = { ...KEY, origin: EDGE };
+    expect((await h.run(post("/generate", QUESTION, own))).headers.get("x-cache")).toBe("MISS");
+    await h.ctx.flush();
+    expect((await h.run(post("/generate", QUESTION, own))).headers.get("x-cache")).toBe("HIT");
   });
 
   it("marks non-cacheable requests BYPASS", async () => {

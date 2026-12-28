@@ -15,6 +15,7 @@
 import {
   cacheKey,
   cacheWriteCommand,
+  isCrossOrigin,
   isJsonContentType,
   keyMarker,
   markerWriteCommand,
@@ -318,7 +319,12 @@ async function handle(
   //    cache entry and the verified-key marker.
   const redis = redisFor(config, deps);
   let cKey: string | null = null;
-  if (redis && isProtected && isCacheableEndpoint(method, path)) {
+  if (
+    redis &&
+    isProtected &&
+    isCacheableEndpoint(method, path) &&
+    !isCrossOrigin(request.headers, url.origin)
+  ) {
     const parsed = parseCacheableBody(body, config.maxCacheableRequestBytes);
     if (parsed) cKey = await cacheKey(config.modelVersion, path, parsed);
   }

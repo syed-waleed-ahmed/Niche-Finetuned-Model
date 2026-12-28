@@ -48,6 +48,16 @@ function wantsSampling(body: Record<string, unknown>): boolean {
   return !(t === undefined || t === null || t === 0);
 }
 
+/**
+ * True for a browser request from a page on another origin. A hit carries no CORS
+ * headers (only the origin knows them), so that browser would refuse it. The edge's own
+ * pages send `Origin` on a POST too, with the edge's origin in it.
+ */
+export function isCrossOrigin(headers: Headers, edgeOrigin: string): boolean {
+  const origin = headers.get("origin");
+  return origin !== null && origin !== edgeOrigin;
+}
+
 const decoder = new TextDecoder();
 
 /**

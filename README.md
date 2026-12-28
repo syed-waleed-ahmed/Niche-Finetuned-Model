@@ -22,9 +22,9 @@ evaluation gates.
 
 > **Status.** Since 2026-11-15 the live service runs `v2026.11.14-72d6b37`
 > (`model-release.json`: `finetuned: true`), a LoRA fine-tune of
-> Qwen2.5-Coder-1.5B-Instruct. It scores 0.666 on the held-out set against 0.546 for
-> the previous release, a fine-tune of TinyLlama-1.1B-Chat, both scored with the
-> production backend in the same run. Its weights are on the Hugging Face Hub as a
+> Qwen2.5-Coder-1.5B-Instruct. It replaced a fine-tune of TinyLlama-1.1B-Chat, which
+> scored lower on the held-out set with the production backend in the same run (see
+> [Evaluation](#evaluation)). Its weights are on the Hugging Face Hub as a
 > [GGUF](https://huggingface.co/syed-waleed-ahmed/fastapi-assistant-gguf) and a
 > [LoRA adapter](https://huggingface.co/syed-waleed-ahmed/fastapi-assistant-lora).
 > At 1.5B parameters it is still often wrong, so check its answers. What is live and
@@ -238,21 +238,29 @@ also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
 (`api_valid`): about one in five of the deployed model's answers with code, so check its
 code before you use it.
 
-Measured on the 108-item held-out set with the production backend (Q4_K_M GGUF on
-llama.cpp, greedy decoding, 256 new tokens). Both models were scored in the same run
-of the CI eval gate, on the same GitHub-hosted runner, when the release pull request
-(#53) was opened. `eval/baseline.json` holds the deployed model's per-item answers,
-and it is the bar the next release must clear.
+Measured on the held-out set with the production backend (Q4_K_M GGUF on llama.cpp,
+greedy decoding, 256 new tokens). The table is generated from `eval/baseline.json`, which
+also holds the deployed model's per-item answers and is the bar the next release must
+clear.
 
-| Metric | Qwen fine-tune `v2026.11.14-72d6b37` (deployed) | Previous release `v2026.11.13-2b04940` (TinyLlama fine-tune) |
-| --- | --- | --- |
-| Composite score | **0.666** | 0.546 |
-| Keyword recall | **0.685** | 0.426 |
-| Code validity | **0.885** | 0.846 |
-| ROUGE-L | **0.449** | 0.387 |
-| Latency p50 (s) | 5.7 | 4.4 |
-| Latency p95 (s) | 8.9 | 6.8 |
+<!-- scores:begin (generated from eval/baseline.json by scripts/sync_scores.py) -->
 
+| Metric | `v2026.11.14-72d6b37` (deployed) |
+| --- | --- |
+| Held-out questions | 108 |
+| Composite score (`score`) | 0.6663 |
+| Keyword recall (`keyword_recall`) | 0.6852 |
+| Code validity (`code_valid`) | 0.8846 |
+| ROUGE-L (`rouge_l`) | 0.4488 |
+| Latency p50 in seconds (`latency_p50_s`) | 5.725 |
+| Latency p95 in seconds (`latency_p95_s`) | 8.887 |
+
+<!-- scores:end -->
+
+When the release pull request (#53) was opened, the CI eval gate scored this model and
+the previous release, the TinyLlama fine-tune `v2026.11.13-2b04940`, in the same run, on
+the same GitHub-hosted runner and the same 108 items: 0.6663 against 0.5463 (all metrics
+are in the [model card](MODEL_CARD.md#results-deployed-model)).
 Most of the gain is in keyword recall: the new model names the API a question needs
 far more often than the TinyLlama fine-tune did, which had not improved on its own
 base model there. It is a larger model, so each answer takes longer. Its answers are

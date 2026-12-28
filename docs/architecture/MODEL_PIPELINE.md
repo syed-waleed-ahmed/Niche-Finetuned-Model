@@ -13,7 +13,7 @@ and deployed by Release run 43696171917 after release pull request #53 was merge
 `model-release.json` has `"finetuned": true` and points at
 `syed-waleed-ahmed/fastapi-assistant-gguf` at that tag, with its SHA-256.
 
-Both gates, each scoring both models in the same run:
+Both gates of this release (#53), each scoring both models in the same run:
 
 | Metric | Gate 2 (CI, llama.cpp): `v2026.11.14-72d6b37` | Gate 2: previous release `v2026.11.13-2b04940` | Gate 1 (Kaggle, fp16): fine-tune | Gate 1: base Qwen2.5-Coder-1.5B-Instruct |
 | --- | --- | --- | --- | --- |
@@ -29,8 +29,8 @@ pairs code fences since #47 and reads code inside a list as Markdown shows it si
 scores the base Qwen model 0.5761 composite and 0.7788 code validity, so the
 fine-tune's Gate 1 gain is +0.096 rather than +0.114.
 
-The fine-tune's Gate 2 scores in `eval/baseline.json` are now the bar the next release
-must clear.
+The bar the next release must clear is `eval/baseline.json`. The
+[model card](../../MODEL_CARD.md#results-deployed-model) shows its scores.
 
 The previous release, `v2026.11.13-2b04940`, was the first fine-tuned release: a LoRA
 fine-tune of TinyLlama-1.1B-Chat, deployed by #33, which scored 0.5463 against the
@@ -206,7 +206,9 @@ write to the pull request, posts the report and applies the rule above.
 ## Release manifest
 
 `model-release.json` is the only source of truth for deployed weights. The release
-PR replaces it together with `eval/baseline.json` and `eval/baseline.md`.
+PR replaces it together with `eval/baseline.json` and `eval/baseline.md`. For that PR
+`train.yml` also runs `scripts/sync_scores.py`, which writes the new scores into the
+tables of the README and the model card. CI fails if a table does not match the baseline.
 
 | Field | Current value | Becomes |
 | --- | --- | --- |
@@ -247,5 +249,5 @@ so the gate compares future candidates against the restored model.
 ## Known gaps
 
 Two fine-tuned releases exist. The first did not improve keyword recall on its base
-model; the Qwen release raised it to 0.6852, but its answers are still often wrong, and
+model; the Qwen release raised it, but its answers are still often wrong, and
 retrieval has not been measured with either (see the [roadmap](../project/roadmap.md)).

@@ -235,6 +235,19 @@ describe("shared answer cache", () => {
     expect(redis.store.get(await cacheKey("test-v1", "/v1/chat/completions", chat))).toBe('{"id":"c1"}');
   });
 
+  it("neither serves nor stores an answer sampled at a temperature above 0", async () => {
+    const redis = new FakeRedis();
+    const sampled = { ...QUESTION, temperature: 0.7 };
+    redis.store.set(await generateKey(sampled), JSON.stringify({ answer: "an old sample" }));
+    redis.store.set(`kv:${ABC_KEY_ID}`, "1");
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER) }).fetch, redis });
+    const res = await h.run(post("/generate", sampled, KEY));
+    expect(res.headers.get("x-cache")).toBe("BYPASS");
+    expect(await res.json()).toEqual(ANSWER);
+    await h.ctx.flush();
+    expect(redis.commands.map((c) => c.split(" ")[0])).toEqual(["INCR", "EXPIRE"]);
+  });
+
   it("marks non-cacheable requests BYPASS", async () => {
     const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json({ ok: true }) }).fetch, redis: new FakeRedis() });
     expect((await h.run(post("/v1/feedback", { rating: 1 }, KEY))).headers.get("x-cache")).toBe("BYPASS");

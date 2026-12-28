@@ -38,6 +38,16 @@ export function wantsStream(body: Record<string, unknown>): boolean {
   return !(s === undefined || s === null || s === false);
 }
 
+/**
+ * True when the answer is sampled, so that a repeat is meant to differ. Only an absent
+ * temperature (the server default) or a plain 0 is not: the origin also accepts a
+ * number as a string, and `true` as 1.
+ */
+function wantsSampling(body: Record<string, unknown>): boolean {
+  const t = body["temperature"];
+  return !(t === undefined || t === null || t === 0);
+}
+
 const decoder = new TextDecoder();
 
 /**
@@ -57,15 +67,18 @@ export function parseCacheableBody(
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const obj = parsed as Record<string, unknown>;
-  return wantsStream(obj) ? null : obj;
+  return wantsStream(obj) || wantsSampling(obj) ? null : obj;
 }
 
+/** `stream` absent, null and false ask for the same answer, so they share one key. */
 export async function cacheKey(
   modelVersion: string,
   pathname: string,
   body: Record<string, unknown>,
 ): Promise<string> {
-  return `c:${modelVersion}:${await sha256Hex(pathname + canonicalJson(body))}`;
+  const { stream, ...rest } = body;
+  const canonical = canonicalJson(stream ? body : rest);
+  return `c:${modelVersion}:${await sha256Hex(pathname + canonical)}`;
 }
 
 export function keyMarker(identityId: string): string {

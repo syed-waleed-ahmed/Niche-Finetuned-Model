@@ -38,6 +38,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `POST /v1/feedback` takes ratings only for answers that exist and answers 404 otherwise.
   Anyone could store ratings under made-up request ids. The `id` of a chat completion is
   accepted as well, and a NUL character, which Postgres cannot store, is a 400.
+- Shutting down stops the running generation and waits for it before the model is freed.
+  llama.cpp could still be computing in the memory that was released.
 
 ## [2.4.8] - 2026-12-25
 

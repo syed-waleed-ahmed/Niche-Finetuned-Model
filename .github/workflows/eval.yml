@@ -9,6 +9,10 @@ name: Model eval gate
 #   settings, eval code, the serving lock, this file): scored against eval/baseline.json.
 # * Called from train.yml with a freshly trained release (artifact "release").
 #
+# Three jobs, so that the code the model wrote stays away from everything else: `score`
+# writes the answers, `run-code` runs their code in closed containers (sandbox.py) with a
+# token that can only read this public repository, and `gate` comments and decides.
+#
 # The eval asks the engine directly, without retrieval. A change to service.py,
 # retrieval.py or docs_corpus.py starts the gate, but the score does not measure its
 # effect on served answers; for retrieval, run `fastapi-assistant eval --rag`.
@@ -26,6 +30,8 @@ on:
       - src/fastapi_assistant/config.py
       - src/fastapi_assistant/evaluation.py
       - src/fastapi_assistant/apicheck.py
+      - src/fastapi_assistant/sandbox.py
+      - eval/sandbox/**
       - requirements/serve.txt
       - .github/workflows/eval.yml
   workflow_dispatch:
@@ -39,14 +45,12 @@ on:
 
 permissions:
   contents: read
-  pull-requests: write
 
 jobs:
-  eval:
+  score:
+    name: Score the answers
     runs-on: ubuntu-24.04
     timeout-minutes: 120
-    env:
-      MAX_REGRESSION: "0.02"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -103,42 +107,91 @@ jobs:
           ( set -a; eval "$(fastapi-assistant export env /tmp/base-release.json)"; set +a
             fastapi-assistant eval --report /tmp/baseline.json )
       - name: Score the candidate
-        id: score
         run: |
           set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
-          set +e
-          fastapi-assistant eval --report eval-report.json --markdown eval-report.md \
-            --baseline /tmp/baseline.json --max-regression "$MAX_REGRESSION" 2> eval.log
-          code=$?
-          set -e
+          fastapi-assistant eval --report eval-report.json 2> eval.log || { tail -40 eval.log; exit 1; }
           tail -5 eval.log
-          echo "code=$code" >> "$GITHUB_OUTPUT"
+          cp /tmp/base-release.json /tmp/baseline.json .
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
         with:
-          name: eval-report
+          name: eval-answers
           path: |
             eval-report.json
-            eval-report.md
+            baseline.json
+            model-release.json
+            base-release.json
+
+  run-code:
+    name: Run the code of the answers
+    needs: score
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      MAX_REGRESSION: "0.02"
+    outputs:
+      code: ${{ steps.gate.outputs.code }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eval-answers
+          path: answers
+      # The baseline's answers run too, in the same container, so the two compare.
+      - name: Run the code in closed containers
+        run: fastapi-assistant run-code answers/eval-report.json answers/baseline.json
+      - name: Compare with the baseline
+        id: gate
+        run: |
+          mkdir report
+          cp answers/eval-report.json report/
+          set +e
+          fastapi-assistant gate report/eval-report.json --markdown report/eval-report.md \
+            --baseline answers/baseline.json --max-regression "$MAX_REGRESSION" > /dev/null
+          code=$?
+          set -e
+          test -s report/eval-report.md
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          {
+            echo "### Model eval: $( [ "$code" = 0 ] && echo passed || echo FAILED )"
+            echo
+            echo "Candidate: \`$(jq -r .model_version answers/model-release.json)\`, reference: \`$(jq -r .model_version answers/base-release.json)\`, allowed regression ${MAX_REGRESSION}."
+            echo
+            cat report/eval-report.md
+          } > report/comment.md
+          cat report/comment.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-report
+          path: report
+
+  gate:
+    name: Gate
+    needs: run-code
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: eval-report
+          path: report
+      # A pull request from a fork gets a read-only token, which cannot comment; the report
+      # is in the job summary instead, and the last step still decides.
       - name: Comment on the pull request
-        if: github.event_name == 'pull_request' && always()
+        if: >-
+          github.event_name == 'pull_request'
+          && github.event.pull_request.head.repo.full_name == github.repository
         env:
           GH_TOKEN: ${{ github.token }}
-        run: |
-          {
-            echo "### Model eval: $( [ '${{ steps.score.outputs.code }}' = '0' ] && echo passed || echo FAILED )"
-            echo
-            echo "Candidate: \`$(jq -r .model_version model-release.json)\`, reference: \`$(jq -r .model_version /tmp/base-release.json)\`, allowed regression ${MAX_REGRESSION}."
-            echo
-            cat eval-report.md
-          } > comment.md
-          cat comment.md >> "$GITHUB_STEP_SUMMARY"
-          # A pull request from a fork gets a read-only token, which cannot comment; the
-          # report is in the job summary instead, and the Gate step still decides.
-          if [ "${{ github.event.pull_request.head.repo.full_name }}" = "${{ github.repository }}" ]; then
-            gh pr comment "${{ github.event.pull_request.number }}" --body-file comment.md
-          else
-            echo "Pull request from a fork: the eval report is in the job summary."
-          fi
-      - name: Gate
-        run: exit ${{ steps.score.outputs.code }}
+        run: gh pr comment "${{ github.event.pull_request.number }}" --repo "$GITHUB_REPOSITORY" --body-file report/comment.md
+      - name: Decide
+        run: exit ${{ needs.run-code.outputs.code }}

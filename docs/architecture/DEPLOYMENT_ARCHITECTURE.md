@@ -192,7 +192,7 @@ Worker's failover and circuit breaker are unit-tested
 | `ci.yml` | Push and PR to `main` | Python 3.11 and 3.12 tests, ruff, mypy (3.11), `data validate`; Postgres + pgvector integration; Worker and web typecheck and tests; web build; gitleaks over full history; container build, boot, real answer, 401, 400 for a token-dense prompt, 413 for a 70 KB body, Trivy. |
 | `security.yml` | Push, PR, weekly | pip-audit on `requirements/serve.txt`, npm audit (Worker, web), dependency review on PRs |
 | `codeql.yml` | Push, PR, weekly | CodeQL for Python, JavaScript/TypeScript and Actions |
-| `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `docs_corpus.py`), `config.py`, evaluation, `requirements/serve.txt` or the workflow itself; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
+| `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `docs_corpus.py`), `config.py`, evaluation, `eval/sandbox`, `requirements/serve.txt` or the workflow itself; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
 | `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
 | `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
 | `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |

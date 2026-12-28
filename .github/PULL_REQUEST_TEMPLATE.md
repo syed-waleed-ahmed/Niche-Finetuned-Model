@@ -10,7 +10,7 @@ paste the eval report produced by `fastapi-assistant eval`, unedited. -->
 ## Checklist
 
 - [ ] `pytest` passes.
-- [ ] `ruff check src tests examples` and `ruff format --check src tests examples` pass.
+- [ ] `ruff check src tests examples eval/sandbox` and `ruff format --check src tests examples eval/sandbox` pass.
 - [ ] `mypy` passes.
 - [ ] `fastapi-assistant data validate` passes (required for dataset changes).
 - [ ] Worker checks pass if `deploy/cloudflare-worker/` changed: `npm run typecheck && npm test`.

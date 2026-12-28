@@ -1,0 +1,23 @@
+# What the code of an answer may import in the container that runs it (Dockerfile next to
+# this file): the libraries of the FastAPI documentation and of the reference answers. The
+# versions that requirements/serve.txt pins are the ones of production.
+#
+# `make lock` writes requirements.txt from this file. A test checks that both locks agree.
+fastapi
+pydantic-settings
+uvicorn
+httpx
+email-validator
+python-multipart
+jinja2
+itsdangerous
+sqlalchemy[asyncio]
+sqlmodel
+aiosqlite
+asyncpg
+psycopg[binary]
+psycopg2-binary
+redis
+pyjwt
+pwdlib[argon2]
+pytest

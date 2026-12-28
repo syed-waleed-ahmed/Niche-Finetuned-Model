@@ -15,6 +15,14 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Added
+
+- The evaluation runs the code of every answer and reports the share that works
+  (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
+  containers, one per answer, with the library versions of production. The composite score
+  and the gate's decision are the same as before.
+- `fastapi-assistant gate` compares an existing report with a baseline.
+
 ### Changed
 
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
@@ -22,6 +30,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
   release pull request of the training workflow updates them. The other documents link to
   the model card instead of repeating the numbers.
+
+### Removed
+
+- `fastapi-assistant eval --execute-code`, which ran generated code in a plain subprocess of
+  the same machine. No recorded evaluation used it.
 
 ## [2.5.0] - 2026-12-28
 

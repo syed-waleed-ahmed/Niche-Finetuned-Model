@@ -84,9 +84,8 @@ Out of scope:
   limitations;
 - prompt injection that only changes the text of the model's own answer, without
   crossing a security boundary;
-- `fastapi-assistant eval --execute-code`, which runs model-generated code by design
-  and is documented for disposable environments only (report it if that code can run
-  without the flag);
+- `fastapi-assistant run-code`, which runs model-generated code by design, in closed
+  containers (do report a way out of the container, or a way to run such code elsewhere);
 - vulnerabilities in third-party platforms (Cloudflare, Google Cloud, Hugging Face,
   Neon, Upstash, Kaggle, GitHub). Report those to the vendor;
 - vulnerabilities in upstream dependencies with no demonstrated impact on this

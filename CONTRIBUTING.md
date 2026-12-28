@@ -92,8 +92,8 @@ Every pull request must pass the same checks CI runs. Run them locally first:
 ```bash
 # Python
 pytest                                   # unit, API, and examples tests
-ruff check src tests examples            # lint
-ruff format --check src tests examples   # formatting (fix with: ruff format src tests examples)
+ruff check src tests examples eval/sandbox            # lint
+ruff format --check src tests examples eval/sandbox   # formatting (fix with: ruff format src tests examples eval/sandbox)
 mypy                                     # type check; configured in pyproject.toml [tool.mypy]
 fastapi-assistant data validate          # dataset schema, code, duplicates, leakage
 python scripts/sync_scores.py --check    # score tables match eval/baseline.json
@@ -133,7 +133,9 @@ gitleaks. The whitespace fixers deliberately skip `data/*.jsonl` and `eval/`.
 - Python dependency ranges live in `pyproject.toml`. The production image installs
   from `requirements/serve.txt`, a hash-pinned lock. If you change the `serve` extras
   (or anything they pull in), regenerate the lock with `make lock` (needs
-  [uv](https://docs.astral.sh/uv/)) and commit it in the same pull request.
+  [uv](https://docs.astral.sh/uv/)) and commit it in the same pull request. `make lock`
+  also updates `eval/sandbox/requirements.txt`, the libraries for the code of evaluated
+  answers, which follows the versions of the image.
 - npm projects (`web/`, `deploy/cloudflare-worker/`) commit their `package-lock.json`;
   install with `npm ci`.
 - Dependabot opens update pull requests weekly; prefer those to manual bumps.
@@ -199,8 +201,8 @@ negotiable:
    round in your favour, drop categories, or quote a subset of items.
 
 Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `docs_corpus.py`,
-`config.py`, `evaluation.py` or `apicheck.py` in `src/fastapi_assistant/`, to
-`requirements/serve.txt` or to the workflow file trigger the eval workflow, which scores the model against
+`config.py`, `evaluation.py`, `apicheck.py` or `sandbox.py` in `src/fastapi_assistant/`, to
+`eval/sandbox/`, `requirements/serve.txt` or the workflow file trigger the eval workflow, which scores the model against
 `eval/baseline.json` and fails on a regression of more than 0.02 in the composite score.
 It scores without retrieval; for a change to retrieval, also run
 `fastapi-assistant eval --rag`.

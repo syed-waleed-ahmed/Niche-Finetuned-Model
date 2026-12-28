@@ -79,6 +79,10 @@ def test_code_that_fails(runner, code, reason):
         ),
         ("open('certificate.pem')", "a file"),
         (
+            "from fastapi.staticfiles import StaticFiles\nStaticFiles(directory='no/such')",
+            "a file",
+        ),
+        (
             "from pydantic_settings import BaseSettings\n"
             "class Settings(BaseSettings):\n    api_token_xyz: list[int]\nSettings()",
             "the environment variable api_token_xyz",
@@ -99,6 +103,10 @@ def test_an_answer_may_leave_out_the_app_and_what_the_question_shows(runner):
     assert runner(code, context) == Outcome("ok")
     # The question itself shows only a part: the answer cannot be blamed for that.
     assert runner(code, "class Item(Base):\n    name: str\n").status == "not_scored"
+    # A mistake that has nothing to do with what the question leaves out still counts.
+    wrong = "@app.get('/')\ndef read():\n    return 1\napp.no_such_thing()\n"
+    outcome = runner(wrong, "class Item(Base):\n    name: str\n")
+    assert outcome.status == "error" and "AttributeError" in outcome.reason
 
 
 def test_a_missing_environment_variable_gets_a_value(runner):

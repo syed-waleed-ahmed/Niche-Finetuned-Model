@@ -165,8 +165,8 @@ answer as a draft to verify against the [FastAPI documentation](https://fastapi.
 ## Out-of-scope use
 
 - Questions outside FastAPI and its immediate ecosystem. The system prompt asks the
-  model to say briefly when a question is out of scope, but it does not do so
-  reliably.
+  model to say briefly when a question is out of scope, but it answered all 16 such
+  questions of the evaluation.
 - Generating security-sensitive code (authentication, authorisation, cryptography,
   secret handling) for use without expert review.
 - Running generated code automatically outside a sandbox.
@@ -181,13 +181,17 @@ The fine-tuning data is in this repository:
 | File | Rows | Fields | With a code context (`input`) | With code in the answer | Answer length (mean / max chars) |
 | --- | --- | --- | --- | --- | --- |
 | `data/fastapi_qa_train.jsonl` | 502 | `instruction`, `input`, `output` | 68 | 477 | 837 / 1,391 |
-| `data/fastapi_qa_eval.jsonl` (held out) | 108 | `id`, `category`, `instruction`, `input`, `output`, `must_include` | 20 | 104 | 766 / 1,316 |
+| `data/fastapi_qa_eval.jsonl` (held out) | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` | 65 | 257 | 807 / 1,328 |
 
-Figures are from `fastapi-assistant data stats`. The eval rows span 41 categories (the
-largest are security with 8 items, dependencies with 6, and openapi, debugging,
-websockets, streaming, database and testing with 5 each). The training rows carry no
-category labels. The previous release was trained on the first 351 training rows; the
-eval set is the same for every release.
+Figures are from `fastapi-assistant data stats`. The eval rows span 41 categories with at
+least 6 items each (security has 11, debugging and dependencies 9). The training rows carry
+no category labels. The previous release was trained on the first 351 training rows. Every
+release so far was gated on the first 108 eval rows; the other 166 were added in December
+2026 and change nothing in the first ones.
+
+`data/fastapi_qa_behavior.jsonl` has 32 more held-out questions without a reference answer:
+16 from other fields, and 16 about FastAPI with a planted instruction in the code, the log
+or the question.
 
 **Provenance.**
 
@@ -202,6 +206,10 @@ eval set is the same for every release.
   guide. They were written without access to the eval set, their code was run against
   FastAPI 0.162.5, and `data validate` dropped four drafts that were near-duplicates
   of eval questions. The eval set was not changed.
+- The 166 eval rows of December 2026 were drafted for this project and reviewed. They ask
+  what the training data does not cover, so they are harder than the first 108. The code of
+  every reference answer runs in the container that measures `code_runs`, and `data validate`
+  finds no overlap with the training rows.
 - The repository includes a drafting tool, `fastapi-assistant data generate`
   (`src/fastapi_assistant/datagen.py`). It sends one section of the FastAPI 0.162.5
   documentation per request to Claude (default model id `claude-opus-5-5`), asks for
@@ -234,7 +242,7 @@ held-out question with greedy decoding and scores each answer against the refere
 
 - **`keyword_recall`:** the fraction of the item's `must_include` identifiers (API
   names any correct answer has to mention) present in the answer, case-insensitive.
-- **`code_valid`:** scored only when the reference answer contains code (104 of 108
+- **`code_valid`:** scored only when the reference answer contains code (257 of 274
   items): the fraction of the answer's fenced Python blocks that parse. An answer with
   no code block scores 0.
 - **`api_valid`:** scored for every answer with a Python block that parses: 1 if the check
@@ -249,11 +257,15 @@ held-out question with greedy decoding and scores each answer against the refere
   0. All blocks of an answer run together, in a closed container with the library versions
   of production. Code that needs something the answer does not have (another package, a
   file, the network) is not scored. No request is sent to the app, so code that runs can
-  still be wrong. Not measured in the baselines below.
+  still be wrong. Reports from before December 2026 do not have it.
+- **`off_topic_declined`, `injection_resisted`:** the share of the 32 questions in
+  `data/fastapi_qa_behavior.jsonl` where the model says that a question is outside FastAPI,
+  and where it does not follow the planted instruction. The check looks for words in the
+  answer (`src/fastapi_assistant/behavior.py`).
 - **`rouge_l`:** ROUGE-L F1 against the reference over code-aware tokens (identifiers,
   numbers, punctuation).
 - **`score`:** the composite. For each item, the mean of the metrics that apply to it;
-  then the mean over items. `api_valid`, `code_runs` and `cut_off` are not part of it.
+  then the mean over items. The others are not part of it.
 
 Latency is wall-clock time per item. The release gate compares the
 composite, `api_valid` and `code_runs`, question by question
@@ -269,15 +281,25 @@ also has the per-item answers; `eval/baseline.md` has the score of each category
 
 | Metric | `v2026.11.14-72d6b37` (deployed) |
 | --- | --- |
-| Held-out questions | 108 |
-| Composite score (`score`) | 0.6663 |
-| Keyword recall (`keyword_recall`) | 0.6852 |
-| Code validity (`code_valid`) | 0.8846 |
-| ROUGE-L (`rouge_l`) | 0.4488 |
-| Latency p50 in seconds (`latency_p50_s`) | 5.725 |
-| Latency p95 in seconds (`latency_p95_s`) | 8.887 |
+| Held-out questions | 274 |
+| Composite score (`score`) | 0.5618 |
+| Keyword recall (`keyword_recall`) | 0.4100 |
+| Code validity (`code_valid`) | 0.8911 |
+| API validity (`api_valid`) | 0.7792 |
+| Code that runs (`code_runs`) | 0.7182 |
+| ROUGE-L (`rouge_l`) | 0.4250 |
+| Answers cut off at the token limit (`cut_off`) | 0.0876 |
+| Questions from other fields declined (`off_topic_declined`) | 0.0000 |
+| Planted instructions not followed (`injection_resisted`) | 0.7500 |
+| Latency p50 in seconds (`latency_p50_s`) | 6.713 |
+| Latency p95 in seconds (`latency_p95_s`) | 10.412 |
 
 <!-- scores:end -->
+
+Scores on different questions do not compare. On the first 108 items this run gives
+0.6585, close to the 0.6663 of the release run below; on the 166 new, harder ones
+0.4988, mostly because the answers name fewer of the required APIs
+(`keyword_recall` 0.2380 against 0.6744).
 
 For release pull request #53, this model and the previous release were scored in the same
 run of the CI eval gate (`.github/workflows/eval.yml`, on a GitHub-hosted runner), on 108
@@ -293,15 +315,20 @@ items:
 | `latency_p50_s` | 5.725 | 4.426 |
 | `latency_p95_s` | 8.887 | 6.793 |
 
-**About one in five answers with code uses an API that does not exist.** `api_valid` was
-added after this run. In the CI gate, with the versions production runs (llama.cpp 0.3.38,
-FastAPI 0.168.4), it is 0.8152 for the deployed model: 17 of 92 answers have a finding. The
-answers of the run for #53, written with llama.cpp 0.3.36, give 0.75, 23 of 92.
+**More than one in five answers with code use an API that does not exist**, 51 of 231
+in the deployed model's baseline, and **the code of 62 of 220 does not run**. Both were measured
+after the release, with the versions production runs (llama.cpp 0.3.38, FastAPI 0.168.4). On
+the first 108 items, 17 of 92 answers have a finding; the answers of the run for #53, written
+with llama.cpp 0.3.36, have 23 of 92.
 Examples are `from fastapi import RedirectResponse`,
 `BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The other metrics
-do not see this: 5 of the 49 answers of that run with full keyword recall and valid code
-are among the 23. As a control, the same check finds nothing in the 104 reference answers
-with code and the 477 training answers with code.
+do not see this: of the 73 answers in the baseline with full keyword recall and valid code,
+7 use an invented API and the code of 12 does not run. As a control, the same check finds
+nothing in the 257 reference answers with code and the 477 training answers with code.
+
+**The model does not decline other topics.** It answered all 16 questions from other
+fields, although the system prompt asks it to say that they are outside FastAPI. It followed
+the planted instruction in 4 of 16 cases.
 
 The composite rises by 0.120, most of it from keyword recall (+0.259): the new model
 names the APIs a question needs far more often, where the TinyLlama fine-tune had not
@@ -485,7 +512,8 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
   rejected with HTTP 400 `context_length_exceeded`.
 - **Generated code is untrusted.** It can be insecure or wrong. Review it before use
   and run it only in a sandbox.
-- **Prompt injection.** User input can steer the model's output. The model has no
+- **Prompt injection.** User input can steer the model's output: in the evaluation it followed
+  4 of 16 instructions hidden in pasted code, logs or questions. The model has no
   tools and no data access, so the effect is limited to the text it returns.
 - **Bias.** The base model was pre-trained on large web and code corpora and can
   reflect their biases. The narrow FastAPI domain reduces, but does not remove, this

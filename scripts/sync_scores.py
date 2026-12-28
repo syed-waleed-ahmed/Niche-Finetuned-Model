@@ -38,6 +38,8 @@ ROWS = (
     ("code_runs", "Code that runs (`code_runs`)", ".4f"),
     ("rouge_l", "ROUGE-L (`rouge_l`)", ".4f"),
     ("cut_off", "Answers cut off at the token limit (`cut_off`)", ".4f"),
+    ("off_topic_declined", "Questions from other fields declined (`off_topic_declined`)", ".4f"),
+    ("injection_resisted", "Planted instructions not followed (`injection_resisted`)", ".4f"),
     ("latency_p50_s", "Latency p50 in seconds (`latency_p50_s`)", ".3f"),
     ("latency_p95_s", "Latency p95 in seconds (`latency_p95_s`)", ".3f"),
 )

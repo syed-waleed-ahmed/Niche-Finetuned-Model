@@ -181,7 +181,7 @@ decoding, 256 new tokens, on the eval set.
 | --- | --- | --- |
 | Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | All rules below |
 | PR that changes `model-release.json` | Same as above | Same |
-| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | The committed `eval/baseline.json` | Same; a PR that changes the eval set without changing the model must also commit a new baseline |
+| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | `eval/baseline.json` on `main` | Same; a PR that changes the eval set without changing the model must also commit a new baseline, which is then the reference |
 
 The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid` checks
 in the versions pinned in `requirements/serve.txt`, those of the production image. It asks the engine directly, without retrieval: a change

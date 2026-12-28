@@ -96,6 +96,7 @@ ruff check src tests examples eval/sandbox            # lint
 ruff format --check src tests examples eval/sandbox   # formatting (fix with: ruff format src tests examples eval/sandbox)
 mypy                                     # type check; configured in pyproject.toml [tool.mypy]
 fastapi-assistant data validate          # dataset schema, code, duplicates, leakage
+python scripts/sync_scores.py --check    # score tables match eval/baseline.json
 
 # Edge Worker
 cd deploy/cloudflare-worker && npm ci && npm run typecheck && npm test && cd ../..
@@ -185,7 +186,10 @@ negotiable:
    the eval workflow. When the eval set changes, the eval workflow fails unless
    `eval/baseline.json` changes in the same pull request; regenerate it with
    `fastapi-assistant eval` on the production backend (load the settings with
-   `fastapi-assistant export env model-release.json`), never by hand.
+   `fastapi-assistant export env model-release.json`), never by hand. After replacing
+   `eval/baseline.json`, run `python scripts/sync_scores.py`, which writes its scores into
+   the tables of `README.md` and `MODEL_CARD.md`, and commit them too: CI fails if a table
+   does not match. The training workflow does this for its release pull request.
 3. **Never train or tune on the eval set.** Do not add eval items, or paraphrases of
    them, to the training data, and do not choose prompts, hyperparameters, or data by
    repeatedly scoring against the eval set. The leakage check in

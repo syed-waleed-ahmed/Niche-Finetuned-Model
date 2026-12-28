@@ -67,7 +67,7 @@ evaluation gates.
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
   out. A Cloudflare Worker in front limits the request rate, answers repeated requests
   from a cache and fails over to the next origin.
-- **Treats model quality as a release gate.** A 108-item held-out eval (with required
+- **Treats model quality as a release gate.** A 274-item held-out eval (with required
   API identifiers per answer) scores every candidate with the production backend; the
   deployed weights are pinned in `model-release.json` and roll back with a revert.
 - **Is operable.** Prometheus metrics, Grafana dashboard and alerts, JSON logs with
@@ -235,8 +235,9 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 scores keyword recall (required API identifiers), code validity (every Python block
 parses), and ROUGE-L against a reference. The composite score gates releases. The report
 also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
-(`api_valid`): about one in five of the deployed model's answers with code, so check its
-code before you use it.
+(`api_valid`), how many contain code that runs (`code_runs`, tried in a closed container),
+and whether the model declines questions from other fields and resists planted
+instructions. @@README@@
 
 Measured on the held-out set with the production backend (Q4_K_M GGUF on llama.cpp,
 greedy decoding, 256 new tokens). The table is generated from `eval/baseline.json`, which
@@ -288,7 +289,7 @@ layout; whether retrieval helps it has not been measured yet.
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>502 train / 108 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>502 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -305,7 +306,7 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The dataset is curated: 502 training and 108 eval pairs, with the eval set spanning 41
+The dataset is curated: 502 training and 274 eval pairs, with the eval set spanning 41
 categories. Every Python block was parsed, and most were executed against FastAPI
 during authoring. CI checks for train/eval leakage. `fastapi-assistant data generate`
 drafts more pairs from the official docs with Claude, for human review.

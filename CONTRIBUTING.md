@@ -184,10 +184,11 @@ negotiable:
    only by `fastapi-assistant eval`. The training workflow's release pull request
    replaces `eval/baseline.json` and `eval/baseline.md` with the report produced by
    the eval workflow. When the eval set changes, the eval workflow fails unless
-   `eval/baseline.json` changes in the same pull request; regenerate it with
-   `fastapi-assistant eval` on the production backend (load the settings with
-   `fastapi-assistant export env model-release.json`), never by hand. After replacing
-   `eval/baseline.json`, run `python scripts/sync_scores.py`, which writes its scores into
+   `eval/baseline.json` changes in the same pull request. To make the new baseline, start
+   the workflow by hand on your branch (Actions, "Model eval gate", "Run workflow") and
+   commit `eval-report.json` from its `eval-report` artifact as `eval/baseline.json`,
+   unchanged. Write `eval/baseline.md` with
+   `fastapi-assistant gate eval/baseline.json --markdown eval/baseline.md`, then run `python scripts/sync_scores.py`, which writes its scores into
    the tables of `README.md` and `MODEL_CARD.md`, and commit them too: CI fails if a table
    does not match. The training workflow does this for its release pull request.
 3. **Never train or tune on the eval set.** Do not add eval items, or paraphrases of
@@ -201,8 +202,9 @@ negotiable:
    round in your favour, drop categories, or quote a subset of items.
 
 Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `docs_corpus.py`,
-`config.py`, `evaluation.py`, `apicheck.py` or `sandbox.py` in `src/fastapi_assistant/`, to
-`eval/sandbox/`, `requirements/serve.txt` or the workflow file trigger the eval workflow, which scores the model against
+`config.py`, `evaluation.py`, `apicheck.py`, `sandbox.py` or `behavior.py` in
+`src/fastapi_assistant/`, to `eval/sandbox/`, `requirements/serve.txt`, the evaluation data
+or the workflow file trigger the eval workflow, which scores the model against
 `eval/baseline.json` and fails on a regression of more than 0.02 in the composite score.
 It scores without retrieval; for a change to retrieval, also run
 `fastapi-assistant eval --rag`.

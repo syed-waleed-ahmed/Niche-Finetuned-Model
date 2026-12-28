@@ -5,7 +5,7 @@ title: "FastAPI Niche Assistant"
 abstract: >-
   A small language model service that answers questions about the FastAPI web
   framework. It provides a LoRA fine-tuning pipeline for Qwen2.5-Coder-1.5B-Instruct
-  on a FastAPI question-answer dataset (502 training and 108 held-out evaluation
+  on a FastAPI question-answer dataset (502 training and 274 held-out evaluation
   examples), an evaluation harness that gates every model release on the held-out
   set, and a production service with a native and an OpenAI-compatible HTTP API,
   streaming, optional retrieval over the FastAPI documentation, per-user API keys,

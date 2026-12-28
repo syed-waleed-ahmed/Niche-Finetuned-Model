@@ -65,7 +65,14 @@ from .schemas import (
     Usage,
 )
 from .service import AssistantService
-from .storage import Feedback, Principal, Store, UsageEvent, create_store
+from .storage import (
+    Feedback,
+    Principal,
+    Store,
+    StoreUnavailableError,
+    UsageEvent,
+    create_store,
+)
 
 log = logging.getLogger(__name__)
 
@@ -102,7 +109,11 @@ def create_app(
         settings.max_concurrency, settings.max_queue, settings.queue_timeout_s
     )
     authenticator = Authenticator(
-        settings.api_key, store, settings.key_cache_ttl_s, allow_anonymous=settings.public_demo
+        settings.api_key,
+        store,
+        settings.key_cache_ttl_s,
+        allow_anonymous=settings.public_demo,
+        cache_stale_s=settings.key_cache_stale_s,
     )
     if settings.public_demo:
         log.info("Public demo mode: requests without an API key are accepted as anonymous.")
@@ -332,6 +343,12 @@ def _add_error_handlers(app: FastAPI, metrics: Metrics) -> None:
     @app.exception_handler(ModelNotReadyError)
     async def not_ready_error(request: Request, exc: ModelNotReadyError) -> JSONResponse:
         return _error(request, 503, "Model not ready", "model_not_ready", {"Retry-After": "30"})
+
+    @app.exception_handler(StoreUnavailableError)
+    async def store_unavailable_error(request: Request, exc: StoreUnavailableError) -> JSONResponse:
+        return _error(
+            request, 503, str(exc), "store_unavailable", {"Retry-After": str(exc.retry_after_s)}
+        )
 
     @app.exception_handler(PromptTooLongError)
     async def prompt_too_long_error(request: Request, exc: PromptTooLongError) -> JSONResponse:
@@ -625,7 +642,7 @@ def _openai_finish(reason: str) -> Literal["stop", "length"]:
 
 
 def _openai_routes(service: AssistantService, require_principal: RequirePrincipal) -> APIRouter:
-    settings, store = service.settings, service.store
+    settings = service.settings
     router = APIRouter(prefix="/v1", tags=["openai-compatible"])
 
     @router.get("/models", response_model=ModelList)
@@ -769,17 +786,7 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
             key_id=principal.key_id,
             comment=payload.comment,
         )
-        if store is None:
-            # Without a database the rating is only logged. The comment is free text a
-            # user typed, so only its length goes to the logs.
-            log.info(
-                "feedback rating=%s comment_chars=%d",
-                payload.rating,
-                len(payload.comment or ""),
-                extra={"request_id": payload.request_id},
-            )
-        else:
-            await run_in_threadpool(store.record_feedback, record)
+        await run_in_threadpool(service.record_feedback, record)
         return FeedbackResponse()
 
     return router

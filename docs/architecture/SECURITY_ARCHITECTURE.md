@@ -81,7 +81,7 @@ flowchart LR
 | Edge | Checks presence only (401 when absent). The key is hashed (SHA-256, first 128 bits) to form the rate-limit identity and is never logged or stored in Redis. | `index.ts`, `src/identity.ts` |
 | Static key | `API_KEY` compared with `hmac.compare_digest`; `fa_` plus 32 random bytes hex (`scripts/setup_secrets.sh`) | `auth.py` |
 | Per-user keys | `fa_` plus `secrets.token_urlsafe(32)` (256 bits). Only `sha256(key)` is stored (`api_keys.key_hash`); the plaintext is printed once by `fastapi-assistant keys create`. | `storage/base.py` |
-| Lookup cache | In-process TTL cache keyed by the hash: hits for `KEY_CACHE_TTL_S` (60 s), misses for at most 10 s. Revocation takes effect within the TTL. | `auth.py` `_TTLCache` |
+| Lookup cache | In-process TTL cache keyed by the hash: hits for `KEY_CACHE_TTL_S` (60 s), misses for at most 10 s. Revocation takes effect within the TTL. While Postgres is unreachable, an accepted key works for `KEY_CACHE_STALE_S` (300 s) more, and any other key gets a 503. | `auth.py` `_TTLCache` |
 | Off switch | With neither `API_KEY` nor `DATABASE_URL`, every caller is `anonymous`. Production always sets `API_KEY` (the Release sync fails without it). | `auth.py`, `release.yml` |
 
 Why a fast hash is the right choice here: the keys are 256-bit uniformly random

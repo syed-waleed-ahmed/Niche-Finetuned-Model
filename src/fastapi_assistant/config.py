@@ -151,6 +151,14 @@ class Settings(BaseSettings):
     )
     db_pool_max_size: int = Field(default=4, ge=1, le=100)
     key_cache_ttl_s: float = Field(default=60.0, ge=0)
+    key_cache_stale_s: float = Field(
+        default=300.0,
+        ge=0,
+        description=(
+            "How much longer an accepted key works while the database is unreachable. "
+            "A key revoked just before an outage can work for this long; 0 turns it off."
+        ),
+    )
     store_transcripts: bool = Field(
         default=False, description="Persist question/answer text with usage events."
     )

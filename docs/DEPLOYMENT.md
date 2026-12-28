@@ -223,7 +223,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 | Situation | Action |
 | --- | --- |
 | Bad model in production | Revert the release PR (restores the previous `model-release.json`); Release redeploys. Weights are immutable tags, so rollback never re-trains. |
-| Leaked API key | `fastapi-assistant keys revoke fa_AbC123`. Origins stop accepting it within `KEY_CACHE_TTL_S` (60 s); cached edge answers stop within `KEY_VERIFIED_TTL_SECONDS` (300 s). |
+| Leaked API key | `fastapi-assistant keys revoke fa_AbC123`. Origins stop accepting it within `KEY_CACHE_TTL_S` (60 s), or, if Postgres is unreachable at that moment, `KEY_CACHE_STALE_S` (300 s) later; cached edge answers stop within `KEY_VERIFIED_TTL_SECONDS` (300 s). |
 | Sustained 429s (`AssistantSaturated`) | Raise `CLOUD_RUN_MAX_INSTANCES` (costs money beyond the free tier), add an origin, or lower `RATE_LIMIT_PER_MINUTE`. |
 | Model never becomes ready | Check the logs for the download or load error (`load_state: failed`); verify the revision in `model-release.json` exists on the Hub. |
 | Deploy fails with `failed the configured startup probe checks` | Look for `The GGUF mirror failed` and `Rate limited. Waiting N s` in the revision's logs. The Hub limits downloads per IP address, and Cloud Run's are shared. Check that Release's "Mirror the weights" job published the `weights-<model version>` release, then re-run Release. |

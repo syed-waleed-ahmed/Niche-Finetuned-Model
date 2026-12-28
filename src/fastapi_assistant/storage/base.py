@@ -74,6 +74,14 @@ class Feedback:
     comment: str | None = None
 
 
+class StoreUnavailableError(RuntimeError):
+    """The database could not answer (HTTP 503); the same request may work later."""
+
+    def __init__(self, message: str, retry_after_s: int) -> None:
+        super().__init__(message)
+        self.retry_after_s = retry_after_s
+
+
 class Store(Protocol):
     def lookup_key(self, key_hash: str) -> Principal | None: ...
 

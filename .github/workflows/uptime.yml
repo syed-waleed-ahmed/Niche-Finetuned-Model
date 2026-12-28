@@ -18,7 +18,7 @@ jobs:
   probe:
     if: vars.EDGE_URL != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Edge health
         run: curl -fsS --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 "${{ vars.EDGE_URL }}/health"
@@ -32,3 +32,17 @@ jobs:
           test -n "$KEY" || { echo "SMOKE_API_KEY is not set; skipping"; exit 0; }
           curl -fsS --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 \
             -H "Authorization: Bearer $KEY" "${{ vars.EDGE_URL }}/v1/models" >/dev/null
+      # The checks above pass with a model that loads but cannot answer. A temperature
+      # above 0 keeps the request out of the edge cache, so the model really runs. The
+      # time limit covers a full queue and a generation (60 s each on Cloud Run).
+      - name: A short generation
+        env:
+          KEY: ${{ secrets.SMOKE_API_KEY }}
+        run: |
+          test -n "$KEY" || { echo "SMOKE_API_KEY is not set; skipping"; exit 0; }
+          curl -fsS --retry 2 --retry-delay 20 --retry-all-errors --max-time 125 \
+            -H "Authorization: Bearer $KEY" -H "Content-Type: application/json" \
+            -d '{"question": "What does Depends do?", "max_new_tokens": 16, "temperature": 0.1}' \
+            "${{ vars.EDGE_URL }}/generate" -o answer.json
+          jq -e '(.answer | length > 0) and .usage.completion_tokens > 0' answer.json \
+            || { echo "The model gave an empty answer"; cat answer.json; exit 1; }

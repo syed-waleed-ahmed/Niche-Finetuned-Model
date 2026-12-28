@@ -193,7 +193,7 @@ Worker's failover and circuit breaker are unit-tested
 | `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `docs_corpus.py`), `config.py`, evaluation, `requirements/serve.txt` or the workflow itself; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
 | `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
 | `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
-| `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set |
+| `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |
 
 ## Rollout and rollback of service code
 

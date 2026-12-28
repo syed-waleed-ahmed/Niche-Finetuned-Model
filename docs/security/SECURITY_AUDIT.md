@@ -370,10 +370,9 @@ numbering does not change.
 5. **Done: create the scoped Cloudflare API token** (F-10). Release deploys the Worker
    from `main` and runs the k6 smoke test, so the live edge no longer drifts from the
    repository.
-6. **Add an authenticated synthetic check.** Partly done: the uptime workflow now calls
-   the authenticated `/v1/models` through the edge with `SMOKE_API_KEY`, so 401 and 403
-   failures notify someone (O-9). Still open: a generation check with a tiny
-   `max_new_tokens` at a low frequency. The rules in `deploy/grafana/alerts.yaml` have
+6. **Add an authenticated synthetic check.** Done: the uptime workflow calls the
+   authenticated `/v1/models` through the edge with `SMOKE_API_KEY`, so 401 and 403
+   failures notify someone (O-9), and asks for a generation of 16 tokens. The rules in `deploy/grafana/alerts.yaml` have
    been loaded in Grafana Cloud since 2026-11-14.
 7. **Narrow the deployer's IAM.** Grant Secret Manager rights on the five named
    secrets instead of the whole project (O-4).

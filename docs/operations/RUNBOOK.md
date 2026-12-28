@@ -12,7 +12,7 @@ logs and metrics are, and how to do the routine tasks. For outages use
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
-| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
+| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
 | Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
 
 **Connected since 2026-11-14:**
@@ -92,13 +92,13 @@ Notes:
 and one container answer. When the `SMOKE_API_KEY` secret is set, it then calls
 `GET /v1/models` through the edge with that key. That call is authenticated end to
 end and passes the origin secret check, so a secret mismatch (every API call 403) or
-a rejected key (401) fails the probe. It does not exercise:
+a rejected key (401) fails the probe. Finally it asks a question with `max_new_tokens` 16
+and fails if the answer is empty. The temperature of that request is above 0, because the
+edge would answer it from its cache otherwise. The probe does not exercise `/ready`,
+streaming or the quality of an answer.
 
-- `/ready`;
-- generation.
-
-Without `SMOKE_API_KEY`, the second step is skipped and a secret mismatch leaves the
-probe green.
+Without `SMOKE_API_KEY`, only `/health` is checked, and a secret mismatch or a broken
+model leaves the probe green.
 
 **Scheduled runs are best effort.** The schedule asks for a run every 10 minutes, but
 GitHub delays or skips most of them: 82 runs started in the 30 days to 2026-12-22, 1 to
@@ -496,7 +496,7 @@ well.
 
 - **Metric alerts only send email.** There is no phone or chat paging, and the rules
   in Grafana are a copy of `deploy/grafana/alerts.yaml`: reload them after changing it.
-- **The uptime probe does not exercise generation** ([Health and readiness
+- **The uptime probe runs only a few times a day** ([Health and readiness
   endpoints](#health-and-readiness-endpoints)).
 - **Metrics are per instance and short-lived** ([Metrics](#metrics)).
 - **A manual Worker deploy drifts from `main` until the next Release.** Use

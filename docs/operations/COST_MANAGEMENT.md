@@ -111,7 +111,9 @@ Other inputs:
 - **Probe traffic.** It is cheap per request but continuous:
   - the uptime probe sends at most 4,320 `/health` calls per 30 days (one every
     10 minutes, plus up to 3 retries when a run fails), and as many authenticated
-    `/v1/models` calls when `SMOKE_API_KEY` is set. GitHub skips most scheduled runs,
+    `/v1/models` calls and generations of 16 tokens when `SMOKE_API_KEY` is set. If all
+    of them ran, at about 5 s each on 2 vCPU, the generations would take 43,000 of the
+    180,000 free vCPU-seconds. GitHub skips most scheduled runs,
     so the real number is far lower (82 runs in the 30 days to 2026-12-22);
   - each UI tab left open sends one `/health` every 30 seconds, about 86,400 calls
     per 30 days.
@@ -145,7 +147,7 @@ after #38, an abandoned generation now stops within about two seconds.
 | Weights not baked into the image (`BAKE_MODEL=false`) | `Dockerfile`, Release does not set it | The 1 GB GGUF alone exceeds Artifact Registry's 0.5 GB free storage |
 | Artifact Registry cleanup policy: keep 2 versions, delete older after a day | `deploy/gcp/bootstrap.sh` | Keeps image storage near the free allowance |
 | Secret Manager version added only when a value changed | `release.yml`, "Sync secrets" | Rotations, not deploys, create versions |
-| Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to at most about 4,300 runs per month (two requests each with `SMOKE_API_KEY` set) |
+| Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to at most about 4,300 runs per month (three requests each with `SMOKE_API_KEY` set, one of them a generation of 16 tokens) |
 | Build artifacts kept for 1 day | `release.yml` (`retention-days: 1`) | Minimal artifact storage |
 
 ## Watching spend

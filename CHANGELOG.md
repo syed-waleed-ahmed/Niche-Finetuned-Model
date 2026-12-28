@@ -26,6 +26,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `system`. The first three were ignored silently, the other two refused.
 - A stream with a whole answer carries the SSE comment `: complete` before its last event, so
   that the edge can tell it from one that was cut off by the time limit.
+- The edge caches streamed answers that are complete, so a repeated question in the web UI is
+  answered at once. Until now it cached only answers that were not streamed.
 
 ### Changed
 
@@ -60,6 +62,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   changes to the settings, the service, retrieval and the serving lock.
 - Cloud Run lets eight requests into an instance (`containerConcurrency`, 4 before), so that a
   request over the queue gets the service's own 429 at once. The effect is not measured yet.
+- Every deployed commit starts with an empty answer cache. After a change of the prompt or of a
+  default, old answers were served for up to a day.
+- Answers sampled at a `temperature` above 0 are not cached any more, and a page on another
+  origin bypasses the cache: its browser refused the cached answer.
 
 ### Security
 

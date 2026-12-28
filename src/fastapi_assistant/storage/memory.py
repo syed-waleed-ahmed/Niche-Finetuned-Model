@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import dataclasses
 import threading
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from .base import (
     ApiKeyRecord,
@@ -39,7 +39,7 @@ class MemoryStore:
                 name=name,
                 prefix=display_prefix(key),
                 active=True,
-                created_at=datetime.now(timezone.utc),
+                created_at=datetime.now(UTC),
             )
             self._next_id += 1
             self._keys[hash_api_key(key)] = record

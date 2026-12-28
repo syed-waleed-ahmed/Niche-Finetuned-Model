@@ -59,6 +59,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The web UI is rebuilt as a workspace: a list of chats, the conversation, and the details of
   an answer. The settings are in a dialog, and an error says what to do about it.
 
+### Removed
+
+- Python 3.10. FastAPI dropped it in 0.162.6, so the tests on it ran an older FastAPI than
+  production does.
+
 ### Fixed
 
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current

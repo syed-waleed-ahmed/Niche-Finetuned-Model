@@ -7,13 +7,12 @@ name = "fastapi-assistant"
 version = "2.4.8"
 description = "Fine-tuned small language model specialised in FastAPI, served through an OpenAI-compatible HTTP API."
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 authors = [{ name = "Syed Waleed Ahmed" }]
 keywords = ["fastapi", "llm", "lora", "peft", "gguf", "llama-cpp", "rag", "fine-tuning", "inference", "mlops"]
 classifiers = [
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Operating System :: OS Independent",
@@ -107,7 +106,7 @@ no_implicit_optional = true
 
 [tool.ruff]
 line-length = 100
-target-version = "py310"
+target-version = "py311"
 src = ["src", "tests"]
 
 [tool.ruff.lint]

@@ -352,7 +352,7 @@ numbering does not change.
    `main` is equivalent to deploying with secret-administrator rights (S4, E3, O-4).
    The "Protect main" ruleset is active:
    - require pull requests;
-   - require the checks Python 3.10, 3.11 and 3.12, Postgres + pgvector integration,
+   - require the checks Python 3.11 and 3.12, Postgres + pgvector integration,
      Cloudflare Worker, Web UI, Container build smoke test and scan, Secret scan, and
      pip-audit;
    - block force-pushes and deletion;

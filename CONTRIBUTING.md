@@ -48,7 +48,7 @@ pre-commit hooks (see `.devcontainer/post-create.sh`). Then skip to [Checks](#ch
 
 To set up your own machine instead, you need:
 
-- Python 3.10, 3.11 or 3.12 (CI tests all three; the production image uses 3.11);
+- Python 3.11 or 3.12 (CI tests both; the production image uses 3.11);
 - Node.js 22 or later, for the edge Worker and the web UI;
 - Git; Docker is optional (`docker compose up --build` runs the service with Postgres
   and pgvector).

@@ -52,7 +52,7 @@ describe("another version of an answer", () => {
 
     expect(versions()).toHaveTextContent("2 / 2");
     await user.click(await screen.findByRole("button", { name: "Details" }));
-    expect(within(details()).getByText("Raised from 0, which would repeat the same text")).toBeInTheDocument();
+    expect(within(details()).getByText("Raised from 0, so that the answer differs")).toBeInTheDocument();
 
     await user.click(within(versions()).getByRole("button", { name: "Previous version" }));
     expect(screen.getByText("First answer.")).toBeInTheDocument();

@@ -135,7 +135,7 @@ export function AnswerSettingsForm({ settings, onSettings }: FormProps) {
         value={settings.temperature}
         limits={LIMITS.temperature}
         onChange={(temperature) => onSettings({ temperature })}
-        help="At 0 the same question gets the same answer, which the edge cache can then repeat at once. Higher values vary the wording."
+        help="At 0 the model always picks the most likely token, and the edge cache can repeat the answer at once. Higher values vary the wording."
       />
       <NumberField
         id="top-p"

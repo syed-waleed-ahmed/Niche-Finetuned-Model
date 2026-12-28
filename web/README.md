@@ -47,8 +47,8 @@ npm run build        # writes dist/
   remembered per tab, in `sessionStorage`. The API key is stored with the settings and
   never in a chat, an export or a snippet.
 - **Questions.** The last question can be edited or asked again. Both add a version, so
-  the earlier wording and answer stay available. At temperature 0 the same question gets
-  the same text, so "Regenerate" samples at 0.7 and says so in the details.
+  the earlier wording and answer stay available. At temperature 0 it would
+  mostly be the same text again, so "Regenerate" samples at 0.7 and says so in the details.
 - **Answers.** Streamed Markdown with a caret where the next token will appear, code
   blocks whose header names the path operations they declare (`POST /items/`, read from
   the `@app.post(...)` decorators), the passages the model was given as numbered links,

@@ -28,7 +28,7 @@ const RETRIEVAL_NAMES: Record<string, string> = { null: "Server default", true: 
 
 const CACHE_NOTES: Record<string, string> = {
   HIT: "Replayed from the edge cache, not generated again",
-  MISS: "Generated, then stored in the edge cache",
+  MISS: "Not in the edge cache, so generated",
   BYPASS: "Not cacheable, so generated",
 };
 
@@ -61,9 +61,9 @@ export function runRows(answer: Answer): RunRow[] {
       String(settings.temperature),
       note(
         answer.resampled
-          ? "Raised from 0, which would repeat the same text"
+          ? "Raised from 0, so that the answer differs"
           : settings.temperature === 0
-            ? "Always the most likely token, so the answer repeats"
+            ? "Always the most likely token"
             : undefined,
       ),
     );

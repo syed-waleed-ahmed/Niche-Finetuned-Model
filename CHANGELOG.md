@@ -30,6 +30,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   answered at once. Until now it cached only answers that were not streamed.
 - The uptime probe also asks for a short answer, so it notices a model that loads but cannot
   generate.
+- The web UI keeps several chats in the browser, up to 100, with search, rename, export as
+  Markdown, and delete with undo.
+- In the web UI the last question can be edited and its answer generated again; the earlier
+  versions stay. A details panel shows an answer's sources, its run (tokens, times, cache,
+  request id) and the same request as code. There are keyboard shortcuts.
 
 ### Changed
 
@@ -39,6 +44,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   answers could not be finished within the 60 seconds that a generation gets there.
 - `tools`, `functions` and a `response_format` other than `text` are refused with a 400. They
   were ignored, so a client that asked for JSON or a tool call got prose.
+- The web UI is rebuilt as a workspace: a list of chats, the conversation, and the details of
+  an answer. The settings are in a dialog, and an error says what to do about it.
 
 ### Fixed
 
@@ -68,6 +75,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   default, old answers were served for up to a day.
 - Answers sampled at a `temperature` above 0 are not cached any more, and a page on another
   origin bypasses the cache: its browser refused the cached answer.
+- The web UI rates an answer that came from the edge cache under the id it was generated with,
+  and shows the token usage of streamed `/v1` answers.
 
 ### Security
 

@@ -337,3 +337,47 @@ def test_the_schema_offers_the_forms_that_are_accepted(client):
     stop = schemas["ChatCompletionRequest"]["properties"]["stop"]
     assert [form["type"] for form in content["anyOf"]] == ["string", "array"]
     assert [form["type"] for form in stop["anyOf"]] == ["string", "array", "null"]
+
+
+# -- the marker for the edge cache ---------------------------------------------------
+STREAMS = [
+    ("/generate", {"question": "hello"}, "event: done\ndata: "),
+    ("/v1/chat/completions", {"messages": [{"role": "user", "content": "hi"}]}, "data: [DONE]"),
+    (
+        "/v1/chat/completions",
+        {
+            "messages": [{"role": "user", "content": "hi"}],
+            "stream_options": {"include_usage": True},
+        },
+        "data: [DONE]",
+    ),
+]
+
+
+@pytest.mark.parametrize(("path", "payload", "last_event"), STREAMS)
+@pytest.mark.parametrize(
+    ("finish_reason", "marked"),
+    [("stop", True), ("length", True), ("timeout", False), ("cancelled", False)],
+)
+def test_only_a_finished_stream_is_marked_complete(
+    client, fake_engine, monkeypatch, path, payload, last_event, finish_reason, marked
+):
+    def stream(messages, params, cancel=None):
+        yield StreamEvent(delta="an answer about : complete")
+        yield StreamEvent(finish_reason=finish_reason, prompt_tokens=1, completion_tokens=2)
+
+    monkeypatch.setattr(fake_engine, "stream", stream)
+    events = client.post(path, json={**payload, "stream": True}).text.split("\n\n")
+    assert events.pop() == ""
+    assert events[-1].startswith(last_event)
+    assert (events[-2] == ": complete") is marked
+    assert events.count(": complete") == int(marked)
+
+
+@pytest.mark.parametrize(("path", "payload", "_last_event"), STREAMS)
+def test_a_failed_stream_is_not_marked_complete(make_settings, path, payload, _last_event):
+    app = create_app(make_settings(), engine=FakeEngine(fail_generate=True))
+    with TestClient(app) as client:
+        resp = client.post(path, json={**payload, "stream": True})
+    assert "Generation failed" in resp.text
+    assert ": complete" not in resp.text

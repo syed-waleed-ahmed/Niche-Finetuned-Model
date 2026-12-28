@@ -15,6 +15,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Changed
+
+- The README describes the new demo video, recorded with the web UI of 2.5.0.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

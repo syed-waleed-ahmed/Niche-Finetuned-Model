@@ -187,7 +187,7 @@ class Settings(BaseSettings):
     )
 
     # --- Generation defaults (bounded) -----------------------------------
-    model_max_new_tokens: int = Field(default=256, ge=1, le=2048)
+    model_max_new_tokens: int = Field(default=384, ge=1, le=2048)
     max_new_tokens_limit: int = Field(
         default=1024,
         ge=1,

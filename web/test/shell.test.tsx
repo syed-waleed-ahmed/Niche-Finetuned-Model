@@ -145,7 +145,7 @@ describe("settings", () => {
     const limit = within(dialog).getByRole("spinbutton", { name: "Token limit" });
     await user.clear(limit);
     // Nothing is changed while the field is empty.
-    expect(loadSettings().maxNewTokens).toBe(256);
+    expect(loadSettings().maxNewTokens).toBe(384);
     await user.type(limit, "5000");
     await user.tab();
     expect(limit).toHaveValue(1024);
@@ -154,7 +154,7 @@ describe("settings", () => {
     expect(loadSettings()).toMatchObject({ maxNewTokens: 1024, mode: "chat", apiKey: "fa_test" });
 
     await user.click(within(dialog).getByRole("button", { name: "Reset to the defaults" }));
-    expect(loadSettings()).toMatchObject({ maxNewTokens: 256, mode: "generate", apiKey: "fa_test" });
+    expect(loadSettings()).toMatchObject({ maxNewTokens: 384, mode: "generate", apiKey: "fa_test" });
   });
 
   it("show the key only on request", async () => {

@@ -1,3 +1,4 @@
+import { DEFAULT_ANSWER_SETTINGS } from "../api/requests";
 import type { Answer } from "../state/chat";
 import { describeOutcome, nextTokenLimit, type FailureContext, type NextStep } from "../state/outcome";
 
@@ -19,7 +20,7 @@ function stepLabel(step: NextStep, answer: Answer): string {
     case "connection":
       return "Check the base URL";
     case "raise-limit":
-      return `Raise the limit to ${nextTokenLimit(answer.settings?.maxNewTokens ?? 256)} and ask again`;
+      return `Raise the limit to ${nextTokenLimit(answer.settings?.maxNewTokens ?? DEFAULT_ANSWER_SETTINGS.maxNewTokens)} and ask again`;
   }
 }
 

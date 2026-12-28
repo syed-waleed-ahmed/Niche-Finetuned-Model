@@ -14,9 +14,10 @@ export interface Settings extends AnswerSettings {
 
 export const STORAGE_KEY = "fastapi-assistant.settings.v1";
 /** Written with the settings, so that a change of defaults is applied only once. */
-const VERSION = 2;
-/** The default temperature before version 2, saved for everyone who opened the page. */
+const VERSION = 3;
+/** Defaults of before, saved for everyone who opened the page: until version 2 and 3. */
 const OLD_DEFAULT_TEMPERATURE = 0.2;
+const OLD_DEFAULT_MAX_NEW_TOKENS = 256;
 
 export const LIMITS = {
   temperature: { min: 0, max: 2, step: 0.1 },
@@ -81,6 +82,9 @@ export function loadSettings(storage: Storage | null = safeStorage()): Settings 
     // An untouched old default follows the new one; any other value was chosen.
     if (version === undefined && settings.temperature === OLD_DEFAULT_TEMPERATURE) {
       settings.temperature = DEFAULT_SETTINGS.temperature;
+    }
+    if (version !== VERSION && settings.maxNewTokens === OLD_DEFAULT_MAX_NEW_TOKENS) {
+      settings.maxNewTokens = DEFAULT_SETTINGS.maxNewTokens;
     }
     return settings;
   } catch {

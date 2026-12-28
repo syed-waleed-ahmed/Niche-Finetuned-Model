@@ -179,18 +179,22 @@ negotiable:
    gets them wrong. A genuine error in an eval item (for example a wrong reference
    answer) is fixed in a separate pull request that changes nothing else, explains the
    error with evidence, and records the new baseline (see rule 2).
-2. **Never edit the eval baselines by hand.** `eval/baseline.json`,
-   `eval/baseline.md`, `eval/baseline-rag.json` and `eval/baseline-rag.md` are written
-   only by `fastapi-assistant eval`. The training workflow's release pull request
-   replaces `eval/baseline.json` and `eval/baseline.md` with the report produced by
-   the eval workflow. When the eval set changes, the eval workflow fails unless
+2. **Never edit the eval baselines by hand.** `eval/baseline.json`, `eval/baseline.md`,
+   `eval/baseline-rag.json` and `eval/baseline-rag.md` are written only by
+   `fastapi-assistant eval`. The training workflow's release pull request replaces
+   `eval/baseline.json` and `eval/baseline.md` with the report produced by the eval
+   workflow. When the eval set changes, the eval workflow fails unless
    `eval/baseline.json` changes in the same pull request. To make the new baseline, start
    the workflow by hand on your branch (Actions, "Model eval gate", "Run workflow") and
    commit `eval-report.json` from its `eval-report` artifact as `eval/baseline.json`,
-   unchanged. Write `eval/baseline.md` with
-   `fastapi-assistant gate eval/baseline.json --markdown eval/baseline.md`, then run `python scripts/sync_scores.py`, which writes its scores into
-   the tables of `README.md` and `MODEL_CARD.md`, and commit them too: CI fails if a table
-   does not match. The training workflow does this for its release pull request.
+   unchanged. That run's last job fails, because it still compares with the old questions.
+   Write `eval/baseline.md` with `fastapi-assistant gate eval/baseline.json --markdown
+   eval/baseline.md`. Scores on different questions do not compare, so delete
+   `eval/best.json`, the score of the best release, and start it anew with
+   `fastapi-assistant gate eval/baseline.json --best eval/best.json --update-best`. Then
+   run `python scripts/sync_scores.py`, which writes its scores into the tables of
+   `README.md` and `MODEL_CARD.md`, and commit them too: CI fails if a table does not
+   match. The training workflow does this for its release pull request.
 3. **Never train or tune on the eval set.** Do not add eval items, or paraphrases of
    them, to the training data, and do not choose prompts, hyperparameters, or data by
    repeatedly scoring against the eval set. The leakage check in
@@ -205,7 +209,10 @@ Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `docs_corpus.
 `config.py`, `evaluation.py`, `apicheck.py`, `sandbox.py` or `behavior.py` in
 `src/fastapi_assistant/`, to `eval/sandbox/`, `requirements/serve.txt`, the evaluation data
 or the workflow file trigger the eval workflow, which scores the model against
-`eval/baseline.json` and fails on a regression of more than 0.02 in the composite score.
+`eval/baseline.json` and fails when the composite score drops by more than 0.02, when the
+score, the share of answers without invented APIs or the share with code that runs gets worse
+beyond chance, or when the score is more than 0.02 below the best release so far
+([the rules](docs/architecture/MODEL_PIPELINE.md#gate-2-production-backend-eval)).
 It scores without retrieval; for a change to retrieval, also run
 `fastapi-assistant eval --rag`.
 

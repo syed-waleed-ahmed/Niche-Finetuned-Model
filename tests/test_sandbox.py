@@ -57,6 +57,9 @@ def test_openapi_finds_what_running_the_file_does_not(runner):
         ("def f(:\n    pass", "SyntaxError"),
         ("Depends(1)", "NameError"),
         ("import sys\nsys.exit(3)", "SystemExit: 3 (line 2)"),
+        # The variable is missing too, but no value of it makes this work.
+        ("import os\nKEY = os.environ['NO_SUCH_KEY_XYZ']\nDepends(1)", "NameError"),
+        ("import os\nKEY = os.environ['NO_SUCH_KEY_XYZ']\n(lambda: 1)(a=KEY)", "TypeError"),
     ],
 )
 def test_code_that_fails(runner, code, reason):
@@ -76,11 +79,16 @@ def test_code_that_fails(runner, code, reason):
         ),
         ("open('certificate.pem')", "a file"),
         (
+            "from fastapi.staticfiles import StaticFiles\nStaticFiles(directory='no/such')",
+            "a file",
+        ),
+        (
             "from pydantic_settings import BaseSettings\n"
             "class Settings(BaseSettings):\n    api_token_xyz: list[int]\nSettings()",
             "the environment variable api_token_xyz",
         ),
         ("raise ConnectionRefusedError()", "the network"),
+        ("raise RuntimeError('could not resolve db: Failure in name resolution')", "the network"),
     ],
 )
 def test_code_that_needs_something_is_not_judged(runner, code, needs):
@@ -95,6 +103,10 @@ def test_an_answer_may_leave_out_the_app_and_what_the_question_shows(runner):
     assert runner(code, context) == Outcome("ok")
     # The question itself shows only a part: the answer cannot be blamed for that.
     assert runner(code, "class Item(Base):\n    name: str\n").status == "not_scored"
+    # A mistake that has nothing to do with what the question leaves out still counts.
+    wrong = "@app.get('/')\ndef read():\n    return 1\napp.no_such_thing()\n"
+    outcome = runner(wrong, "class Item(Base):\n    name: str\n")
+    assert outcome.status == "error" and "AttributeError" in outcome.reason
 
 
 def test_a_missing_environment_variable_gets_a_value(runner):
@@ -218,8 +230,17 @@ def test_run_code_and_gate_commands(tmp_path, monkeypatch, capsys):
         with pytest.raises(SystemExit) as done:
             main(["gate", str(path), "--markdown", str(markdown), "--min-score", minimum])
         assert done.value.code == code
-        assert "| code_runs | 0.5 | - |" in markdown.read_text(encoding="utf-8")
+        assert "| code_runs | 0.5 | - | - |" in markdown.read_text(encoding="utf-8")
     assert "GATE FAILED" in capsys.readouterr().err
+
+    best = tmp_path / "best.json"
+    updated = first | {"meta": {"model_version": "v1"}}
+    updated["summary"]["items"] = 3
+    path.write_text(json.dumps(updated), encoding="utf-8")
+    with pytest.raises(SystemExit) as done:
+        main(["gate", str(path), "--best", str(best), "--update-best"])
+    assert done.value.code == 0
+    assert json.loads(best.read_text(encoding="utf-8"))["model_version"] == "v1"
 
     monkeypatch.setattr(sandbox, "run_in_container", lambda *a, **k: Outcome("error", "broken"))
     with pytest.raises(SystemExit) as done:

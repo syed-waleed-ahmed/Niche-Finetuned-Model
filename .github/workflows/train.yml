@@ -3,7 +3,8 @@ name: Train on Kaggle
 # Manually triggered. Pushes kaggle/pipeline.py as a private Kaggle GPU kernel,
 # waits for it (train -> eval vs base -> merge -> GGUF -> publish to the Hub),
 # runs the production eval gate on the new GGUF, and opens a pull request that
-# updates model-release.json, eval/baseline.json and the score tables in the documents.
+# updates model-release.json, eval/baseline.json, eval/best.json and the score tables in
+# the documents.
 # Merging that PR deploys it.
 #
 # Needs: secret KAGGLE_API_TOKEN (or KAGGLE_KEY), the Kaggle username as variable (or
@@ -181,6 +182,7 @@ jobs:
           cp /tmp/release/model-release.json model-release.json
           cp /tmp/eval/eval-report.json eval/baseline.json
           cp /tmp/eval/eval-report.md eval/baseline.md
+          cp /tmp/eval/best.json eval/best.json
           python3 scripts/sync_scores.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

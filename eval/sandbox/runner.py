@@ -31,6 +31,11 @@ MODULE = "main"
 FOLDERS = ("static", "templates", "uploads", "data")
 #: What an answer about one route may leave out.
 APP = "from fastapi import FastAPI\napp = FastAPI()"
+_NO_SERVER = re.compile(
+    r"name resolution|connection refused|network is unreachable|cannot assign requested address",
+    re.IGNORECASE,
+)
+_NO_FOLDER = re.compile(r"Directory '.*' does not exist")  # what StaticFiles says
 
 
 def _subclasses(cls: type) -> set[type]:
@@ -74,9 +79,20 @@ def _needs(exc: BaseException) -> str | None:
         "gaierror",
     ):
         return "the network"
-    if isinstance(exc, FileNotFoundError):
+    if _NO_SERVER.search(text):  # a database driver has an error class of its own
+        return "the network"
+    if isinstance(exc, FileNotFoundError) or _NO_FOLDER.match(text):
         return "a file"
     return None
+
+
+def _whatever_the_value(exc: BaseException) -> bool:
+    """Whether the code would stop here with any value of its environment variables."""
+    return (
+        isinstance(exc, NameError | ImportError)
+        or type(exc).__name__ in ("FastAPIError", "PydanticUserError")
+        or "unexpected keyword argument" in str(exc)
+    )
 
 
 def _describe(namespace: dict) -> None:
@@ -114,13 +130,22 @@ def _attempt(code: str, context: str) -> None:
         _execute(code)
         return
     except Exception as exc:
-        # An answer may leave out what the question already shows, and the app itself.
         if not _leaves_out(exc):
             raise
-        before = [APP, context] if context else [APP] if getattr(exc, "name", "") == "app" else []
-        if not before:
-            raise
-    _execute("\n\n".join([*before, code]))
+        error = exc
+    # An answer may leave out the app itself, and what the question already shows.
+    before = [APP] if getattr(error, "name", "") == "app" else []
+    for start in [before, [APP, context] if context else []]:
+        if not start:
+            continue
+        try:
+            _execute("\n\n".join([*start, code]))
+            return
+        except Exception as exc:
+            # A mistake says more than another name that is left out.
+            if _leaves_out(error) or not _leaves_out(exc):
+                error = exc
+    raise error
 
 
 def _complete(context: str) -> bool:
@@ -164,11 +189,11 @@ def run(code: str, context: str = "") -> dict[str, str]:
                 made_up += missing
                 os.environ.update(dict.fromkeys(missing, "1"))
     except (Exception, SystemExit) as exc:
-        if made_up:
-            names = ", ".join(made_up)
-            return {"status": "not_scored", "reason": f"needs the environment variable {names}"}
         if needs := _needs(exc):
             return {"status": "not_scored", "reason": f"needs {needs}"}
+        if made_up and not _whatever_the_value(exc):
+            names = ", ".join(made_up)
+            return {"status": "not_scored", "reason": f"needs the environment variable {names}"}
         if context and _leaves_out(exc) and not _complete(context):
             return {"status": "not_scored", "reason": "needs more than the question shows"}
         return {"status": "error", "reason": _reason(exc)}

@@ -27,6 +27,7 @@ from __future__ import annotations
 import ast
 import json
 import math
+import random
 import re
 import statistics
 import time
@@ -288,6 +289,55 @@ def run_eval(
     )
 
 
+# -- comparing two reports -----------------------------------------------------------
+RESAMPLES = 10_000
+COMPARED = ("score", "keyword_recall", "code_valid", "api_valid", "code_runs", "rouge_l")
+#: What a release must not make worse. The others are parts of the composite score.
+GATED = ("score", "api_valid", "code_runs")
+
+
+def paired_interval(deltas: Sequence[float], seed: int = 0) -> tuple[float, float]:
+    """95% interval of the mean difference, from resampling the items (bootstrap)."""
+    rng = random.Random(seed)
+    means = sorted(statistics.fmean(rng.choices(deltas, k=len(deltas))) for _ in range(RESAMPLES))
+    return means[int(0.025 * RESAMPLES)], means[int(0.975 * RESAMPLES) - 1]
+
+
+@dataclass(frozen=True)
+class Change:
+    """How a metric differs between two reports, over the items where both have it."""
+
+    items: int
+    mean: float
+    low: float
+    high: float
+
+    def __str__(self) -> str:
+        return f"{self.mean:+.3f} ({self.low:+.3f} to {self.high:+.3f})"
+
+
+def compare(report: dict, baseline: dict) -> dict[str, Change]:
+    """The change of each metric, question by question.
+
+    Both models answer the same questions, so most of the spread between easy and hard
+    questions cancels out. That makes much smaller differences visible than comparing two
+    averages does.
+    """
+    before = {row["id"]: row for row in baseline.get("items", [])}
+    changes = {}
+    for metric in COMPARED:
+        deltas = [
+            row[metric] - before[row["id"]][metric]
+            for row in report.get("items", [])
+            if row.get(metric) is not None and before.get(row["id"], {}).get(metric) is not None
+        ]
+        if deltas:
+            changes[metric] = Change(
+                len(deltas), statistics.fmean(deltas), *paired_interval(deltas)
+            )
+    return changes
+
+
 # -- gating --------------------------------------------------------------------------
 @dataclass
 class GateResult:
@@ -301,11 +351,18 @@ def gate(
     *,
     max_regression: float = 0.02,
     min_score: float | None = None,
+    best: dict | None = None,
 ) -> GateResult:
     """Decide whether ``report`` is good enough to release.
 
-    Fails if the composite score is below ``min_score``, or more than
-    ``max_regression`` below the baseline's score.
+    It is not when
+
+    * the composite score is below ``min_score``, or more than ``max_regression`` below
+      the baseline's;
+    * the composite score, ``api_valid`` or ``code_runs`` is worse than the baseline's
+      beyond chance: the whole 95% interval of the paired difference is below zero;
+    * the composite score is more than ``max_regression`` below the ``best`` release so
+      far. Without this, several small losses could each pass and add up.
     """
     reasons: list[str] = []
     score = report["summary"]["score"] or 0.0
@@ -318,7 +375,38 @@ def gate(
                 f"score {score:.4f} regressed more than {max_regression:.4f} "
                 f"from baseline {base:.4f}"
             )
+        changes = compare(report, baseline)
+        for metric in GATED:
+            change = changes.get(metric)
+            if change is not None and change.high < 0:
+                reasons.append(f"{metric} is worse than the baseline: {change}")
+    if best is not None:
+        if best["items"] != report["summary"]["items"]:
+            reasons.append(
+                f"the best score is for {best['items']} items, this report has "
+                f"{report['summary']['items']}: update it (gate --update-best)"
+            )
+        elif score < best["score"] - max_regression:
+            reasons.append(
+                f"score {score:.4f} is more than {max_regression:.4f} below the best "
+                f"release so far, {best['model_version']} with {best['score']:.4f}"
+            )
     return GateResult(passed=not reasons, reasons=reasons)
+
+
+def better_of(report: dict, best: dict | None) -> dict:
+    """The record of the best release, after ``report`` was released.
+
+    A score is only comparable on the same questions, so a new evaluation set starts anew.
+    """
+    summary = report["summary"]
+    if best is not None and best["items"] == summary["items"] and best["score"] > summary["score"]:
+        return best
+    return {
+        "model_version": report["meta"]["model_version"],
+        "items": summary["items"],
+        "score": summary["score"],
+    }
 
 
 def _as_code(text: str) -> str:
@@ -329,9 +417,10 @@ def _as_code(text: str) -> str:
 def render_markdown(report: dict, baseline: dict | None = None) -> str:
     s = report["summary"]
     lines = [
-        "| metric | value | baseline |",
-        "| --- | --- | --- |",
+        "| metric | value | baseline | change (95% interval) |",
+        "| --- | --- | --- | --- |",
     ]
+    changes = compare(report, baseline) if baseline else {}
     b = (baseline or {}).get("summary", {})
     for key in (
         "score",
@@ -346,7 +435,7 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         "latency_p50_s",
         "latency_p95_s",
     ):
-        lines.append(f"| {key} | {s.get(key)} | {b.get(key, '-')} |")
+        lines.append(f"| {key} | {s.get(key)} | {b.get(key, '-')} | {changes.get(key, '-')} |")
     # Per-category scores next to the baseline's, so a release that wins overall but
     # loses a topic is visible. "-" when there is no baseline or no such category.
     base_categories = (baseline or {}).get("by_category", {})

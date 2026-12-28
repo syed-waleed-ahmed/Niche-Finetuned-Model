@@ -40,6 +40,11 @@ log = logging.getLogger(__name__)
 _TEMPLATE_TOKENS_PER_MESSAGE = 8
 _TEMPLATE_TOKENS_FIXED = 8  # BOS plus the assistant generation prompt
 
+# How long a shutdown waits for a running generation to notice it. It stops at its next
+# token, but reading a long prompt cannot be interrupted. Below the 10 s that Cloud Run
+# leaves between SIGTERM and SIGKILL.
+CLOSE_TIMEOUT_S = 5.0
+
 
 class LlamaCppEngine(BaseEngine):
     backend = "llamacpp"
@@ -51,6 +56,7 @@ class LlamaCppEngine(BaseEngine):
         self._llm: Llama | None = None
         # A llama.cpp context is single-threaded from the caller's perspective.
         self._lock = threading.Lock()
+        self._closing = threading.Event()
 
     def _load_impl(self) -> None:
         from llama_cpp import Llama
@@ -111,6 +117,9 @@ class LlamaCppEngine(BaseEngine):
             )
             try:
                 for chunk in _context_errors(chunks, self._settings.llamacpp_n_ctx):
+                    if self._closing.is_set():
+                        finish = "cancelled"
+                        break
                     if deadline.expired():
                         finish = deadline.reason
                         break
@@ -134,9 +143,21 @@ class LlamaCppEngine(BaseEngine):
         )
 
     def close(self) -> None:
-        llm, self._llm = self._llm, None
-        if llm is not None and hasattr(llm, "close"):
-            llm.close()
+        """Stop the running generation, then free the model (blocking).
+
+        Freeing the context while llama.cpp is computing in it would crash the process.
+        If the generation does not stop in time, the model is left to the exit.
+        """
+        self._closing.set()
+        if not self._lock.acquire(timeout=CLOSE_TIMEOUT_S):
+            log.warning("A generation is still running; leaving the model to the process exit")
+            return
+        try:
+            llm, self._llm = self._llm, None
+            if llm is not None and hasattr(llm, "close"):
+                llm.close()
+        finally:
+            self._lock.release()
 
 
 def _context_errors(chunks: Iterator[Any], n_ctx: int) -> Iterator[Any]:

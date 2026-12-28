@@ -142,7 +142,8 @@ def create_app(
                 log.exception("Retrieval disabled: failed to initialize the index")
         yield
         log.info("Shutting down FastAPI assistant")
-        engine.close()
+        # In a thread: it waits for the running generation, which this loop consumes.
+        await run_in_threadpool(engine.close)
         if store is not None:
             store.close()
 

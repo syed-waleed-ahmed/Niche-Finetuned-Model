@@ -15,7 +15,7 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .config import Settings
@@ -351,7 +351,7 @@ def release_manifest(
     """
     return {
         "model_version": version,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "created_at": datetime.now(UTC).isoformat(timespec="seconds"),
         "base_model": base_model,
         "adapter": {"repo_id": adapter_repo, "revision": version} if adapter_repo else None,
         "gguf": (

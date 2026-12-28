@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import tomllib
 from pathlib import Path
 
 import fastapi_assistant
@@ -11,9 +12,8 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_version_is_consistent_across_package_metadata():
-    # tomllib is 3.11+, and CI also runs 3.10, so read the field with a regex.
-    pyproject = (ROOT / "pyproject.toml").read_text(encoding="utf-8")
-    version = re.search(r'^version = "([^"]+)"', pyproject, re.M).group(1)
+    pyproject = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    version = pyproject["project"]["version"]
     citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
     assert fastapi_assistant.__version__ == version
     assert re.search(rf"^version: {re.escape(version)}$", citation, re.M)

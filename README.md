@@ -10,7 +10,7 @@ evaluation gates.
 [![Security](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/security.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/security.yml)
 [![CodeQL](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/codeql.yml/badge.svg)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/actions/workflows/codeql.yml)
 [![Latest release](https://img.shields.io/github/v/release/syed-waleed-ahmed/Niche-Finetuned-Model)](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/releases)
-[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12-blue)](pyproject.toml)
+[![Python](https://img.shields.io/badge/python-3.11%20%7C%203.12-blue)](pyproject.toml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
 [Live demo](https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev) ·
@@ -98,7 +98,7 @@ flowchart LR
 
 ## Quickstart
 
-Requires Python 3.10 to 3.12.
+Requires Python 3.11 or 3.12.
 
 ```bash
 git clone https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model.git

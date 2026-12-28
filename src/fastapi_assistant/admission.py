@@ -105,7 +105,7 @@ class AdmissionController:
         self._waiting += 1
         try:
             await asyncio.wait_for(self._sem.acquire(), timeout=self.queue_timeout_s)
-        except asyncio.TimeoutError as exc:
+        except TimeoutError as exc:
             raise QueueTimeoutError("Timed out waiting for capacity", self.retry_after()) from exc
         finally:
             self._waiting -= 1

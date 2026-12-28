@@ -281,48 +281,6 @@ describe("shared answer cache", () => {
   });
 });
 
-describe("streaming", () => {
-  it("bypasses the cache and passes the SSE body through without buffering", async () => {
-    const redis = new FakeRedis();
-    let push!: (chunk: string) => void;
-    let close!: () => void;
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const enc = new TextEncoder();
-        push = (chunk) => controller.enqueue(enc.encode(chunk));
-        close = () => controller.close();
-      },
-    });
-    const origin = mockFetch({
-      [ORIGIN_0]: () => {
-        push("data: first\n\n");
-        return new Response(stream, { headers: { "content-type": "text/event-stream" } });
-      },
-    });
-    const h = harness({ fetch: origin.fetch, redis });
-
-    // The origin stream is still open: a buffering Worker would never resolve here.
-    const res = await Promise.race([
-      h.run(post("/generate", { ...QUESTION, stream: true }, KEY)),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("response was buffered")), 1000)),
-    ]);
-    expect(res.headers.get("x-cache")).toBe("BYPASS");
-    expect(res.headers.get("content-type")).toBe("text/event-stream");
-
-    const reader = res.body!.getReader();
-    const dec = new TextDecoder();
-    expect(dec.decode((await reader.read()).value)).toBe("data: first\n\n");
-    push("data: [DONE]\n\n");
-    close();
-    expect(dec.decode((await reader.read()).value)).toBe("data: [DONE]\n\n");
-    expect((await reader.read()).done).toBe(true);
-
-    await h.ctx.flush();
-    expect(h.ctx.pending).toHaveLength(0);
-    expect(redis.commands.some((c) => c.startsWith("GET"))).toBe(false);
-  });
-});
-
 describe("failover", () => {
   const cases: [string, Parameters<typeof mockFetch>[0][string]][] = [
     ["503", () => json({ detail: "model not ready" }, 503)],

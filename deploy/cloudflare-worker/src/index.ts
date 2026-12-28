@@ -8,8 +8,7 @@
  *   4. ONE Upstash pipeline: rate-limit counter (+ cache entry + key marker);
  *      an in-memory per-isolate counter when Upstash is absent or failing
  *   5. 429 when over the limit, cached answer when allowed
- *   6. forward with failover and a circuit breaker; optional single pipeline
- *      write in waitUntil
+ *   6. forward with failover and a circuit breaker; cache writes in waitUntil
  */
 
 import {
@@ -17,9 +16,11 @@ import {
   cacheWriteCommand,
   isCrossOrigin,
   isJsonContentType,
+  isSseContentType,
   keyMarker,
   markerWriteCommand,
   parseCacheableBody,
+  wantsStream,
   type CacheStatus,
 } from "./cache";
 import { readBodyCapped } from "./body";
@@ -41,6 +42,7 @@ import {
   rateLimitHeaders,
 } from "./ratelimit";
 import { classifyPath, isCacheableEndpoint } from "./routes";
+import { StreamRecorder, tapStream } from "./stream";
 import {
   createUpstashClient,
   type FetchLike,
@@ -68,6 +70,9 @@ export interface Deps {
   /** Per-isolate origin circuit breaker (created per handler when not given). */
   breaker?: CircuitBreaker;
 }
+
+/** What a cached stream is served with, as the origin serves a live one. */
+const SSE_HIT_HEADERS = { "content-type": "text/event-stream", "cache-control": "no-cache" };
 
 /** Hex characters of the key identity (a truncated SHA-256) written to the request log. */
 const LOG_KEY_ID_LENGTH = 12;
@@ -216,11 +221,18 @@ async function platformRefusal(
   );
 }
 
-/** True for a complete JSON answer that is small enough for the shared cache. */
-function isStorable(upstream: Response, maxBytes: number): boolean {
+/**
+ * True for an answer of the requested kind that the shared cache may hold. Whether a
+ * stream is complete, and how large it is, is known only at its end (`StreamRecorder`).
+ */
+function isStorable(
+  upstream: Response,
+  isKind: (contentType: string | null) => boolean,
+  maxBytes: number,
+): boolean {
   return (
     upstream.status === 200 &&
-    isJsonContentType(upstream.headers.get("content-type")) &&
+    isKind(upstream.headers.get("content-type")) &&
     // Set by the origin on an answer that was cut off.
     !/\bno-store\b/i.test(upstream.headers.get("cache-control") ?? "") &&
     Number(upstream.headers.get("content-length") ?? "0") <= maxBytes
@@ -319,6 +331,7 @@ async function handle(
   //    cache entry and the verified-key marker.
   const redis = redisFor(config, deps);
   let cKey: string | null = null;
+  let streaming = false;
   if (
     redis &&
     isProtected &&
@@ -326,7 +339,10 @@ async function handle(
     !isCrossOrigin(request.headers, url.origin)
   ) {
     const parsed = parseCacheableBody(body, config.maxCacheableRequestBytes);
-    if (parsed) cKey = await cacheKey(config.modelVersion, path, parsed);
+    if (parsed) {
+      cKey = await cacheKey(config.modelVersion, path, parsed);
+      streaming = wantsStream(parsed);
+    }
   }
   const checkMarker = cKey !== null && config.requireApiKey && identity.type === "key";
 
@@ -360,7 +376,7 @@ async function handle(
     return new Response(found.cached, {
       status: 200,
       headers: {
-        "content-type": "application/json",
+        ...(streaming ? SSE_HIT_HEADERS : { "content-type": "application/json" }),
         "x-cache": "HIT",
         "x-served-by": "edge-cache",
         ...SECURITY_HEADERS,
@@ -419,23 +435,15 @@ async function handle(
     });
   }
 
-  // Cache write-back (MISS only): answer on 200 JSON, key marker on any 2xx.
+  // Cache write-back (MISS only): answer on a complete 200, key marker on any 2xx.
   let responseBody: ReadableStream | ArrayBuffer | null = upstream.body;
   if (cacheActive && redis && cKey) {
-    const writes: RedisCommand[] = [];
-    if (upstream.ok && checkMarker && !found.keyVerified) {
-      writes.push(markerWriteCommand(identity.id, config.keyVerifiedTtlSeconds));
-    }
-    if (found.cached === null && isStorable(upstream, config.maxCachedBodyBytes)) {
-      const buffered = await upstream.arrayBuffer();
-      responseBody = buffered;
-      if (buffered.byteLength <= config.maxCachedBodyBytes) {
-        writes.push(cacheWriteCommand(cKey, decoder.decode(buffered), config.cacheTtlSeconds));
-      }
-    }
-    if (writes.length) {
+    const entry = cKey;
+    const answerWrite = (text: string): RedisCommand =>
+      cacheWriteCommand(entry, text, config.cacheTtlSeconds);
+    const write = (commands: RedisCommand[]): void =>
       ctx.waitUntil(
-        redis.pipeline(writes).then(
+        redis.pipeline(commands).then(
           () => undefined,
           (err: unknown) =>
             deps.log({
@@ -445,7 +453,29 @@ async function handle(
             }),
         ),
       );
+    const writes: RedisCommand[] = [];
+    if (upstream.ok && checkMarker && !found.keyVerified) {
+      writes.push(markerWriteCommand(identity.id, config.keyVerifiedTtlSeconds));
     }
+    const isKind = streaming ? isSseContentType : isJsonContentType;
+    const maxBytes = streaming ? config.maxCachedStreamBytes : config.maxCachedBodyBytes;
+    if (found.cached === null && upstream.body && isStorable(upstream, isKind, maxBytes)) {
+      if (streaming) {
+        const recorder = new StreamRecorder(path, maxBytes);
+        // Registered only once there is an answer to write: work that waits for the end of
+        // the stream would keep this context, and with it the origin request, alive after
+        // the client is gone.
+        responseBody = tapStream(upstream.body, (chunk) => {
+          const text = recorder.push(chunk);
+          if (text !== null) write([answerWrite(text)]);
+        });
+      } else {
+        const buffered = await upstream.arrayBuffer();
+        responseBody = buffered;
+        if (buffered.byteLength <= maxBytes) writes.push(answerWrite(decoder.decode(buffered)));
+      }
+    }
+    if (writes.length) write(writes);
   }
 
   const headers = new Headers(upstream.headers);

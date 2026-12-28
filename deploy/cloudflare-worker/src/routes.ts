@@ -21,7 +21,7 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
 
 const BLOCKED_PATHS: ReadonlySet<string> = new Set(["/metrics"]);
 
-/** Paths whose non-streaming POST answers go into the shared cache. */
+/** Paths whose POST answers go into the shared cache. */
 const CACHEABLE_PATHS: ReadonlySet<string> = new Set(["/generate", "/v1/chat/completions"]);
 
 export function classifyPath(pathname: string): RouteKind {

@@ -98,6 +98,40 @@ export function json(body: unknown, status = 200, headers: Record<string, string
   });
 }
 
+const SSE_HEADERS = { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache" };
+
+/** A finished SSE response, one chunk per item. */
+export function sse(chunks: readonly (string | Uint8Array)[], headers: Record<string, string> = {}): Response {
+  const stream = openSse(headers);
+  for (const chunk of chunks) stream.push(chunk);
+  stream.close();
+  return stream.response;
+}
+
+/** An SSE response the test feeds while it is being read. */
+export function openSse(headers: Record<string, string> = {}) {
+  const encoder = new TextEncoder();
+  const cancelled: unknown[] = [];
+  let controller!: ReadableStreamDefaultController<Uint8Array>;
+  const body = new ReadableStream<Uint8Array>({
+    start(c) {
+      controller = c;
+    },
+    cancel(reason) {
+      cancelled.push(reason);
+    },
+  });
+  return {
+    response: new Response(body, { headers: { ...SSE_HEADERS, ...headers } }),
+    push: (chunk: string | Uint8Array) =>
+      controller.enqueue(typeof chunk === "string" ? encoder.encode(chunk) : chunk),
+    close: () => controller.close(),
+    fail: (error: Error) => controller.error(error),
+    /** One entry for each time the reader cancelled the body. */
+    cancelled,
+  };
+}
+
 /** Never resolves until the request is aborted (simulates a hung origin). */
 export function hang(_call: OriginCall, signal: AbortSignal | null): Promise<Response> {
   return new Promise((_, reject) => {

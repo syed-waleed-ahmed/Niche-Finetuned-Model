@@ -22,8 +22,8 @@ A small language model that answers questions about the
 **Status (2026-11-15): the deployed model is `v2026.11.14-72d6b37`.** It is a LoRA
 fine-tune of Qwen2.5-Coder-1.5B-Instruct, merged and quantized to GGUF. It passed both
 release gates and replaced the previous release, `v2026.11.13-2b04940`, a fine-tune of
-TinyLlama-1.1B-Chat (see [Previous releases](#previous-releases)). In the production
-eval on the held-out set it scores 0.6663 against the previous release's 0.5463. It is
+TinyLlama-1.1B-Chat (see [Previous releases](#previous-releases)), which scored lower in
+the production eval on the held-out set (see [Results](#results-deployed-model)). It is
 still a 1.5B model and often wrong; see [Limitations and risks](#limitations-and-risks).
 
 | Repository on the Hugging Face Hub | Contents |
@@ -255,11 +255,27 @@ Latency is wall-clock time per item. The release gate compares composite scores.
 
 ### Results (deployed model)
 
-Setup: 108 held-out items; backend `llamacpp` (Q4_K_M GGUF); greedy decoding; 256 new
-tokens at most; no retrieval. Both models were scored in the same run of the CI eval
-gate (`.github/workflows/eval.yml`, on a GitHub-hosted runner) for release pull
-request #53. The report is `eval/baseline.md`, and the per-item answers are in
-`eval/baseline.json`.
+Setup: the held-out items; backend `llamacpp` (Q4_K_M GGUF); greedy decoding; 256 new
+tokens at most; no retrieval. The table is generated from `eval/baseline.json`, which
+also has the per-item answers; `eval/baseline.md` has the score of each category.
+
+<!-- scores:begin (generated from eval/baseline.json by scripts/sync_scores.py) -->
+
+| Metric | `v2026.11.14-72d6b37` (deployed) |
+| --- | --- |
+| Held-out questions | 108 |
+| Composite score (`score`) | 0.6663 |
+| Keyword recall (`keyword_recall`) | 0.6852 |
+| Code validity (`code_valid`) | 0.8846 |
+| ROUGE-L (`rouge_l`) | 0.4488 |
+| Latency p50 in seconds (`latency_p50_s`) | 5.725 |
+| Latency p95 in seconds (`latency_p95_s`) | 8.887 |
+
+<!-- scores:end -->
+
+For release pull request #53, this model and the previous release were scored in the same
+run of the CI eval gate (`.github/workflows/eval.yml`, on a GitHub-hosted runner), on 108
+items:
 
 | Metric | `v2026.11.14-72d6b37` (Qwen fine-tune, deployed) | `v2026.11.13-2b04940` (TinyLlama fine-tune, previous release) |
 | --- | --- | --- |
@@ -274,20 +290,20 @@ request #53. The report is `eval/baseline.md`, and the per-item answers are in
 **About one in five answers with code uses an API that does not exist.** `api_valid` was
 added after this run. In the CI gate, with the versions production runs (llama.cpp 0.3.38,
 FastAPI 0.168.4), it is 0.8152 for the deployed model: 17 of 92 answers have a finding. The
-answers stored in `eval/baseline.json`, written with llama.cpp 0.3.36, give 0.75, 23 of 92.
+answers of the run for #53, written with llama.cpp 0.3.36, give 0.75, 23 of 92.
 Examples are `from fastapi import RedirectResponse`,
 `BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The other metrics
-do not see this: 5 of the 49 stored answers with full keyword recall and valid code are
-among the 23. As a control, the same check finds nothing in the 104 reference answers with code and
-the 477 training answers with code.
+do not see this: 5 of the 49 answers of that run with full keyword recall and valid code
+are among the 23. As a control, the same check finds nothing in the 104 reference answers
+with code and the 477 training answers with code.
 
 The composite rises by 0.120, most of it from keyword recall (+0.259): the new model
 names the APIs a question needs far more often, where the TinyLlama fine-tune had not
 improved on its own base model. Code validity and ROUGE-L also rise. The larger model
 is slower: the median item takes 1.3 s longer on the CI runner.
 
-Composite score by category, for categories with at least 5 items. The previous
-release's column is from its own `eval/baseline.json` (in the git history).
+Composite score by category in the report for #53, for categories with at least 5 items.
+The previous release's column is from its own `eval/baseline.json` (in the git history).
 
 | Category | Items | `v2026.11.14-72d6b37` | `v2026.11.13-2b04940` |
 | --- | --- | --- | --- |
@@ -322,7 +338,7 @@ the fine-tune's scores unchanged:
 
 ### Results (previous release, TinyLlama fine-tune)
 
-Same setup, scored in the CI eval gate for release pull request #33:
+Same setup, 108 items, scored in the CI eval gate for release pull request #33:
 
 | Metric | `v2026.11.13-2b04940` (TinyLlama fine-tune) | Base model `base-tinyllama-q4km` |
 | --- | --- | --- |
@@ -447,13 +463,12 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
   `core_http-003` passed a nonexistent `item_field` argument to `Body`, and item
   `async_io-014` called `JSONResponse` with a `text` argument it does not take.
 - **Small, quantized model.** At about 1.5B parameters and 4-bit quantization,
-  quality is limited: the composite score is 0.6663, and keyword recall, the share of
-  the required API names an answer mentions, is 0.6852, so about a third of them are
-  still missing.
+  quality is limited: answers often leave out API names that a correct answer has to
+  mention (`keyword_recall` in the [results](#results-deployed-model)).
 - **Slow on a CPU.** About 7.6 tokens/s on the 2-vCPU Cloud Run instance: two live
-  answers took 14.2 s (104 tokens) and 26.3 s (192 tokens). In the CI eval its median
-  answer took 5.725 s against 4.426 s for the previous, smaller release.
-- **Outdated idioms.** Three of the 108 eval answers in `eval/baseline.json`
+  answers took 14.2 s (104 tokens) and 26.3 s (192 tokens). In the CI eval for #53 its
+  median answer took 5.725 s against 4.426 s for the previous, smaller release.
+- **Outdated idioms.** Three of the 108 answers in the CI eval for #53
   (`async_io-002`, `async_io-015`, `async_io-022`) use `@app.on_event` instead of a
   lifespan handler, which the dataset teaches. The set is small, so other older idioms
   can appear.

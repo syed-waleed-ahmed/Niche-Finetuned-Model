@@ -40,4 +40,3 @@ the evaluation comes first, then what helps the model to be right.
 | Documentation search and the API check as MCP tools | Other assistants could use them, whatever model they run. |
 | The evaluation as a public FastAPI benchmark | There is none that is widely used, as far as we know. |
 | Backup origin | A Hugging Face Space or a small VM behind the edge circuit breaker (configurations exist in `deploy/`). |
-| Scores from one source | The documents repeat them by hand and have drifted before. Generate them from `eval/baseline.json`. |

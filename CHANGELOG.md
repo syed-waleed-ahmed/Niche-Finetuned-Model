@@ -15,6 +15,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Changed
+
+- The scores of the deployed model in the README and the model card are generated from
+  `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
+  release pull request of the training workflow updates them. The other documents link to
+  the model card instead of repeating the numbers.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

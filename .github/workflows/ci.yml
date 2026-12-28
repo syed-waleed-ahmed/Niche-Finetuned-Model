@@ -44,6 +44,8 @@ jobs:
         run: mypy
       - name: Validate dataset (schema, code, duplicates, train/eval leakage)
         run: fastapi-assistant data validate
+      - name: Check that the score tables match eval/baseline.json
+        run: python scripts/sync_scores.py --check
       - name: Test
         run: pytest --cov --cov-report=term-missing:skip-covered --cov-report=xml
       # Coverage goes to Codecov once, from Python 3.12, for the PR comment and

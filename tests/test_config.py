@@ -8,6 +8,7 @@ import types
 from pathlib import Path
 
 import pytest
+from dotenv import dotenv_values
 from pydantic import ValidationError
 
 from fastapi_assistant.api import _init_sentry
@@ -90,10 +91,24 @@ def test_env_example_values_are_valid():
     Settings(_env_file=ENV_EXAMPLE)
 
 
-def test_env_example_names_the_default_base_model():
-    """A copied `.env.example` must not bring back the model of an earlier release."""
-    example = Settings(_env_file=ENV_EXAMPLE)
-    assert example.base_model_name == Settings(_env_file=None).base_model_name
+def test_env_example_values_are_the_defaults(monkeypatch):
+    """Copying `.env.example` must not change a setting: every active value is the default.
+
+    An example value that differs on purpose belongs in a comment there, or in an exception
+    here that gives the reason.
+    """
+    names = [name.lower() for name in dotenv_values(ENV_EXAMPLE)]
+    unknown = sorted(set(names) - set(Settings.model_fields))
+    assert names and not unknown, f"not settings of config.py: {unknown}"
+    for name in names:
+        monkeypatch.delenv(name.upper(), raising=False)  # it would win over the file
+    example, default = Settings(_env_file=ENV_EXAMPLE), Settings(_env_file=None)
+    different = {
+        name.upper(): (getattr(example, name), getattr(default, name))
+        for name in names
+        if getattr(example, name) != getattr(default, name)
+    }
+    assert not different, f"(.env.example, config.py) differ: {different}"
 
 
 @pytest.mark.parametrize("bad", ["abc", "z" * 64, "a" * 63])

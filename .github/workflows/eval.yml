@@ -5,8 +5,13 @@ name: Model eval gate
 # regresses against the model currently on main.
 #
 # * PR that changes the model: both models are scored on the PR's eval set.
-# * PR that changes only prompts/engine/eval code: scored against eval/baseline.json.
+# * PR that changes only another path listed below (prompts, engines, service, retrieval,
+#   settings, eval code, the serving lock, this file): scored against eval/baseline.json.
 # * Called from train.yml with a freshly trained release (artifact "release").
+#
+# The eval asks the engine directly, without retrieval. A change to service.py,
+# retrieval.py or docs_corpus.py starts the gate, but the score does not measure its
+# effect on served answers; for retrieval, run `fastapi-assistant eval --rag`.
 
 on:
   pull_request:
@@ -15,7 +20,13 @@ on:
       - data/fastapi_qa_eval.jsonl
       - src/fastapi_assistant/prompts.py
       - src/fastapi_assistant/engines/**
+      - src/fastapi_assistant/service.py
+      - src/fastapi_assistant/retrieval.py
+      - src/fastapi_assistant/docs_corpus.py
+      - src/fastapi_assistant/config.py
       - src/fastapi_assistant/evaluation.py
+      - requirements/serve.txt
+      - .github/workflows/eval.yml
   workflow_dispatch:
   workflow_call:
     inputs:
@@ -44,9 +55,16 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install (prebuilt CPU llama.cpp wheel when available)
+      # The version comes from the lock the production image installs, so the gate scores
+      # the llama.cpp that production runs. The index has prebuilt CPU wheels; if it lacks
+      # this version, pip builds the same version from source (some minutes, within the
+      # timeout), never another one.
+      # Without a pin in the lock the step fails.
+      - name: Install (llama.cpp as pinned for production)
         run: |
-          pip install -e ".[llamacpp]" \
+          llama_cpp=$(grep -oE '^llama-cpp-python==[0-9A-Za-z.+!]+' requirements/serve.txt)
+          echo "Pinned: $llama_cpp"
+          pip install -e ".[llamacpp]" "$llama_cpp" \
             --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - name: Reference model and baseline
         run: |

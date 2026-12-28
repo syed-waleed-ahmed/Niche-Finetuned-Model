@@ -194,10 +194,12 @@ negotiable:
 4. **Report results honestly.** Paste the eval report produced by the tool. Do not
    round in your favour, drop categories, or quote a subset of items.
 
-Changes to `src/fastapi_assistant/prompts.py`, `src/fastapi_assistant/engines/` or
-`src/fastapi_assistant/evaluation.py` trigger the eval workflow, which scores the
-model against `eval/baseline.json` and fails on a regression of more than 0.02 in
-the composite score.
+Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `docs_corpus.py`,
+`config.py` or `evaluation.py` in `src/fastapi_assistant/`, to `requirements/serve.txt`
+or to the workflow file trigger the eval workflow, which scores the model against
+`eval/baseline.json` and fails on a regression of more than 0.02 in the composite score.
+It scores without retrieval; for a change to retrieval, also run
+`fastapi-assistant eval --rag`.
 
 ## Proposing a model release
 

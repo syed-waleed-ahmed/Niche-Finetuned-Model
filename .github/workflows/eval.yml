@@ -6,7 +6,8 @@ name: Model eval gate
 #
 # * PR that changes the model: both models are scored on the PR's eval set.
 # * PR that changes only another path listed below (prompts, engines, service, retrieval,
-#   settings, eval code, the serving lock, this file): scored against eval/baseline.json.
+#   settings, eval code, the serving lock, this file): scored against eval/baseline.json
+#   of main, or of the PR if it changes the eval set.
 # * Called from train.yml with a freshly trained release (artifact "release").
 #
 # Three jobs, so that the code the model wrote stays away from everything else: `score`
@@ -88,6 +89,11 @@ jobs:
              && git diff --quiet "$base_ref" -- model-release.json 2>/dev/null; then
             echo "::error::The eval set changed but eval/baseline.json did not. Run this workflow on the branch by hand (Actions > Model eval gate > Run workflow) and commit eval-report.json from its artifact as eval/baseline.json; see CONTRIBUTING.md."
             exit 1
+          fi
+          # Scores on other questions do not compare. With a new eval set the reference is
+          # the baseline on this branch, and this run shows whether it can be reproduced.
+          if ! git diff --quiet "$base_ref" -- data/fastapi_qa_eval.jsonl; then
+            cp eval/baseline.json /tmp/baseline.json
           fi
       - if: inputs.release-artifact != ''
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2

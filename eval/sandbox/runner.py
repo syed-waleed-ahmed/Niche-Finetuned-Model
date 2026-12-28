@@ -35,6 +35,7 @@ _NO_SERVER = re.compile(
     r"name resolution|connection refused|network is unreachable|cannot assign requested address",
     re.IGNORECASE,
 )
+_NO_FOLDER = re.compile(r"Directory '.*' does not exist")  # what StaticFiles says
 
 
 def _subclasses(cls: type) -> set[type]:
@@ -80,7 +81,7 @@ def _needs(exc: BaseException) -> str | None:
         return "the network"
     if _NO_SERVER.search(text):  # a database driver has an error class of its own
         return "the network"
-    if isinstance(exc, FileNotFoundError):
+    if isinstance(exc, FileNotFoundError) or _NO_FOLDER.match(text):
         return "a file"
     return None
 
@@ -129,13 +130,22 @@ def _attempt(code: str, context: str) -> None:
         _execute(code)
         return
     except Exception as exc:
-        # An answer may leave out what the question already shows, and the app itself.
         if not _leaves_out(exc):
             raise
-        before = [APP, context] if context else [APP] if getattr(exc, "name", "") == "app" else []
-        if not before:
-            raise
-    _execute("\n\n".join([*before, code]))
+        error = exc
+    # An answer may leave out the app itself, and what the question already shows.
+    before = [APP] if getattr(error, "name", "") == "app" else []
+    for start in [before, [APP, context] if context else []]:
+        if not start:
+            continue
+        try:
+            _execute("\n\n".join([*start, code]))
+            return
+        except Exception as exc:
+            # A mistake says more than another name that is left out.
+            if _leaves_out(error) or not _leaves_out(exc):
+                error = exc
+    raise error
 
 
 def _complete(context: str) -> bool:

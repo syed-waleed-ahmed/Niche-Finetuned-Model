@@ -392,7 +392,8 @@ unset DATABASE_URL
 
 How long a revoked key keeps working:
 
-- each origin instance caches a positive lookup for `KEY_CACHE_TTL_S` (60 s);
+- each origin instance caches a positive lookup for `KEY_CACHE_TTL_S` (60 s), and
+  relies on it for `KEY_CACHE_STALE_S` (300 s) more while Postgres is unreachable;
 - with Upstash, the edge may serve cached answers to that key for up to
   `KEY_VERIFIED_TTL_SECONDS` (300 s).
 

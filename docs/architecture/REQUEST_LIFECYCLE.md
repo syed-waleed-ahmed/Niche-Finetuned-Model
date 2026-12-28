@@ -127,7 +127,7 @@ Middleware order was confirmed by building the app and reading
 | 1. Origin lock | If `ORIGIN_SHARED_SECRET` is set and the path is not `/health`, `/ready` or `/metrics`, the `X-Origin-Secret` header must match (`hmac.compare_digest`), or the response is 403 `{"detail": "Direct origin access is not allowed"}`. | `api.py` `request_context` |
 | 2. Body cap | `receive` is wrapped: a declared length over `MAX_REQUEST_BYTES` (65,536), or a streamed count over it, raises 413 on the first read, before JSON parsing. | `limits.py` |
 | 3. JSON decode | Malformed JSON is a 400 on `/v1/*` (a 422 on `/generate`). | FastAPI, `api.py` `validation_error` |
-| 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. | `auth.py`, `api.py` |
+| 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If Postgres is unreachable, a key it accepted recently still works (`KEY_CACHE_STALE_S`, 300 s) and any other database key gets 503 `store_unavailable`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. | `auth.py`, `api.py` |
 | 5. Schema | Pydantic validation: 1 to 100 messages, each at most 8,000 characters; `max_tokens` 1 to 1,024; `n` must be 1. 400 on `/v1/*`, 422 on `/generate`. | `schemas.py` |
 | 6. Character cap | A last user message over `MAX_INPUT_CHARS` (6,000) is a 400 "The message is too long". | `api.py` `chat_completions` |
 | 7. Retrieval | Only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `retrieve` |
@@ -168,6 +168,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 502 | `upstream_unavailable` | Edge | No origin configured, or every attempt failed at the network level without a timeout on the last one | `index.ts`, `proxy.ts` |
 | 503 | `overloaded` | Origin | No slot within `QUEUE_TIMEOUT_S` | `admission.py`, `api.py` |
 | 503 | `model_not_ready` | Origin | Model failed to load; `Retry-After: 30` | `api.py` `not_ready_error` |
+| 503 | `store_unavailable` | Origin | Postgres is unreachable: a database key cannot be checked, or a rating cannot be stored | `auth.py`, `service.py`, `api.py` |
 | 502, 503, 504 | `upstream_unavailable` | Edge, normalised | The platform in front of the origin answered a non-JSON 5xx | `index.ts` |
 | 504 | `upstream_timeout` | Edge | The last attempt did not return headers within `ORIGIN_TIMEOUT_MS` | `index.ts`, `proxy.ts` |
 

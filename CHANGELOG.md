@@ -27,6 +27,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `docs/ARCHITECTURE.md` gives the effect of retrieval on code validity as the current
   scorer measures it, -0.13, like the README and the model card. It still had -0.14, the
   figure of the earlier scorer.
+- While Postgres is unreachable, a request with a database key and a rating get 503 with
+  `Retry-After` instead of 500, and an accepted key works for up to five minutes more
+  (`KEY_CACHE_STALE_S`). A lookup that times out is not repeated for every request.
 
 ## [2.4.8] - 2026-12-25
 

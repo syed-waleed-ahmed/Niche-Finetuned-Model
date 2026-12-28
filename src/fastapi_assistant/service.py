@@ -28,7 +28,7 @@ from .engines.base import (
 from .metrics import Metrics
 from .prompts import without_oldest_turn
 from .retrieval import Passage, Retriever, format_context
-from .storage import Store, UsageEvent
+from .storage import Feedback, Store, StoreUnavailableError, UsageEvent
 
 log = logging.getLogger(__name__)
 
@@ -36,6 +36,9 @@ log = logging.getLogger(__name__)
 # After a streaming caller disconnects, how long the consumer of the stream gets to end
 # it by itself before the watch stops the engine and releases the slot.
 DISCONNECT_GRACE_S = 1.0
+
+# Retry-After for a rating that could not be stored.
+FEEDBACK_RETRY_S = 10
 
 # Returns once the caller has disconnected.
 ClientGone = Callable[[], Awaitable[None]]
@@ -330,3 +333,28 @@ class AssistantService:
             self.store.record_usage(event)
         except Exception:
             log.exception("Failed to record usage", extra={"request_id": event.request_id})
+
+    def record_feedback(self, feedback: Feedback) -> None:
+        """Persist a rating (blocking).
+
+        Raises:
+            StoreUnavailableError: the database did not take it. Unlike a usage event, a
+                rating is what the caller asked to have stored, so it is told.
+        """
+        if self.store is None:
+            # Without a database the rating is only logged. The comment is free text a
+            # user typed, so only its length goes to the logs.
+            log.info(
+                "feedback rating=%s comment_chars=%d",
+                feedback.rating,
+                len(feedback.comment or ""),
+                extra={"request_id": feedback.request_id},
+            )
+            return
+        try:
+            self.store.record_feedback(feedback)
+        except Exception as exc:
+            log.exception("Failed to record feedback", extra={"request_id": feedback.request_id})
+            raise StoreUnavailableError(
+                "The rating could not be stored right now", FEEDBACK_RETRY_S
+            ) from exc

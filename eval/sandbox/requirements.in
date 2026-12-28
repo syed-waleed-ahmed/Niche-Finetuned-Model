@@ -18,6 +18,7 @@ asyncpg
 psycopg[binary]
 psycopg2-binary
 redis
+requests
 pyjwt
 pwdlib[argon2]
 pytest

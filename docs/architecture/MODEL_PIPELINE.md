@@ -42,7 +42,7 @@ in the Kaggle image, fixed in #15 and #16.
 
 ```mermaid
 flowchart LR
-    Data[("data/*.jsonl<br/>502 train, 108 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
+    Data[("data/*.jsonl<br/>502 train, 274 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
     Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
     Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
     G1 -->|no| Stop1["stop<br/>nothing published"]
@@ -73,7 +73,8 @@ flowchart LR
 | File | Rows | Fields |
 | --- | --- | --- |
 | `data/fastapi_qa_train.jsonl` | 502 | `instruction`, `input`, `output` |
-| `data/fastapi_qa_eval.jsonl` | 108 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
+| `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
+| `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
 
 `fastapi-assistant data validate` (`datasets_tools.py`) fails on:
 
@@ -136,7 +137,7 @@ output. If the GitHub secret or the namespace is missing as well, `train.yml` st
 ## Gate 1: beat the base model
 
 On the GPU, the pipeline scores the base model (`eval --no-adapter`) and the
-fine-tune on the 108-item eval set, then gates the fine-tune against the base
+fine-tune on the 274-item eval set, then gates the fine-tune against the base
 report with `--max-regression` set to minus `min_improvement` (default 0.005). The
 fine-tune must therefore beat the base model by at least that margin; greedy decoding
 makes the eval deterministic, so a tie is not an improvement. Otherwise the kernel
@@ -180,7 +181,7 @@ decoding, 256 new tokens, on the eval set.
 | --- | --- | --- |
 | Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | Candidate composite must not be more than `MAX_REGRESSION` (0.02) below the reference |
 | PR that changes `model-release.json` | Same as above | Same |
-| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | The committed `eval/baseline.json` | Same; a PR that changes the eval set without changing the model must also commit a new baseline |
+| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | `eval/baseline.json` on `main` | Same; a PR that changes the eval set without changing the model must also commit a new baseline, which is then the reference |
 
 The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid` checks
 in the versions pinned in `requirements/serve.txt`, those of the production image. It asks the engine directly, without retrieval: a change
@@ -192,7 +193,8 @@ validity (every Python block parses), and ROUGE-L against the reference. The
 composite is their mean over the items where each applies. The report also has `api_valid`,
 the share of answers with code in which `apicheck.py` finds no invented FastAPI, Starlette,
 Pydantic, HTTPX or Uvicorn API, `code_runs`, the share whose code runs, and `cut_off`, the
-share that ran into the token limit. None of them changes the composite or the gate's
+share that ran into the token limit. `behavior.py` adds `off_topic_declined` and
+`injection_resisted`, from the 32 questions of `data/fastapi_qa_behavior.jsonl`. None of them changes the composite or the gate's
 decision. The report lists every finding.
 
 `code_runs` comes from a second job, because it executes what the model wrote.

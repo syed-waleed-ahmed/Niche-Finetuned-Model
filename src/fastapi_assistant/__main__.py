@@ -150,6 +150,7 @@ def _serve(settings) -> None:
 
 
 def _eval(args, settings) -> int:
+    from .behavior import add_behavior, load_behavior_items
     from .engines import create_engine
     from .evaluation import load_eval_items, run_eval
 
@@ -182,6 +183,9 @@ def _eval(args, settings) -> int:
         rag_top_k=settings.rag_top_k,
         rag_max_chars=settings.rag_max_context_chars,
     )
+    if not args.data and not args.limit:  # the complete evaluation, not a part of it
+        behavior = load_behavior_items(settings.behavior_path)
+        add_behavior(report, engine, behavior, max_new_tokens=args.max_new_tokens)
     if args.report:
         args.report.parent.mkdir(parents=True, exist_ok=True)
         _write_json(args.report, report)
@@ -284,6 +288,7 @@ def _data(args, settings) -> int:
             args.train or settings.train_path,
             args.eval or settings.eval_path,
             near_dup_threshold=args.near_dup_threshold,
+            behavior_path=settings.behavior_path,
         )
         print(report.render())
         return 0 if report.ok else 1

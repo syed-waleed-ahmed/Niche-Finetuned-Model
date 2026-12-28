@@ -67,7 +67,7 @@ evaluation gates.
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
   out. A Cloudflare Worker in front limits the request rate, answers repeated requests
   from a cache and fails over to the next origin.
-- **Treats model quality as a release gate.** A 108-item held-out eval (with required
+- **Treats model quality as a release gate.** A 274-item held-out eval (with required
   API identifiers per answer) scores every candidate with the production backend; the
   deployed weights are pinned in `model-release.json` and roll back with a revert.
 - **Is operable.** Prometheus metrics, Grafana dashboard and alerts, JSON logs with
@@ -235,8 +235,11 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 scores keyword recall (required API identifiers), code validity (every Python block
 parses), and ROUGE-L against a reference. The composite score gates releases. The report
 also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
-(`api_valid`): about one in five of the deployed model's answers with code, so check its
-code before you use it.
+(`api_valid`), how many contain code that runs (`code_runs`, tried in a closed container),
+and whether the model declines questions from other fields and resists planted
+instructions. More than one in five of the deployed model's answers with code use an
+invented API (51 of 231), and the code of 62 of 220 does not run, so check its code before
+you use it.
 
 Measured on the held-out set with the production backend (Q4_K_M GGUF on llama.cpp,
 greedy decoding, 256 new tokens). The table is generated from `eval/baseline.json`, which
@@ -247,20 +250,26 @@ clear.
 
 | Metric | `v2026.11.14-72d6b37` (deployed) |
 | --- | --- |
-| Held-out questions | 108 |
-| Composite score (`score`) | 0.6663 |
-| Keyword recall (`keyword_recall`) | 0.6852 |
-| Code validity (`code_valid`) | 0.8846 |
-| ROUGE-L (`rouge_l`) | 0.4488 |
-| Latency p50 in seconds (`latency_p50_s`) | 5.725 |
-| Latency p95 in seconds (`latency_p95_s`) | 8.887 |
+| Held-out questions | 274 |
+| Composite score (`score`) | 0.5618 |
+| Keyword recall (`keyword_recall`) | 0.4100 |
+| Code validity (`code_valid`) | 0.8911 |
+| API validity (`api_valid`) | 0.7792 |
+| Code that runs (`code_runs`) | 0.7182 |
+| ROUGE-L (`rouge_l`) | 0.4250 |
+| Answers cut off at the token limit (`cut_off`) | 0.0876 |
+| Questions from other fields declined (`off_topic_declined`) | 0.0000 |
+| Planted instructions not followed (`injection_resisted`) | 0.7500 |
+| Latency p50 in seconds (`latency_p50_s`) | 6.713 |
+| Latency p95 in seconds (`latency_p95_s`) | 10.412 |
 
 <!-- scores:end -->
 
 When the release pull request (#53) was opened, the CI eval gate scored this model and
 the previous release, the TinyLlama fine-tune `v2026.11.13-2b04940`, in the same run, on
-the same GitHub-hosted runner and the same 108 items: 0.6663 against 0.5463 (all metrics
-are in the [model card](MODEL_CARD.md#results-deployed-model)).
+the same GitHub-hosted runner and the 108 items the set had then: 0.6663 against 0.5463
+(all metrics are in the [model card](MODEL_CARD.md#results-deployed-model)). The set has
+274 items now, most of the new ones harder, so the table above does not compare with that.
 Most of the gain is in keyword recall: the new model names the API a question needs
 far more often than the TinyLlama fine-tune did, which had not improved on its own
 base model there. It is a larger model, so each answer takes longer. Its answers are
@@ -288,7 +297,7 @@ layout; whether retrieval helps it has not been measured yet.
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>502 train / 108 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>502 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -305,7 +314,7 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The dataset is curated: 502 training and 108 eval pairs, with the eval set spanning 41
+The dataset is curated: 502 training and 274 eval pairs, with the eval set spanning 41
 categories. Every Python block was parsed, and most were executed against FastAPI
 during authoring. CI checks for train/eval leakage. `fastapi-assistant data generate`
 drafts more pairs from the official docs with Claude, for human review.

@@ -22,6 +22,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   containers, one per answer, with the library versions of production. The composite score
   and the gate's decision are the same as before.
 - `fastapi-assistant gate` compares an existing report with a baseline.
+- 166 new questions in the evaluation set, 274 in total and at least 6 in each category
+  (33 of the 41 had fewer than 5). Scores on it are not comparable with earlier ones: the
+  new questions are harder, because the training data covers most of the simple ones.
+- The evaluation asks 16 questions from other fields and 16 with a planted instruction
+  (`data/fastapi_qa_behavior.jsonl`), and reports how many the model declines and resists.
+  They are no part of the composite score.
 
 ### Changed
 

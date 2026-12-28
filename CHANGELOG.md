@@ -54,6 +54,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   accepted as well, and a NUL character, which Postgres cannot store, is a 400.
 - Shutting down stops the running generation and waits for it before the model is freed.
   llama.cpp could still be computing in the memory that was released.
+- `.env.example` trains the seven LoRA modules of the released model. It named four, so a
+  local training run did not reproduce the release.
+- The evaluation gate runs on the llama.cpp version that production pins, and also starts for
+  changes to the settings, the service, retrieval and the serving lock.
+- Cloud Run lets eight requests into an instance (`containerConcurrency`, 4 before), so that a
+  request over the queue gets the service's own 429 at once. The effect is not measured yet.
 
 ### Security
 

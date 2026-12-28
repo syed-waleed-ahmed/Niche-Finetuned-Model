@@ -44,9 +44,16 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-      - name: Install (prebuilt CPU llama.cpp wheel when available)
+      # The version comes from the lock the production image installs, so the gate scores
+      # the llama.cpp that production runs. The index has prebuilt CPU wheels; if it lacks
+      # this version, pip builds the same version from source (some minutes, within the
+      # timeout), never another one.
+      # Without a pin in the lock the step fails.
+      - name: Install (llama.cpp as pinned for production)
         run: |
-          pip install -e ".[llamacpp]" \
+          llama_cpp=$(grep -oE '^llama-cpp-python==[0-9A-Za-z.+!]+' requirements/serve.txt)
+          echo "Pinned: $llama_cpp"
+          pip install -e ".[llamacpp]" "$llama_cpp" \
             --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - name: Reference model and baseline
         run: |

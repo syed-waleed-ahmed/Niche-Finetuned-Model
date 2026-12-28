@@ -30,6 +30,25 @@ describe("canonicalJson", () => {
     expect(await cacheKey("v2", "/generate", { question: "hi", max_new_tokens: 64 })).not.toBe(k1);
     expect(await cacheKey("v1", "/v1/chat/completions", { question: "hi", max_new_tokens: 64 })).not.toBe(k1);
   });
+
+  it("counts every field of the request, known to the edge or not", async () => {
+    const plain = { messages: [{ role: "user", content: "hi" }], stream: true };
+    const variants = [
+      plain,
+      { ...plain, stop: ["\n"] },
+      { ...plain, seed: 7 },
+      { ...plain, stream_options: { include_usage: true } },
+    ];
+    const keys = await Promise.all(variants.map((v) => cacheKey("v1", "/v1/chat/completions", v)));
+    expect(new Set(keys).size).toBe(variants.length);
+  });
+
+  it("gives stream absent, null and false one key, and stream true another", async () => {
+    const plain = await cacheKey("v1", "/generate", { question: "hi" });
+    expect(await cacheKey("v1", "/generate", { question: "hi", stream: false })).toBe(plain);
+    expect(await cacheKey("v1", "/generate", { question: "hi", stream: null })).toBe(plain);
+    expect(await cacheKey("v1", "/generate", { question: "hi", stream: true })).not.toBe(plain);
+  });
 });
 
 describe("parseCacheableBody", () => {
@@ -38,13 +57,28 @@ describe("parseCacheableBody", () => {
     expect(parseCacheableBody(buf('{"question":"q","stream":false}'), 1024)).not.toBeNull();
   });
 
-  it("bypasses streaming, invalid, non-object, empty and oversized bodies", () => {
-    expect(parseCacheableBody(buf('{"question":"q","stream":true}'), 1024)).toBeNull();
+  it("accepts a streaming request", () => {
+    expect(parseCacheableBody(buf('{"question":"q","stream":true}'), 1024)).toEqual({
+      question: "q",
+      stream: true,
+    });
+  });
+
+  it("bypasses invalid, non-object, empty and oversized bodies, and an unclear stream value", () => {
     expect(parseCacheableBody(buf('{"question":"q","stream":"true"}'), 1024)).toBeNull();
+    expect(parseCacheableBody(buf('{"question":"q","stream":0}'), 1024)).toBeNull();
     expect(parseCacheableBody(buf("not json"), 1024)).toBeNull();
     expect(parseCacheableBody(buf("[1,2]"), 1024)).toBeNull();
     expect(parseCacheableBody(null, 1024)).toBeNull();
     expect(parseCacheableBody(buf(`{"question":"${"x".repeat(100)}"}`), 50)).toBeNull();
+  });
+
+  it("bypasses a request for a sampled answer", () => {
+    const cacheable = (temperature: string): boolean =>
+      parseCacheableBody(buf(`{"question":"q","temperature":${temperature}}`), 1024) !== null;
+    expect(["0", "0.0", "null"].filter(cacheable)).toEqual(["0", "0.0", "null"]);
+    // The origin also reads "0.7" and true as numbers, so only a plain zero is safe.
+    expect(["0.1", "2", "1e-9", '"0.7"', "true"].filter(cacheable)).toEqual([]);
   });
 
   it("recognises JSON content types", () => {

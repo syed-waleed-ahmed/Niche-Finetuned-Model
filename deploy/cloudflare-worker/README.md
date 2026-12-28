@@ -6,8 +6,8 @@ Edge layer in front of the FastAPI inference service. Each origin replica runs a
 
 - **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute
   window;
-- serves a **shared answer cache** for non-streaming `POST /generate` and
-  `POST /v1/chat/completions`;
+- serves a **shared answer cache** for `POST /generate` and
+  `POST /v1/chat/completions`, streamed or not;
 - **fails over** across `ORIGINS` in order (Cloud Run first, then backups);
 - **locks the origins**: it adds `X-Origin-Secret`, and origins reject requests without
   it;
@@ -15,7 +15,10 @@ Edge layer in front of the FastAPI inference service. Each origin replica runs a
   hostname.
 
 It fits the Workers free plan: one Upstash pipeline call before the origin, at most
-one after (inside `waitUntil`), and only hashing/small JSON work on the CPU path.
+two after (inside `waitUntil`), and only hashing/small JSON work on the CPU path. The
+exception is a streamed answer that is recorded for the cache: the Worker then runs a
+little code for every chunk, so its CPU time grows with the length of the answer.
+Compare it with the plan's limit (10 ms per request on the free plan) in the dashboard.
 
 ## Request flow
 
@@ -30,10 +33,11 @@ one after (inside `waitUntil`), and only hashing/small JSON work on the CPU path
    `GET` of the cache entry and key marker for cacheable requests.
 4. Over the limit: 429 `{"error": {"message", "type": "rate_limited"}}` with
    `Retry-After`.
-5. Cache hit allowed: answer from Redis (`X-Cache: HIT`).
+5. Cache hit allowed: answer from Redis (`X-Cache: HIT`), as JSON or, for
+   `stream: true`, as an event stream that arrives all at once.
 6. Otherwise forward. Failover on network error, timeout, 429, 502, 503, 504; any other
    status (including 400/401/500) is returned as is. SSE bodies are streamed, never
-   buffered.
+   buffered; one that may be cached is copied while it passes (`src/stream.ts`).
 
 Identity is the first 32 hex chars of SHA-256(API key), or `ip:<CF-Connecting-IP>`;
 the raw key is never logged or stored. Public paths (`/health`, `/ready`, `/docs`,
@@ -55,7 +59,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 | `RATE_LIMIT_PER_MINUTE_ANON` | var | `10` | Requests/minute per IP (anonymous and public paths) |
 | `CACHE_TTL_SECONDS` | var | `86400` | Lifetime of a cached answer |
 | `ORIGIN_TIMEOUT_MS` | var | `150000` | Per-origin wait for response headers before failover. Must exceed the origin's queue plus generation budget (60 s + 60 s on Cloud Run); the code default is `60000` |
-| `MODEL_VERSION` | var | `v1` | Cache namespace; bump to invalidate every cached answer |
+| `MODEL_VERSION` | var | `v1` | Cache namespace, used for nothing else; change it to invalidate every cached answer. Release sets `<model_version>-<first 12 characters of the commit>`, so every deployed commit starts an empty cache |
 | `REQUIRE_API_KEY` | var | `true` | Reject keyless calls to protected paths at the edge. Release sets it to `false` while the repository variable `PUBLIC_DEMO` is on |
 | `KEY_VERIFIED_TTL_SECONDS` | var | `300` | Lifetime of the "origin accepted this key" marker |
 | `MAX_REQUEST_BYTES` | var | `65536` | Largest accepted request body; 413 above it. Matches the origin's cap |
@@ -73,26 +77,39 @@ same fallback applies when Upstash is not configured.
 The cache is shared across users, but only the origin can validate a key. So:
 
 - Cache key: `c:{MODEL_VERSION}:{sha256(path + canonical JSON)}`; canonical JSON sorts
-  object keys recursively, so key order never matters. `stream` must be absent/false.
+  object keys recursively, so key order never matters. Every field counts, except that
+  `stream` absent, null and false are the same. `stream: true` has an entry of its own.
+- A request for a sampled answer (`temperature` above 0) bypasses the cache. Without a
+  `temperature` the origin's default applies.
 - A hit is served only if `kv:{identity}` exists. That marker is written (TTL
   `KEY_VERIFIED_TTL_SECONDS`) only after the origin returned 2xx for that key, so a
   revoked key loses cache access within that TTL. With `REQUIRE_API_KEY=false` hits
   are served to anyone.
-- Only `200` JSON responses up to 64 KB are stored. Error responses never are, and
-  neither is an answer the origin marks `Cache-Control: no-store` because it was cut
-  off.
-- Cache hits are answered at the edge and carry no origin CORS headers.
+- Only `200` responses are stored: JSON up to 64 KB, an event stream up to 256 KB. Error
+  responses never are, and neither is an answer the origin marks
+  `Cache-Control: no-store` because it was cut off.
+- A stream is stored only when it is known to be complete: the origin sent the comment
+  line `: complete`, the text ends with the endpoint's last event (`event: done`, or
+  `data: [DONE]` on `/v1`), and there was no error event. An origin that sends no such
+  line gets no stream cached. Nothing is stored when the client leaves before the end.
+- Cache hits are answered at the edge and carry no origin CORS headers. A request from a
+  page on another origin (its `Origin` header is not the edge's) therefore bypasses the
+  cache; a browser would refuse the hit.
+- An answer is replayed as it was: the `request_id` or completion `id` in it, and a
+  rating that uses it, belong to the request it was generated for. The `X-Request-ID`
+  header is the one of the current request.
 
 ## Upstash command budget per request
 
 | Request | Before origin | After origin | Commands |
 |---|---|---|---|
 | 401 (no key), 404, `/metrics` | none | none | 0 |
-| Public path, preflight, non-cacheable or streaming call | INCR, EXPIRE | none | 2 |
+| Public path, preflight or non-cacheable call | INCR, EXPIRE | none | 2 |
 | Cacheable, HIT | INCR, EXPIRE, GET entry, GET marker | none | 4 |
 | Cacheable, MISS, origin 200 | same 4 | SET entry (+ SET marker if absent) | 5-6 |
 
-Each row is at most two HTTP subrequests to Upstash. At ~4 commands per request the
+Each row is at most two HTTP subrequests to Upstash; a streamed miss takes a third when
+it writes the marker, because its answer is written later. At ~4 commands per request the
 500k/month free tier covers roughly 125k requests/month (~4k/day), well below the
 Workers limit of 100k/day, so Upstash is the quota to watch.
 
@@ -107,7 +124,7 @@ npm run typecheck   # tsc --noEmit, strict
 `fetch` and the Redis client are injected via `createHandler()` in `src/index.ts`, so
 the tests use an in-memory Redis and mocked origins. Source layout: `index.ts`,
 `config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `cache.ts`,
-`upstash.ts`, `proxy.ts`, `http.ts`.
+`stream.ts`, `upstash.ts`, `proxy.ts`, `http.ts`.
 
 The npm scripts call `node ./node_modules/...` directly: Windows `.cmd` shims break
 when the checkout path contains `&`. If `npx` fails for that reason, use
@@ -118,7 +135,7 @@ when the checkout path contains `&`. If `npx` fails for that reason, use
 **In this repository, CI deploys the Worker on every release.** The Release workflow
 (`.github/workflows/release.yml`, job `deploy-edge`) builds `web/`, runs
 `wrangler deploy` with `ORIGINS` from the `EDGE_ORIGINS` repository variable and
-`MODEL_VERSION` from `model-release.json`, uploads `ORIGIN_SHARED_SECRET` (and the
+`MODEL_VERSION` from `model-release.json` and the commit, uploads `ORIGIN_SHARED_SECRET` (and the
 Upstash secrets when they are set), then runs a k6 smoke test through the edge
 (`smoke-edge`). It needs the `CLOUDFLARE_API_TOKEN` secret and the
 `CLOUDFLARE_ACCOUNT_ID` variable.
@@ -144,7 +161,7 @@ The next Release replaces a manual deploy.
 3. Build the web UI (`npm ci && npm run build` in `web/`), then deploy and smoke-test:
 
    ```bash
-   npx wrangler deploy --var ORIGINS:<origin URLs, comma-separated> --var MODEL_VERSION:<model_version>
+   npx wrangler deploy --var ORIGINS:<origin URLs, comma-separated> --var MODEL_VERSION:<model_version>-<commit>
    curl -i https://fastapi-assistant-edge.<your-subdomain>.workers.dev/health
    curl -i -X POST https://fastapi-assistant-edge.<your-subdomain>.workers.dev/generate \
      -H "X-API-Key: $KEY" -H "Content-Type: application/json" -d '{"question":"hi"}'
@@ -152,4 +169,4 @@ The next Release replaces a manual deploy.
 
    Send the second request twice: the repeat should return `X-Cache: HIT`.
 4. Watch logs with `npx wrangler tail` (one JSON line per request) or in the dashboard
-   (observability is enabled). To drop every cached answer, bump `MODEL_VERSION`.
+   (observability is enabled). To drop every cached answer, deploy with another `MODEL_VERSION`.

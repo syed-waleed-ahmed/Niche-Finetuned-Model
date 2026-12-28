@@ -15,7 +15,7 @@ version 2.4.8. What each release changed is in the [changelog](../CHANGELOG.md).
 | Uptime probe | GitHub Actions through the edge (`EDGE_URL` is set): `/health`, plus the authenticated `/v1/models`. Scheduled every 10 minutes, but GitHub skips most scheduled runs: 82 ran in the 30 days to 2026-12-22, 1 to 6 a day |
 | Branch protection | "Protect main" ruleset: pull requests and the core CI and security checks required, no force-push or deletion |
 | Rate limiting | Live and shared across isolates through Upstash Redis (20 per minute per key, 10 per IP for anonymous calls). A per-isolate counter takes over if Upstash fails (`rl_scope: "local"`) |
-| Answer cache | Live (Upstash): an identical deterministic request is answered from the edge, namespaced by `MODEL_VERSION` |
+| Answer cache | Live (Upstash): an identical deterministic request is answered from the edge. From the next release on, complete streamed answers are cached too, requests with a `temperature` above 0 are not, and every deployed commit starts an empty cache |
 | Per-user keys, usage, feedback storage | Live (Neon Postgres, database `fastapi_assistant`): migrations applied; the CI smoke-test key is a database key |
 | Dashboards and alert rules | Live: A Grafana Cloud Metrics Endpoint job scrapes the Cloud Run `/metrics` every minute with `METRICS_TOKEN`; the dashboard (`deploy/grafana/dashboard.json`) and the 7 rules in `deploy/grafana/alerts.yaml` are loaded in the stack as Grafana-managed rules, routed to an email contact point (a test notification was delivered) |
 | Error tracking | Off (no Sentry DSN) |

@@ -86,7 +86,7 @@ and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelle
 | `scan` | After `publish` | Trivy scans the published image twice: once to upload SARIF to code scanning, once with `exit-code: 1` on fixable `CRITICAL,HIGH` (`ignore-unfixed: true`). `/models/rag_index` is skipped because the baked documentation contains an example JWT (F-21). | Fails the release on a fixable HIGH or CRITICAL CVE |
 | `mirror-weights` | `vars.GCP_PROJECT_ID` set | Copies the GGUF pinned in `model-release.json` to the GitHub release `weights-<model version>`, with its NOTICE and licence, unless that release already holds a file with the same SHA-256. | A failure is a warning: the service then downloads from the Hub |
 | `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys, grants `allUsers` the invoker role, then polls `/health` and `/ready` on the new URL. | Smoke: `/ready` must answer 200 |
-| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` from `model-release.json` (the cache namespace) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set (#15). Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
+| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set (#15). Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
 | `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
 
 Both deploy jobs use the `production` GitHub environment.
@@ -166,7 +166,7 @@ with `wrangler secret put`, never in the file.
 
 Release deploys the Worker on every run (F-10, resolved in #15), passing `ORIGINS`,
 `MODEL_VERSION` and `REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live
-Worker and its cache namespace track `main`. A manual `wrangler deploy` is an emergency
+Worker and its cache namespace track `main`: each deployed commit starts an empty cache. A manual `wrangler deploy` is an emergency
 fallback only; it must pass the same vars
 ([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)),
 and the next Release replaces it.

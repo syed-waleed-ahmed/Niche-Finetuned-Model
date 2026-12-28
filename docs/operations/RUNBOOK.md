@@ -201,7 +201,7 @@ The Worker writes one JSON line per request (`event: "request"`):
 | `rl_identity` | `key` (counted per SHA-256 of the API key) or `ip` (anonymous and public paths). Neither the key nor the IP is logged. |
 | `rl_key_id` | Only with `rl_identity: key`: the first 12 hex characters of the SHA-256 of the key that was presented, valid or not. Use it to tell callers apart and to find the key to revoke. For a key you hold, `printf '%s' "$KEY" \| sha256sum \| cut -c1-12` prints the same value. |
 | `rl_scope` | `redis`: the shared Upstash counter. `local`: the per-isolate fallback counter. `local` means Upstash failed for that request; see `redis_error` (for example `upstash pipeline HTTP 401` after a wrong token). |
-| `cache` | `HIT`, `MISS` or `BYPASS`. `null` when the request ended before the cache step (404, 401, 413, edge 429). |
+| `cache` | `HIT`, `MISS` or `BYPASS` (not cacheable: another endpoint, a `temperature` above 0, a page on another origin; or Upstash failed). A stream that stays `MISS` on every repeat was not complete, or its origin does not send the line `: complete`. `null` when the request ended before the cache step (404, 401, 413, edge 429). |
 | `origin_index` | Index in `ORIGINS` of the origin that answered (0 is Cloud Run). `null` when none did. |
 | `attempts` | How many origin fetches were made. |
 | `upstream_failures` | One entry per failed attempt, for example `origin-0: timeout after 150000 ms`, `origin-0: TypeError: ...`, or `origin-0: HTTP 503`. An HTTP status is recorded only when another origin was tried after it. |
@@ -439,8 +439,9 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
 3. A wrong `sha256` makes the new revision fail its startup probe. The deploy fails
    and the previous revision keeps serving (see INCIDENT_RESPONSE.md, "Checksum
    mismatch").
-4. The answer cache is namespaced by `MODEL_VERSION`. Release's `deploy-edge` job sets
-   it on the Worker from `model-release.json`, so no manual step is needed.
+4. The answer cache is namespaced by the Worker's `MODEL_VERSION`. Release's
+   `deploy-edge` job sets it to the model version plus the commit, so every deployed
+   commit starts an empty cache and no manual step is needed.
 5. Verify. `curl -sS "$EDGE_URL/health"` must show the new `model_version`.
 
 ### Deploy the Worker by hand (emergency fallback)
@@ -462,6 +463,7 @@ git switch main && git pull --ff-only
 (cd web && npm ci && npm run build)                  # the Worker serves web/dist
 ORIGINS="$(gh variable get EDGE_ORIGINS)"            # Cloud Run URL; not echoed
 MODEL_VERSION="$("$PY" -c "import json; print(json.load(open('model-release.json'))['model_version'])")"
+MODEL_VERSION="$MODEL_VERSION-$(git rev-parse --short=12 HEAD)"   # cache namespace, as Release sets it
 wr deploy --dry-run --var "ORIGINS:$ORIGINS" --var "MODEL_VERSION:$MODEL_VERSION"
 wr deploy --var "ORIGINS:$ORIGINS" --var "MODEL_VERSION:$MODEL_VERSION" \
   --message "main@$(git rev-parse --short HEAD)"

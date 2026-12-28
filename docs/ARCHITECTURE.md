@@ -149,8 +149,8 @@ sequenceDiagram
     end
 ```
 
-Streaming responses (`stream: true`) bypass the cache and are passed through
-unbuffered. If the client disconnects, a cancellation event stops the engine at the
+Streaming responses (`stream: true`) are passed through unbuffered, and a complete one
+is copied into the cache on the way. If the client disconnects, a cancellation event stops the engine at the
 next token and the slot is released, for streamed and non-streaming requests alike.
 On Cloud Run that needs HTTP/2 to the container
 ([architecture/DECISIONS.md](architecture/DECISIONS.md), ADR-009).
@@ -174,12 +174,19 @@ On Cloud Run that needs HTTP/2 to the container
 
 ## Caching and its safety rule
 
-The edge caches non-streaming answers in Redis for `CACHE_TTL_SECONDS`, keyed by
-`MODEL_VERSION` and the canonical request body, and shared across users (answers do
-not depend on the caller). A shared cache must not become an authentication bypass,
+The edge caches answers in Redis for `CACHE_TTL_SECONDS`, keyed by a namespace and the
+canonical request body, and shared across users (answers do not depend on the caller).
+A streamed answer is stored as the text of its event stream, and only when the origin
+marked it complete. A shared cache must not become an authentication bypass,
 so a hit is served only to a key the origin accepted within the last
-`KEY_VERIFIED_TTL_SECONDS`. Unknown keys always reach the origin. Releasing a new
-model changes `MODEL_VERSION`, which moves the cache namespace.
+`KEY_VERIFIED_TTL_SECONDS`. Unknown keys always reach the origin. A request for a
+sampled answer (`temperature` above 0) and one from a page on another origin bypass the
+cache.
+
+The namespace is the Worker's `MODEL_VERSION`: the model version plus the commit. Every
+deployed commit has its own, so an answer is never older than the prompt, the defaults
+and the documentation index in use. A replayed answer keeps the request id it was generated
+under, so ratings of it are joined to that request.
 
 ## Data model (Postgres)
 

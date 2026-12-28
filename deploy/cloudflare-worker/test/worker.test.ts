@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { cacheKey } from "../src/cache";
 import {
   ABC_KEY_ID,
+  EDGE,
   EPOCH_MINUTE,
   FakeRedis,
   ORIGIN_0,
@@ -235,52 +236,48 @@ describe("shared answer cache", () => {
     expect(redis.store.get(await cacheKey("test-v1", "/v1/chat/completions", chat))).toBe('{"id":"c1"}');
   });
 
+  it("neither serves nor stores an answer sampled at a temperature above 0", async () => {
+    const redis = new FakeRedis();
+    const sampled = { ...QUESTION, temperature: 0.7 };
+    redis.store.set(await generateKey(sampled), JSON.stringify({ answer: "an old sample" }));
+    redis.store.set(`kv:${ABC_KEY_ID}`, "1");
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER) }).fetch, redis });
+    const res = await h.run(post("/generate", sampled, KEY));
+    expect(res.headers.get("x-cache")).toBe("BYPASS");
+    expect(await res.json()).toEqual(ANSWER);
+    await h.ctx.flush();
+    expect(redis.commands.map((c) => c.split(" ")[0])).toEqual(["INCR", "EXPIRE"]);
+  });
+
+  it("bypasses the cache for a page on another origin, whose browser would refuse a hit", async () => {
+    const redis = new FakeRedis();
+    redis.store.set(await generateKey(), JSON.stringify({ answer: "cached" }));
+    redis.store.set(`kv:${ABC_KEY_ID}`, "1");
+    const cors = { "access-control-allow-origin": "*" };
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER, 200, cors) }).fetch, redis });
+    for (const origin of ["https://elsewhere.test", "http://edge.test", "null"]) {
+      const res = await h.run(post("/generate", QUESTION, { ...KEY, origin }));
+      expect(res.headers.get("x-cache")).toBe("BYPASS");
+      expect(res.headers.get("access-control-allow-origin")).toBe("*");
+      expect(await res.json()).toEqual(ANSWER);
+    }
+    await h.ctx.flush();
+    expect(redis.commands.filter((c) => !/^(INCR|EXPIRE) /.test(c))).toEqual([]);
+  });
+
+  it("stores and serves for the edge's own pages, which also send Origin on a POST", async () => {
+    const redis = new FakeRedis();
+    const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json(ANSWER) }).fetch, redis });
+    const own = { ...KEY, origin: EDGE };
+    expect((await h.run(post("/generate", QUESTION, own))).headers.get("x-cache")).toBe("MISS");
+    await h.ctx.flush();
+    expect((await h.run(post("/generate", QUESTION, own))).headers.get("x-cache")).toBe("HIT");
+  });
+
   it("marks non-cacheable requests BYPASS", async () => {
     const h = harness({ fetch: mockFetch({ [ORIGIN_0]: () => json({ ok: true }) }).fetch, redis: new FakeRedis() });
     expect((await h.run(post("/v1/feedback", { rating: 1 }, KEY))).headers.get("x-cache")).toBe("BYPASS");
     expect((await h.run(post("/generate", "not json", KEY))).headers.get("x-cache")).toBe("BYPASS");
-  });
-});
-
-describe("streaming", () => {
-  it("bypasses the cache and passes the SSE body through without buffering", async () => {
-    const redis = new FakeRedis();
-    let push!: (chunk: string) => void;
-    let close!: () => void;
-    const stream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const enc = new TextEncoder();
-        push = (chunk) => controller.enqueue(enc.encode(chunk));
-        close = () => controller.close();
-      },
-    });
-    const origin = mockFetch({
-      [ORIGIN_0]: () => {
-        push("data: first\n\n");
-        return new Response(stream, { headers: { "content-type": "text/event-stream" } });
-      },
-    });
-    const h = harness({ fetch: origin.fetch, redis });
-
-    // The origin stream is still open: a buffering Worker would never resolve here.
-    const res = await Promise.race([
-      h.run(post("/generate", { ...QUESTION, stream: true }, KEY)),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("response was buffered")), 1000)),
-    ]);
-    expect(res.headers.get("x-cache")).toBe("BYPASS");
-    expect(res.headers.get("content-type")).toBe("text/event-stream");
-
-    const reader = res.body!.getReader();
-    const dec = new TextDecoder();
-    expect(dec.decode((await reader.read()).value)).toBe("data: first\n\n");
-    push("data: [DONE]\n\n");
-    close();
-    expect(dec.decode((await reader.read()).value)).toBe("data: [DONE]\n\n");
-    expect((await reader.read()).done).toBe(true);
-
-    await h.ctx.flush();
-    expect(h.ctx.pending).toHaveLength(0);
-    expect(redis.commands.some((c) => c.startsWith("GET"))).toBe(false);
   });
 });
 

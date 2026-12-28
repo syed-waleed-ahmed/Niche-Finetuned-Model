@@ -2,8 +2,14 @@
  * Shared answer cache.
  *
  * Key:   c:{MODEL_VERSION}:{sha256(path + canonical JSON of body)}
- * Value: the origin's 200 JSON body, stored verbatim (no re-serialisation, so a
- *        hit costs no JSON work on the Worker).
+ * Value: the origin's 200 body, stored verbatim (no re-serialisation, so a hit costs
+ *        no JSON work on the Worker): the JSON answer, or for `stream: true`, which has
+ *        a key of its own, the text of the whole event stream (src/stream.ts).
+ *
+ * Only an answer that a repeat of the request should get again is cached: not a sampled
+ * one (temperature above 0), not one that was cut off. It is replayed as it was, so the
+ * `request_id` or completion `id` in it stays that of the request it was generated for.
+ * That is intended: a rating names an answer.
  *
  * The cache is shared across users, so a hit may only be served to a key that
  * the origin has recently accepted: `kv:{identity}` is written with a short TTL
@@ -32,10 +38,35 @@ export function canonicalJson(value: unknown): string {
   return `{${parts.join(",")}}`;
 }
 
-/** True when the request asks for SSE. Anything other than absent/null/false is treated as streaming. */
+/** True when a cacheable request (see `parseCacheableBody`) asks for SSE. */
 export function wantsStream(body: Record<string, unknown>): boolean {
+  return body["stream"] === true;
+}
+
+/** False for a `stream` value that only the origin can interpret, such as `"false"`. */
+function isStreamFlagClear(body: Record<string, unknown>): boolean {
   const s = body["stream"];
-  return !(s === undefined || s === null || s === false);
+  return s === undefined || s === null || typeof s === "boolean";
+}
+
+/**
+ * True when the answer is sampled, so that a repeat is meant to differ. Only an absent
+ * temperature (the server default) or a plain 0 is not: the origin also accepts a
+ * number as a string, and `true` as 1.
+ */
+function wantsSampling(body: Record<string, unknown>): boolean {
+  const t = body["temperature"];
+  return !(t === undefined || t === null || t === 0);
+}
+
+/**
+ * True for a browser request from a page on another origin. A hit carries no CORS
+ * headers (only the origin knows them), so that browser would refuse it. The edge's own
+ * pages send `Origin` on a POST too, with the edge's origin in it.
+ */
+export function isCrossOrigin(headers: Headers, edgeOrigin: string): boolean {
+  const origin = headers.get("origin");
+  return origin !== null && origin !== edgeOrigin;
 }
 
 const decoder = new TextDecoder();
@@ -57,15 +88,18 @@ export function parseCacheableBody(
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const obj = parsed as Record<string, unknown>;
-  return wantsStream(obj) ? null : obj;
+  return isStreamFlagClear(obj) && !wantsSampling(obj) ? obj : null;
 }
 
+/** `stream` absent, null and false ask for the same answer, so they share one key. */
 export async function cacheKey(
   modelVersion: string,
   pathname: string,
   body: Record<string, unknown>,
 ): Promise<string> {
-  return `c:${modelVersion}:${await sha256Hex(pathname + canonicalJson(body))}`;
+  const { stream: _, ...rest } = body;
+  const canonical = canonicalJson(wantsStream(body) ? body : rest);
+  return `c:${modelVersion}:${await sha256Hex(pathname + canonical)}`;
 }
 
 export function keyMarker(identityId: string): string {
@@ -80,8 +114,15 @@ export function markerWriteCommand(identityId: string, ttlSeconds: number): Redi
   return ["SET", keyMarker(identityId), "1", "EX", String(ttlSeconds)];
 }
 
+function mimeType(contentType: string | null): string {
+  return contentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+}
+
 export function isJsonContentType(contentType: string | null): boolean {
-  if (!contentType) return false;
-  const mime = contentType.split(";")[0]?.trim().toLowerCase() ?? "";
+  const mime = mimeType(contentType);
   return mime === "application/json" || mime.endsWith("+json");
+}
+
+export function isSseContentType(contentType: string | null): boolean {
+  return mimeType(contentType) === "text/event-stream";
 }

@@ -36,8 +36,10 @@ export interface Config {
   modelVersion: string;
   requireApiKey: boolean;
   keyVerifiedTtlSeconds: number;
-  /** Largest origin response body (bytes) written to the shared cache. */
+  /** Largest JSON answer (bytes) written to the shared cache. */
   maxCachedBodyBytes: number;
+  /** The same for a streamed answer: SSE framing takes about 200 bytes per token on /v1. */
+  maxCachedStreamBytes: number;
   /** Largest request body (bytes) that is parsed and hashed for a cache lookup. */
   maxCacheableRequestBytes: number;
   /** Timeout for the Upstash REST call; Redis must never stall a request for long. */
@@ -55,6 +57,7 @@ export const DEFAULTS = {
   REQUIRE_API_KEY: true,
   KEY_VERIFIED_TTL_SECONDS: 300,
   MAX_CACHED_BODY_BYTES: 64 * 1024,
+  MAX_CACHED_STREAM_BYTES: 256 * 1024,
   MAX_CACHEABLE_REQUEST_BYTES: 64 * 1024,
   REDIS_TIMEOUT_MS: 2_000,
   MAX_REQUEST_BYTES: 64 * 1024,
@@ -115,6 +118,7 @@ export function loadConfig(env: Env): Config {
       DEFAULTS.KEY_VERIFIED_TTL_SECONDS,
     ),
     maxCachedBodyBytes: DEFAULTS.MAX_CACHED_BODY_BYTES,
+    maxCachedStreamBytes: DEFAULTS.MAX_CACHED_STREAM_BYTES,
     maxCacheableRequestBytes: DEFAULTS.MAX_CACHEABLE_REQUEST_BYTES,
     redisTimeoutMs: DEFAULTS.REDIS_TIMEOUT_MS,
     maxRequestBytes: positiveInt(env.MAX_REQUEST_BYTES, DEFAULTS.MAX_REQUEST_BYTES),

@@ -103,7 +103,8 @@ flowchart LR
 | `src/body.ts` | Buffers the request body once, capped at `MAX_REQUEST_BYTES` (64 KiB). Checks the declared length first, then counts streamed bytes. |
 | `src/ratelimit.ts` | Fixed one-minute window: `INCR` plus `EXPIRE 70` on Redis, or `LocalRateLimiter` (per isolate, at most 10,000 identities) when Upstash is absent or fails. |
 | `src/upstash.ts` | Minimal Upstash REST client: one `/pipeline` HTTP call per use, 2 s timeout (`REDIS_TIMEOUT_MS`). |
-| `src/cache.ts` | Shared answer cache keyed by `MODEL_VERSION` and the SHA-256 of path plus canonical JSON body. Verified-key marker `kv:<identity>`. |
+| `src/cache.ts` | Shared answer cache keyed by `MODEL_VERSION` and the SHA-256 of path plus canonical JSON body. Verified-key marker `kv:<identity>`. Decides which requests may use the cache. |
+| `src/stream.ts` | Passes a streamed answer on chunk by chunk while recording it, and says when it is complete and may be cached. |
 | `src/proxy.ts` | Builds forwarded headers (strips hop-by-hop, `cf-*` and client-supplied `x-origin-secret`; sets the real secret, `x-request-id`, `x-forwarded-for`). Ordered failover across `ORIGINS`, per-isolate `CircuitBreaker`, `Location` rewrite. |
 | `src/http.ts` | Edge error envelope `{"error": {"message", "type"}}`, `X-Content-Type-Options: nosniff`, strips `x-cloud-trace-context`, `server`, `via`, `alt-svc` from origin responses. |
 | `src/config.ts` | Parses `[vars]` and secrets with defaults (`DEFAULTS`). |

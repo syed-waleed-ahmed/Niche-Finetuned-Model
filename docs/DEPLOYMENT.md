@@ -16,7 +16,7 @@ Allowances as published in November 2026; check each provider before relying on 
 | Primary origin | Google Cloud Run | 180k vCPU-s, 360k GiB-s, 2M requests per month (request-based billing) | CPU time per uncached answer (no monthly answer count is claimed without a load test; see audit/PERFORMANCE_BASELINE.md) |
 | Image storage | Artifact Registry | 0.5 GB | one amd64 image (cleanup policy keeps two) |
 | Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total (halved in 2026) | one VM |
-| Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | about 1 ms CPU per request |
+| Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | about 1 ms CPU per request; more for a streamed answer that is recorded for the cache, in proportion to its length |
 | Cache and rate limits | Upstash Redis | about 500k commands/month | 3-5 commands per request |
 | Database | Neon Postgres | 0.5-1 GB storage, compute scales to zero | keys, usage, feedback, optional pgvector index |
 | Metrics and logs | Grafana Cloud | 10k active series, 50 GB logs, 14-day retention | about 150 series |
@@ -213,10 +213,10 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
    workflow with `publish_only: true` to reuse that run's output instead of training
    again.
 3. Review the eval table in the PR and merge. Release redeploys Cloud Run and the
-   Worker; the edge job also bumps the Worker's cache namespace (`MODEL_VERSION`).
+   Worker; the edge job also moves the Worker's cache namespace (`MODEL_VERSION`).
    The edge job runs only when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are
    set (both are set for this repository); without them, redeploy the Worker by hand
-   with `--var ORIGINS:<origins> --var MODEL_VERSION:<new version>`.
+   with `--var ORIGINS:<origins> --var MODEL_VERSION:<new version>-<commit>`.
 
 ## Runbook
 

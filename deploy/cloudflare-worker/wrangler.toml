@@ -44,7 +44,9 @@ CACHE_TTL_SECONDS = "86400"
 # returns 504 while the origin keeps generating for nobody. A dead origin still
 # fails fast: connection errors fail over at once, and the circuit breaker skips it.
 ORIGIN_TIMEOUT_MS = "150000"
-# Cache namespace: bump after retraining or changing generation defaults.
+# Cache namespace, used for nothing else. Change it with anything that changes the
+# answers: the model, the prompt, a generation default, the documentation index. CI
+# passes the model version plus the commit (`--var MODEL_VERSION:...`).
 MODEL_VERSION = "v1"
 # "true": /generate and /v1/* need X-API-Key or Authorization: Bearer at the edge.
 REQUIRE_API_KEY = "true"

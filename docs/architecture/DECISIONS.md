@@ -178,6 +178,12 @@ The web UI is served from the same Worker as static assets.
 - The edge has no key store, so the origin remains the authority on key validity.
   A cache hit is served only to a key the origin accepted within 300 s
   (`src/cache.ts`).
+- Streamed answers are cached too, because the web UI streams by default. The Worker
+  copies the stream itself instead of using `tee()`, which in a local test with
+  `workerd` delivered the answer in one piece. The copy costs a little CPU time for
+  every chunk.
+- Only the origin knows whether a stream is complete, so it marks one that is
+  (`: complete`). Without the mark nothing is stored.
 - One hostname serves the UI and the API, so the UI makes same-origin calls.
 - Failover and the circuit breaker are unit-tested but have not run in production,
   because only one origin is configured (F-11).

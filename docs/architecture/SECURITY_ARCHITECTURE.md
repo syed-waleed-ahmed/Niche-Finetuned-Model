@@ -125,7 +125,7 @@ Each limit stops a class of abuse before it reaches the expensive step.
 | Rate limit | 20 per minute per key, 10 per minute per IP | Edge, Redis or per isolate | `src/ratelimit.ts` |
 | Schema | Up to 100 messages of up to 8,000 characters; `max_tokens` up to 1,024; question up to 4,000 characters | Origin | `schemas.py` |
 | Conversation | The last 6 messages, at most 6,000 characters (`MAX_INPUT_CHARS`); older ones are left out, and a single question over the limit is refused | Origin | `api.py`, `prompts.py` |
-| System prompt | Client system messages are dropped; the service's own prompt is always used | Origin | `prompts.py` `normalize_chat` |
+| System prompt | Client system messages are dropped; the service's own prompt is always used. Chat-template control tokens in the text are neutralized, so it cannot open a system turn | Origin | `prompts.py` `normalize_chat`, `neutralize_markers` |
 | Prompt tokens | Must leave 16 tokens of the 2,048-token context; answer clamped to the room left | Origin, before admission | `engines/base.py` `fit` |
 | Concurrency | 1 generation per instance, 3 waiting, 60 s queue timeout | Origin | `admission.py`, `service.yaml` |
 | Generation time | 60 s per generation on Cloud Run (120 s default), checked per token; queue plus generation stays under the edge's 150 s timeout | Origin | `engines/base.py` `Deadline`, `service.yaml` |

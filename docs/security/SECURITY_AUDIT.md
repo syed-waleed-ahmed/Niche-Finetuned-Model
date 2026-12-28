@@ -305,8 +305,9 @@ No third-party or user-controlled document is retrieved, so indirect prompt inje
 through retrieval needs a change to the FastAPI docs at a pinned tag and a rebuild.
 
 **What injection can and cannot do.** A user can steer the answer, including by
-supplying fabricated `assistant` turns on `/v1/chat/completions`, or by including
-chat-template role markers in their text. The model has no tools, functions, network,
+supplying fabricated `assistant` turns on `/v1/chat/completions`. Chat-template control
+tokens in the text (`<|im_start|>`) are neutralized (`prompts.neutralize_markers`), so
+the text cannot open a system turn of its own. The model has no tools, functions, network,
 file or database access. Injection can therefore only change the text returned to the
 same user, or, with the shared cache, to someone who sends a byte-identical request.
 

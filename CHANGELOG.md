@@ -41,6 +41,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - Shutting down stops the running generation and waits for it before the model is freed.
   llama.cpp could still be computing in the memory that was released.
 
+### Security
+
+- Chat-template control tokens in a question, a chat message or retrieved text
+  (`<|im_start|>`) are neutralized. Typed into a question, they opened a real system turn,
+  although the service promises to use only its own system prompt. Prompts without them,
+  which includes all training and evaluation data, are unchanged.
+
 ## [2.4.8] - 2026-12-25
 
 ### Added

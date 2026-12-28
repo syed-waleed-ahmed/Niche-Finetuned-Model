@@ -9,6 +9,7 @@ alignment is preserved instead of inventing a bespoke prompt format.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping, Sequence
 from typing import TYPE_CHECKING, cast
 
@@ -37,16 +38,31 @@ STOP_SEQUENCES: tuple[str, ...] = (
 )
 
 
+# How these chat templates write a control token: <|im_start|>, <|endoftext|>, ...
+_CONTROL_TOKEN = re.compile(r"<\|([^\s<>|]+)\|>")
+
+
+def neutralize_markers(text: str) -> str:
+    """Make control tokens in ``text`` ordinary text: ``<|im_end|>`` -> ``<| im_end |>``.
+
+    The template is applied to the messages first and tokenized afterwards, and by then a
+    marker that somebody typed is the same token as one of the template. It would end the
+    user's turn and could open a second system turn.
+    """
+    return _CONTROL_TOKEN.sub(r"<| \1 |>", text)
+
+
 def format_user_content(question: str, context: str | None = None) -> str:
     """Render a user turn, optionally followed by a context block.
 
     This is the single definition of how context (a code snippet from the dataset's
-    ``input`` field, or retrieved documentation) is attached to a question.
+    ``input`` field, or retrieved documentation) is attached to a question. Control
+    tokens in either are neutralized.
     """
     content = question.strip()
     if context and context.strip():
         content = f"{content}\n\n{CONTEXT_HEADER}\n{context.strip()}"
-    return content
+    return neutralize_markers(content)
 
 
 def build_messages(question: str, context: str | None = None) -> list[dict[str, str]]:
@@ -88,7 +104,8 @@ def normalize_chat(
     """Turn a client-supplied conversation into the trained format.
 
     * The service's own system prompt is always used; client system messages are
-      dropped, since the model was trained with exactly one system prompt.
+      dropped, since the model was trained with exactly one system prompt. Control
+      tokens in the turns are neutralized, so that none can open another system turn.
     * Only the most recent ``max_turns`` user/assistant messages are kept, and of
       these the oldest are left out while all together exceed ``max_chars``. The last
       user message is always kept.
@@ -99,7 +116,7 @@ def normalize_chat(
         ValueError: if the conversation does not end with a user message.
     """
     turns = [
-        {"role": m["role"], "content": str(m.get("content") or "")}
+        {"role": m["role"], "content": neutralize_markers(str(m.get("content") or ""))}
         for m in messages
         if m.get("role") in ("user", "assistant")
     ][-max_turns:]

@@ -35,6 +35,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - In the web UI the last question can be edited and its answer generated again; the earlier
   versions stay. A details panel shows an answer's sources, its run (tokens, times, cache,
   request id) and the same request as code. There are keyboard shortcuts.
+- Each release asks the example questions of the web UI once, so that the edge answers them from
+  its cache when a visitor clicks one.
 
 ### Changed
 

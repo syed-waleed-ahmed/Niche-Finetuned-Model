@@ -112,7 +112,8 @@ network errors.
 ```text
 src/
   App.tsx            puts the panels, the dialogs and the shortcuts together
-  examples.ts        EXAMPLES, the questions offered in a new chat
+  examples.ts        EXAMPLES, the questions offered in a new chat; the release job also
+                     asks them to fill the edge cache (scripts/warm-cache.ts)
   links.ts           the docs site and the GitHub repository
   api/types.ts       request/response types mirroring schemas.py
   api/requests.ts    generateRequest and chatRequest: the exact bodies this page sends

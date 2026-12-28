@@ -3,23 +3,20 @@
  * limits (`schemas.py`), so the UI never sends a value the API would reject.
  */
 
-import type { EndpointMode } from "../api/snippets";
+import { DEFAULT_ANSWER_SETTINGS, type AnswerSettings } from "../api/requests";
 import { safeStorage } from "./storage";
 
-export interface Settings {
+export interface Settings extends AnswerSettings {
   apiKey: string;
   /** "" means same origin. Anything else must be an absolute http(s) URL. */
   baseUrl: string;
-  mode: EndpointMode;
-  stream: boolean;
-  temperature: number;
-  topP: number;
-  maxNewTokens: number;
-  /** null: let the server decide (its RAG_ENABLED default). */
-  useRetrieval: boolean | null;
 }
 
 export const STORAGE_KEY = "fastapi-assistant.settings.v1";
+/** Written with the settings, so that a change of defaults is applied only once. */
+const VERSION = 2;
+/** The default temperature before version 2, saved for everyone who opened the page. */
+const OLD_DEFAULT_TEMPERATURE = 0.2;
 
 export const LIMITS = {
   temperature: { min: 0, max: 2, step: 0.1 },
@@ -31,13 +28,14 @@ export const LIMITS = {
 export const DEFAULT_SETTINGS: Settings = {
   apiKey: "",
   baseUrl: "",
-  mode: "generate",
-  stream: true,
-  temperature: 0.2,
-  topP: 0.9,
-  maxNewTokens: 256,
-  useRetrieval: null,
+  ...DEFAULT_ANSWER_SETTINGS,
 };
+
+/** Only the settings that belong to a request; the key and the address stay out. */
+export function answerSettings(settings: Settings): AnswerSettings {
+  const { mode, stream, temperature, topP, maxNewTokens, useRetrieval } = settings;
+  return { mode, stream, temperature, topP, maxNewTokens, useRetrieval };
+}
 
 function clamp(value: unknown, min: number, max: number, fallback: number): number {
   const n = typeof value === "number" ? value : Number(value);
@@ -76,7 +74,15 @@ export function loadSettings(storage: Storage | null = safeStorage()): Settings 
   if (!storage) return { ...DEFAULT_SETTINGS };
   try {
     const raw = storage.getItem(STORAGE_KEY);
-    return raw ? sanitizeSettings(JSON.parse(raw)) : { ...DEFAULT_SETTINGS };
+    if (!raw) return { ...DEFAULT_SETTINGS };
+    const saved: unknown = JSON.parse(raw);
+    const settings = sanitizeSettings(saved);
+    const version = (saved as { version?: unknown } | null)?.version;
+    // An untouched old default follows the new one; any other value was chosen.
+    if (version === undefined && settings.temperature === OLD_DEFAULT_TEMPERATURE) {
+      settings.temperature = DEFAULT_SETTINGS.temperature;
+    }
+    return settings;
   } catch {
     return { ...DEFAULT_SETTINGS };
   }
@@ -85,7 +91,7 @@ export function loadSettings(storage: Storage | null = safeStorage()): Settings 
 export function saveSettings(settings: Settings, storage: Storage | null = safeStorage()): void {
   if (!storage) return;
   try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    storage.setItem(STORAGE_KEY, JSON.stringify({ version: VERSION, ...settings }));
   } catch {
     // Private mode or quota exceeded: settings simply do not persist.
   }

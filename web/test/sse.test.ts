@@ -42,6 +42,18 @@ describe("SseParser", () => {
     expect(events).toEqual([{ event: null, data: "first\nsecond" }]);
   });
 
+  it("skips the comment that marks a complete stream before its last event", () => {
+    const parser = new SseParser();
+    expect(parser.push("event: token\ndata: a\n\n: complete\n\nevent: done\ndata: {}\n\n")).toEqual([
+      { event: "token", data: "a" },
+      { event: "done", data: "{}" },
+    ]);
+    expect(parser.push("data: x\n\n: complete\n\ndata: [DONE]\n\n")).toEqual([
+      { event: null, data: "x" },
+      { event: null, data: "[DONE]" },
+    ]);
+  });
+
   it("emits data-only events (OpenAI style) and flushes a trailing event", () => {
     const parser = new SseParser();
     expect(parser.push("data: {}\n\ndata: [DONE]")).toEqual([{ event: null, data: "{}" }]);

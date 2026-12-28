@@ -12,7 +12,7 @@ the baseline findings (F-01 to F-21) are in
 flowchart LR
     subgraph Internet["Untrusted: Internet"]
         Client["API clients"]
-        Browser["Browser running the web UI<br/>API key in localStorage"]
+        Browser["Browser running the web UI<br/>API key and chats in localStorage"]
         Direct["Direct callers of the<br/>Cloud Run URL"]
     end
 
@@ -110,9 +110,11 @@ open.
 | Web UI headers | CSP `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: ...; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` | `web/public/_headers` |
 | Markdown rendering | `react-markdown` without a raw-HTML plugin, so model output cannot inject markup; `img-src` blocks remote images (tracking pixels) | `web/src/components/Markdown.tsx`, `web/public/_headers` |
 
-The UI keeps the API key in `localStorage` (`web/src/state/settings.ts`). A script
-injected into the page could read it; the CSP (`script-src 'self'`, no inline
-script) and escaped Markdown are what prevent such a script.
+The UI keeps the API key and the chats in `localStorage` (`web/src/state/settings.ts`,
+`web/src/state/chatStorage.ts`), under separate keys: the API key is never written into a
+chat, an export or a code snippet. A script injected into the page could read both; the
+CSP (`script-src 'self'`, no inline script) and escaped Markdown are what prevent such a
+script.
 
 ## Input and resource limits
 

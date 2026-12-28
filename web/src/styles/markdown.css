@@ -1,0 +1,288 @@
+/* The Markdown of an answer. */
+.md {
+  color: var(--fg);
+}
+
+.md--plain {
+  max-width: var(--measure);
+  white-space: pre-wrap;
+}
+
+.md > :first-child {
+  margin-top: 0;
+}
+
+.md > :last-child {
+  margin-bottom: 0;
+}
+
+.md p,
+.md > ul,
+.md > ol,
+.md blockquote {
+  max-width: var(--measure);
+  margin: 0 0 14px;
+}
+
+.md ul,
+.md ol {
+  padding-left: 1.4em;
+  list-style: disc;
+}
+
+.md ol {
+  list-style: decimal;
+}
+
+.md li + li {
+  margin-top: 4px;
+}
+
+.md li > p {
+  margin: 0;
+}
+
+.md li::marker {
+  color: var(--fg-muted);
+}
+
+.md h3,
+.md h4,
+.md h5 {
+  margin: 22px 0 8px;
+  font-size: 16px;
+  font-weight: 650;
+  line-height: 1.35;
+}
+
+.md h3 {
+  font-size: 17px;
+}
+
+.md h5 {
+  font-size: 15px;
+}
+
+.md blockquote {
+  padding-left: 16px;
+  border-left: 1px solid var(--control-border);
+  color: var(--fg-muted);
+}
+
+.md hr {
+  margin: 20px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+}
+
+.md :not(pre) > code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: var(--inline-code);
+  font-family: var(--mono);
+  font-size: 0.9em;
+}
+
+.md table {
+  display: block;
+  max-width: 100%;
+  margin: 0 0 14px;
+  overflow-x: auto;
+  border-collapse: collapse;
+  font-size: 15px;
+}
+
+.md th,
+.md td {
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  /* A table that is too wide scrolls: words are not broken to make it fit. */
+  overflow-wrap: normal;
+  text-align: left;
+  vertical-align: top;
+}
+
+.md th {
+  border-bottom-color: var(--control-border);
+  font-weight: 650;
+}
+
+/* The code well: deep petrol in both themes. */
+.codeblock {
+  --focus: var(--well-focus);
+  margin: 16px 0;
+  overflow: hidden;
+  border: 1px solid var(--well-border);
+  border-radius: 8px;
+  background: var(--well);
+  color: var(--well-fg);
+}
+
+.codeblock ::selection {
+  background: color-mix(in srgb, var(--well-focus) 32%, transparent);
+}
+
+.codeblock__bar {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  padding: 3px 4px 3px 14px;
+  border-bottom: 1px solid var(--well-line);
+}
+
+.codeblock__lang {
+  flex: none;
+  color: var(--well-faint);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* On a phone the path operations need the room, and they already say that it is Python. */
+@media (max-width: 559.98px) {
+  .codeblock__lang:has(+ .codeblock__routes) {
+    display: none;
+  }
+}
+
+.codeblock__actions {
+  display: flex;
+  flex: none;
+  margin-left: auto;
+}
+
+/* The path operations the code declares, named as /docs names them: method, then path.
+   The method takes the decorator's warm colour, so the label and the line it comes from
+   read as one. (Two classes deep to outrank the Markdown list rules.) */
+.codeblock__bar .codeblock__routes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.codeblock__routes > .route {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.route__method {
+  color: var(--hl-meta);
+  font-weight: 650;
+}
+
+.route__path {
+  overflow: hidden;
+  color: var(--well-fg);
+  text-overflow: ellipsis;
+}
+
+.codeblock__routes > .route--more {
+  color: var(--well-faint);
+  font-family: var(--font);
+}
+
+.codeblock .btn--quiet {
+  color: var(--well-faint);
+}
+
+.codeblock .btn--quiet:hover:not(:disabled),
+.codeblock .btn--active {
+  background: var(--well-hover);
+  color: var(--well-fg);
+}
+
+.md pre {
+  margin: 0;
+  padding: 12px 14px 14px;
+  overflow-x: auto;
+  font-family: var(--mono);
+  font-size: 14px;
+  line-height: 1.6;
+  tab-size: 4;
+  scrollbar-color: var(--well-faint) transparent;
+  scrollbar-width: thin;
+}
+
+.md pre:focus-visible {
+  outline-offset: -2px;
+}
+
+.md pre.wrap {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.md pre code {
+  font: inherit;
+}
+
+.hljs-keyword,
+.hljs-selector-tag,
+.hljs-doctag,
+.hljs-section,
+.hljs-name,
+.hljs-tag,
+.hljs-variable.language_ {
+  color: var(--hl-keyword);
+}
+
+.hljs-string,
+.hljs-regexp,
+.hljs-template-tag,
+.hljs-meta .hljs-string {
+  color: var(--hl-string);
+}
+
+.hljs-number,
+.hljs-literal,
+.hljs-symbol,
+.hljs-bullet,
+.hljs-deletion {
+  color: var(--hl-number);
+}
+
+/* Decorators: in FastAPI answers these are the path operations. */
+.hljs-meta {
+  color: var(--hl-meta);
+  font-weight: 600;
+}
+
+.hljs-title,
+.hljs-title.function_ {
+  color: var(--hl-title);
+  font-weight: 600;
+}
+
+.hljs-title.class_,
+.hljs-type,
+.hljs-built_in,
+.hljs-attr,
+.hljs-attribute,
+.hljs-property,
+.hljs-addition {
+  color: var(--hl-type);
+  font-weight: 400;
+}
+
+.hljs-comment,
+.hljs-quote {
+  color: var(--hl-comment);
+}
+
+.hljs-emphasis {
+  font-style: italic;
+}
+
+.hljs-strong {
+  font-weight: 700;
+}

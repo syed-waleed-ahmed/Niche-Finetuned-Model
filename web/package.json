@@ -2,7 +2,7 @@
   "name": "fastapi-assistant-web",
   "version": "0.1.0",
   "private": true,
-  "description": "Browser playground for the FastAPI Niche Assistant: streaming answers, cited sources, token usage, back-pressure and feedback, served as static assets by the edge Worker.",
+  "description": "Browser workspace of the FastAPI Niche Assistant: chats kept in the browser, streaming answers, cited sources, run details and feedback, served as static assets by the edge Worker.",
   "type": "module",
   "scripts": {
     "dev": "node ./node_modules/vite/bin/vite.js",

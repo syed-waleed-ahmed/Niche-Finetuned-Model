@@ -4,14 +4,13 @@ import {
   ApiError,
   askChat,
   askNative,
-  chatMessagesFrom,
   getHealth,
   joinUrl,
   retryAfterSeconds,
   sendFeedback,
   type AnswerEvent,
 } from "../src/api/client";
-import { json, sse } from "./helpers";
+import { doneEvent, json, sse, tokenEvent } from "./helpers";
 
 const config = { baseUrl: "", apiKey: "fa_test" };
 
@@ -43,19 +42,6 @@ describe("helpers", () => {
     const now = Date.UTC(2026, 0, 1, 0, 0, 0);
     const later = new Date(now + 30_000).toUTCString();
     expect(retryAfterSeconds(new Headers({ "retry-after": later }), () => now)).toBe(30);
-  });
-
-  it("filters empty turns when building /v1 messages", () => {
-    expect(
-      chatMessagesFrom([
-        { role: "user", content: "a" },
-        { role: "assistant", content: "  " },
-        { role: "user", content: "b" },
-      ]),
-    ).toEqual([
-      { role: "user", content: "a" },
-      { role: "user", content: "b" },
-    ]);
   });
 });
 
@@ -161,6 +147,15 @@ describe("askNative", () => {
     expect(error.message).toContain("loading");
   });
 
+  it("replays a cached stream with the id of the recorded answer", async () => {
+    mockFetch(
+      sse([tokenEvent("cached"), ": complete\n\n", doneEvent("orig")], { "x-cache": "HIT", "x-request-id": "edge" }),
+    );
+    const events = await collect(askNative(config, { question: "q", stream: true }));
+    expect(events.map((e) => e.kind)).toEqual(["meta", "delta", "done"]);
+    expect(events.at(-1)).toMatchObject({ requestId: "orig" });
+  });
+
   it("fails when the stream ends without a done event", async () => {
     mockFetch(sse(['event: token\ndata: {"delta": "partial"}\n\n']));
     const error = (await collect(askNative(config, { question: "q", stream: true })).catch(
@@ -171,40 +166,86 @@ describe("askNative", () => {
 });
 
 describe("askChat", () => {
+  const messages = [{ role: "user" as const, content: "hi" }];
+  const usage = { prompt_tokens: 9, completion_tokens: 2, total_tokens: 11 };
+  const event = (extra: object) =>
+    `data: ${JSON.stringify({
+      id: "chatcmpl-req42",
+      object: "chat.completion.chunk",
+      created: 1,
+      model: "fastapi-assistant",
+      ...extra,
+    })}\n\n`;
+  const chunk = (delta: Record<string, string>, finish: string | null = null, extra: object = {}) =>
+    event({ choices: [{ index: 0, delta, finish_reason: finish }], ...extra });
+
   it("streams OpenAI chunks until [DONE] and derives the request id", async () => {
-    const chunk = (delta: Record<string, string>, finish: string | null = null) =>
-      `data: ${JSON.stringify({
-        id: "chatcmpl-req42",
-        object: "chat.completion.chunk",
-        created: 1,
-        model: "fastapi-assistant",
-        choices: [{ index: 0, delta, finish_reason: finish }],
-      })}\n\n`;
     mockFetch(
       sse([chunk({ role: "assistant" }), chunk({ content: "Hello" }), chunk({}, "length"), "data: [DONE]\n\n"]),
     );
-    const events = await collect(askChat(config, { messages: [{ role: "user", content: "hi" }], stream: true }));
+    const events = await collect(askChat(config, { messages, stream: true }));
     expect(events.map((e) => e.kind)).toEqual(["meta", "delta", "done"]);
-    expect(events.at(-1)).toMatchObject({ finishReason: "length", requestId: "req42", sources: [] });
+    // A server that ignores `stream_options` reports no usage.
+    expect(events.at(-1)).toMatchObject({ finishReason: "length", requestId: "req42", sources: [], usage: null });
+  });
+
+  it("asks for the token usage of a stream, which arrives in a chunk without choices", async () => {
+    const fetchMock = mockFetch(
+      sse([
+        chunk({ role: "assistant" }, null, { usage: null }),
+        chunk({ content: "Hello" }, null, { usage: null }),
+        chunk({}, "stop", { usage: null }),
+        event({ choices: [], usage }),
+        ": complete\n\n",
+        "data: [DONE]\n\n",
+      ]),
+    );
+    const events = await collect(askChat(config, { messages, stream: true }));
+    expect(events.map((e) => e.kind)).toEqual(["meta", "delta", "done"]);
+    expect(events.at(-1)).toMatchObject({ finishReason: "stop", requestId: "req42", usage });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ stream: true, stream_options: { include_usage: true } });
   });
 
   it("returns a buffered completion when not streaming", async () => {
+    const fetchMock = mockFetch(
+      json({
+        id: "chatcmpl-1",
+        object: "chat.completion",
+        created: 1,
+        model: "fastapi-assistant",
+        choices: [{ index: 0, message: { role: "assistant", content: "Answer" }, finish_reason: "stop" }],
+        usage,
+      }),
+    );
+    const events = await collect(askChat(config, { messages }));
+    expect(events[1]).toMatchObject({ kind: "delta", text: "Answer" });
+    expect(events[2]).toMatchObject({ kind: "done", requestId: "1", usage });
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).not.toHaveProperty("stream_options");
+  });
+
+  it("rates the recorded answer: on a cache hit the header names another request", async () => {
+    const headers = { "x-cache": "HIT", "x-request-id": "edge-1" };
+    mockFetch(sse([chunk({ content: "Hello" }), chunk({}, "stop"), "data: [DONE]\n\n"], headers));
+    const streamedEvents = await collect(askChat(config, { messages, stream: true }));
+    expect(streamedEvents.at(-1)).toMatchObject({ requestId: "req42" });
+
     mockFetch(
       json(
         {
-          id: "chatcmpl-1",
+          id: "chatcmpl-req43",
           object: "chat.completion",
           created: 1,
           model: "fastapi-assistant",
           choices: [{ index: 0, message: { role: "assistant", content: "Answer" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 3, completion_tokens: 1, total_tokens: 4 },
+          usage,
         },
-        { headers: { "x-request-id": "hdr" } },
+        { headers },
       ),
     );
-    const events = await collect(askChat(config, { messages: [{ role: "user", content: "hi" }] }));
-    expect(events[1]).toMatchObject({ kind: "delta", text: "Answer" });
-    expect(events[2]).toMatchObject({ kind: "done", requestId: "hdr", usage: { total_tokens: 4 } });
+    const buffered = await collect(askChat(config, { messages }));
+    expect(buffered.at(-1)).toMatchObject({ requestId: "req43" });
   });
 
   it("raises on an error chunk inside the stream", async () => {

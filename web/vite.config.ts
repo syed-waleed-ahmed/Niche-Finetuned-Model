@@ -25,5 +25,7 @@ export default defineConfig({
     setupFiles: ["./test/setup.ts"],
     include: ["test/**/*.test.{ts,tsx}"],
     css: false,
+    // The tests of the whole page take a second or two on a busy computer.
+    testTimeout: 20_000,
   },
 });

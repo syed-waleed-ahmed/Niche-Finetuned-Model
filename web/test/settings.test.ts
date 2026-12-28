@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
 
+import { DEFAULT_ANSWER_SETTINGS } from "../src/api/requests";
 import {
   DEFAULT_SETTINGS,
   STORAGE_KEY,
+  answerSettings,
   loadSettings,
   maskKey,
   sanitizeSettings,
@@ -19,6 +21,22 @@ describe("settings", () => {
   it("round-trips through localStorage", () => {
     saveSettings({ ...DEFAULT_SETTINGS, apiKey: "fa_abc", mode: "chat", temperature: 0.7 });
     expect(loadSettings()).toMatchObject({ apiKey: "fa_abc", mode: "chat", temperature: 0.7 });
+  });
+
+  it("follows the new default temperature once, unless another one was chosen", () => {
+    const saved = (value: object) => {
+      window.localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      return loadSettings().temperature;
+    };
+    expect(saved({ temperature: 0.2 })).toBe(0);
+    expect(saved({ temperature: 0.5 })).toBe(0.5);
+    saveSettings({ ...DEFAULT_SETTINGS, temperature: 0.2 });
+    expect(loadSettings().temperature).toBe(0.2);
+  });
+
+  it("keeps the key and the address out of what belongs to a request", () => {
+    const sent = answerSettings({ ...DEFAULT_SETTINGS, apiKey: "fa_abc", baseUrl: "https://edge.example" });
+    expect(sent).toEqual(DEFAULT_ANSWER_SETTINGS);
   });
 
   it("clamps numbers to the API limits and drops invalid values", () => {

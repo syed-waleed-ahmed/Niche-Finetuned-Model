@@ -28,19 +28,87 @@ function Svg({ size = 16, children, ...rest }: IconProps & { children: ReactNode
   );
 }
 
+/** An icon made of one path. */
+function icon(d: string) {
+  return function PathIcon(props: IconProps) {
+    return (
+      <Svg {...props}>
+        <path d={d} />
+      </Svg>
+    );
+  };
+}
+
+export const PlusIcon = icon("M12 5v14M5 12h14");
+export const CloseIcon = icon("M6 6l12 12M18 6L6 18");
+export const CheckIcon = icon("M5 12.5l4.5 4.5L19 7");
+export const ChevronLeftIcon = icon("M15 6l-6 6 6 6");
+export const ChevronRightIcon = icon("M9 6l6 6-6 6");
+export const ArrowDownIcon = icon("M12 5v14M6 13l6 6 6-6");
+export const PencilIcon = icon("M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8 18.8 4 20zM14.5 6l3 3");
+export const TrashIcon = icon("M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5");
+export const DownloadIcon = icon("M12 4v11M7 11l5 5 5-5M5 20h14");
+export const RefreshIcon = icon("M20 11a8 8 0 1 0-2.3 6.3M20 4v7h-7");
+export const WrapIcon = icon("M4 6h16M4 12h13a3.5 3.5 0 0 1 0 7h-4M16 16l-3 3 3 3M4 18h5");
+export const MoonIcon = icon("M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z");
+export const ThumbUpIcon = icon(
+  "M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0l4-7a2 2 0 0 1 3 1.7V10h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7",
+);
+export const ThumbDownIcon = icon(
+  "M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3zm0 0l-4 7a2 2 0 0 1-3-1.7V14H5a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 7.2 4H17",
+);
+
+export function MoreIcon(props: IconProps) {
+  return (
+    <Svg {...props} fill="currentColor" stroke="none">
+      <circle cx="5" cy="12" r="1.75" />
+      <circle cx="12" cy="12" r="1.75" />
+      <circle cx="19" cy="12" r="1.75" />
+    </Svg>
+  );
+}
+
+export function SearchIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <circle cx="11" cy="11" r="6.5" />
+      <path d="M16 16l4.5 4.5" />
+    </Svg>
+  );
+}
+
+export function RailIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M9 4.5v15" />
+    </Svg>
+  );
+}
+
+export function InspectorIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="3" y="4.5" width="18" height="15" rx="2" />
+      <path d="M15 4.5v15" />
+    </Svg>
+  );
+}
+
+export function KeyboardIcon(props: IconProps) {
+  return (
+    <Svg {...props}>
+      <rect x="2.5" y="6" width="19" height="12" rx="2" />
+      <path d="M6.5 10h.01M10.2 10h.01M13.8 10h.01M17.5 10h.01M8 14h8" />
+    </Svg>
+  );
+}
+
 export function SunIcon(props: IconProps) {
   return (
     <Svg {...props}>
       <circle cx="12" cy="12" r="4" />
       <path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-    </Svg>
-  );
-}
-
-export function MoonIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M20 14.5A8 8 0 0 1 9.5 4 8 8 0 1 0 20 14.5z" />
     </Svg>
   );
 }
@@ -64,51 +132,11 @@ export function SlidersIcon(props: IconProps) {
   );
 }
 
-export function CloseIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M6 6l12 12M18 6L6 18" />
-    </Svg>
-  );
-}
-
 export function CopyIcon(props: IconProps) {
   return (
     <Svg {...props}>
       <rect x="9" y="9" width="11" height="11" rx="2" />
       <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
-    </Svg>
-  );
-}
-
-export function CheckIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M5 12.5l4.5 4.5L19 7" />
-    </Svg>
-  );
-}
-
-export function ThumbUpIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M7 11v9H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h3zm0 0l4-7a2 2 0 0 1 3 1.7V10h5a2 2 0 0 1 2 2.3l-1.2 6A2 2 0 0 1 16.8 20H7" />
-    </Svg>
-  );
-}
-
-export function ThumbDownIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M17 13V4h3a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-3zm0 0l-4 7a2 2 0 0 1-3-1.7V14H5a2 2 0 0 1-2-2.3l1.2-6A2 2 0 0 1 7.2 4H17" />
-    </Svg>
-  );
-}
-
-export function CommentIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
     </Svg>
   );
 }
@@ -121,26 +149,8 @@ export function StopIcon(props: IconProps) {
   );
 }
 
-export function KeyIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="8" cy="15" r="4" />
-      <path d="M10.8 12.2L20 3M16 7l3 3M13.5 9.5l2 2" />
-    </Svg>
-  );
-}
-
-export function GlobeIcon(props: IconProps) {
-  return (
-    <Svg {...props}>
-      <circle cx="12" cy="12" r="9" />
-      <path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18" />
-    </Svg>
-  );
-}
-
 /** The project logo: a bolt on a rounded square in the accent colour. */
-export function Logo({ className = "", size = 28 }: { className?: string; size?: number }) {
+export function Logo({ className = "", size = 24 }: { className?: string; size?: number }) {
   return (
     <svg
       className={className}

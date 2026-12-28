@@ -10,12 +10,13 @@ import shell from "highlight.js/lib/languages/shell";
 import sql from "highlight.js/lib/languages/sql";
 import typescript from "highlight.js/lib/languages/typescript";
 import yaml from "highlight.js/lib/languages/yaml";
-import { isValidElement, memo, type ReactNode } from "react";
+import { isValidElement, memo, useEffect, useRef, useState, type ReactNode } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import rehypeHighlight from "rehype-highlight";
 import remarkGfm from "remark-gfm";
 
 import { CopyButton } from "./CopyButton";
+import { WrapIcon } from "./Icons";
 
 // Only the languages a FastAPI assistant produces; the full highlight.js bundle is
 // large and the model never emits most of it.
@@ -46,7 +47,7 @@ const remarkPlugins = [remarkGfm];
 const rehypePlugins = [[rehypeHighlight, { languages, detect: false, ignoreMissing: true }] as const];
 
 /** Collect the text of a React subtree (used to copy a highlighted code block). */
-export function textOf(node: ReactNode): string {
+function textOf(node: ReactNode): string {
   if (node === null || node === undefined || typeof node === "boolean") return "";
   if (typeof node === "string" || typeof node === "number") return String(node);
   if (Array.isArray(node)) return node.map(textOf).join("");
@@ -60,7 +61,36 @@ function languageOf(children: ReactNode): string | null {
   return match?.[1] ?? null;
 }
 
-export interface PathOperation {
+const LANGUAGE_NAMES: Record<string, string> = {
+  py: "Python",
+  python: "Python",
+  bash: "Shell",
+  sh: "Shell",
+  shell: "Shell",
+  console: "Shell",
+  json: "JSON",
+  yaml: "YAML",
+  yml: "YAML",
+  js: "JavaScript",
+  javascript: "JavaScript",
+  ts: "TypeScript",
+  typescript: "TypeScript",
+  http: "HTTP",
+  html: "HTML",
+  ini: "INI",
+  toml: "TOML",
+  dockerfile: "Dockerfile",
+  sql: "SQL",
+  text: "Text",
+  plaintext: "Text",
+};
+
+/** What a code block is called: the model writes the same language in several ways. */
+function languageName(language: string | null): string {
+  return language ? (LANGUAGE_NAMES[language.toLowerCase()] ?? language) : "Code";
+}
+
+interface PathOperation {
   method: string;
   path: string;
 }
@@ -104,25 +134,66 @@ function Operations({ operations }: { operations: PathOperation[] }) {
   );
 }
 
-const components: Components = {
-  pre({ children }) {
-    const code = textOf(children).replace(/\n$/, "");
-    const lang = languageOf(children);
-    return (
-      <div className="codeblock">
-        <div className="codeblock__bar">
-          <span className="codeblock__lang">{lang ?? "code"}</span>
-          <Operations operations={pathOperations(code)} />
-          <CopyButton text={code} ariaLabel="Copy code" className="codeblock__copy" />
+function CodeBlock({ children }: { children: ReactNode }) {
+  const code = textOf(children).replace(/\n$/, "");
+  const [wrap, setWrap] = useState(false);
+  const [tooWide, setTooWide] = useState(false);
+  const pre = useRef<HTMLPreElement>(null);
+
+  // The wrap switch is offered only where it changes something.
+  useEffect(() => {
+    const el = pre.current;
+    if (!el || wrap) return;
+    const measure = () => setTooWide(el.scrollWidth > el.clientWidth);
+    measure();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [code, wrap]);
+
+  return (
+    <div className="codeblock">
+      <div className="codeblock__bar">
+        <span className="codeblock__lang">{languageName(languageOf(children))}</span>
+        <Operations operations={pathOperations(code)} />
+        <div className="codeblock__actions">
+          {tooWide || wrap ? (
+            <button
+              type="button"
+              className={`btn btn--sm btn--quiet ${wrap ? "btn--active" : ""}`}
+              aria-pressed={wrap}
+              onClick={() => setWrap((v) => !v)}
+            >
+              <WrapIcon size={14} />
+              Wrap
+            </button>
+          ) : null}
+          <CopyButton text={code} ariaLabel="Copy code" />
         </div>
-        <pre>{children}</pre>
       </div>
-    );
-  },
+      {/* Focusable, so that the keyboard can scroll long lines. */}
+      <pre ref={pre} className={wrap ? "wrap" : ""} tabIndex={tooWide && !wrap ? 0 : undefined}>
+        {children}
+      </pre>
+    </div>
+  );
+}
+
+/** Headings inside an answer rank below the question, which is an h2. */
+const components: Components = {
+  h1: ({ children }) => <h3>{children}</h3>,
+  h2: ({ children }) => <h3>{children}</h3>,
+  h3: ({ children }) => <h4>{children}</h4>,
+  h4: ({ children }) => <h5>{children}</h5>,
+  h5: ({ children }) => <h5>{children}</h5>,
+  h6: ({ children }) => <h5>{children}</h5>,
+  pre: ({ children }) => <CodeBlock>{children}</CodeBlock>,
   a({ children, href }) {
     return (
       <a href={href} target="_blank" rel="noreferrer noopener">
         {children}
+        <span className="visually-hidden"> (opens in a new tab)</span>
       </a>
     );
   },

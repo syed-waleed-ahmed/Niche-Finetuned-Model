@@ -232,7 +232,10 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 
 `fastapi-assistant eval` answers every held-out question with greedy decoding and
 scores keyword recall (required API identifiers), code validity (every Python block
-parses), and ROUGE-L against a reference. The composite score gates releases.
+parses), and ROUGE-L against a reference. The composite score gates releases. The report
+also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
+(`api_valid`): one in four of the deployed model's answers with code, so check its code
+before you use it.
 
 Measured on the 108-item held-out set with the production backend (Q4_K_M GGUF on
 llama.cpp, greedy decoding, 256 new tokens). Both models were scored in the same run
@@ -364,6 +367,7 @@ src/fastapi_assistant/
   retrieval.py, docs_corpus.py       docs index (local or pgvector) and chunking
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
+  apicheck.py                        finds invented library APIs in an answer
   datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution
 main.py                              run from a clone without installing (python main.py --serve)

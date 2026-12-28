@@ -105,6 +105,7 @@ flowchart LR
 | `retrieval.py`, `docs_corpus.py` | Documentation index (local NumPy or pgvector) and the docs loader/chunker. |
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
 | `evaluation.py` | Eval harness and release gate. |
+| `apicheck.py` | Compares the FastAPI, Starlette, Pydantic, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
 | `datasets_tools.py`, `datagen.py` | Dataset validation (including train/eval leakage) and Claude-assisted drafting from the docs. |
 | `training.py`, `export.py`, `kaggle/`, `scripts/export_gguf.sh` | Fine-tuning, merging, GGUF conversion, Hub publishing, release manifest. |
 

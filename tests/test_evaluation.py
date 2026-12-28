@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from fastapi_assistant.engines.base import StreamEvent
 from fastapi_assistant.evaluation import (
     EvalItem,
     code_validity,
@@ -218,3 +219,34 @@ def test_paired_bootstrap_can_score_the_stored_answers_again(tmp_path, capsys):
     script.main(str(paths[0]), str(paths[1]), rescore=True)
     out = capsys.readouterr().out
     assert "better 2, worse 0" in out.split("score", 1)[1].splitlines()[0]
+
+
+INVENTED = "```python\nfrom fastapi import RedirectResponse\n```"
+
+
+def test_invented_apis_are_reported_and_leave_the_score_alone():
+    item = EvalItem(id="a", instruction="q", output=REFERENCE, must_include=["RedirectResponse"])
+    result = score_answer(item, INVENTED)
+    assert result.api_valid == 0.0
+    assert result.api_problems == ["fastapi.RedirectResponse does not exist"]
+    assert result.score == pytest.approx((1.0 + 1.0 + result.rouge_l) / 3)
+    assert score_answer(item, REFERENCE).api_valid == 1.0
+    # Nothing to check: no code, or none that parses.
+    assert score_answer(item, "prose only").api_valid is None
+    assert score_answer(item, "```python\ndef broken(:\n```").api_valid is None
+
+
+class CutOffEngine(FakeEngine):
+    def stream(self, messages, params, cancel=None):
+        yield StreamEvent(delta=INVENTED)
+        yield StreamEvent(finish_reason="length", prompt_tokens=7, completion_tokens=256)
+
+
+def test_report_names_invented_apis_and_cut_off_answers():
+    report = run_eval(CutOffEngine(), [EvalItem(id="a", instruction="q", output=REFERENCE)])
+    assert report["summary"]["api_valid"] == 0.0
+    assert report["summary"]["cut_off"] == 1.0
+    assert report["meta"]["libraries"]["fastapi"]
+    markdown = render_markdown(report, {"summary": {"score": 0.5}, "by_category": {}})
+    assert "| api_valid | 0.0 | - |" in markdown
+    assert "| a | fastapi.RedirectResponse does not exist |" in markdown

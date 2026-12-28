@@ -135,7 +135,7 @@ flowchart LR
 | `prompts.py` | The only definition of the prompt format, shared by training, evaluation and serving. Client system messages are dropped. |
 | `metrics.py` | Prometheus registry per app instance: request, generation, tokens/s, queue depth and wait, time to first token, admission and prompt rejections. |
 | `config.py` | Pydantic settings from the environment, validated at startup. |
-| `evaluation.py`, `datasets_tools.py`, `datagen.py`, `training.py`, `export.py` | Offline model pipeline: eval harness and gate, dataset validation, Claude-assisted drafting, LoRA training, merge and Hub publishing. |
+| `evaluation.py`, `apicheck.py`, `datasets_tools.py`, `datagen.py`, `training.py`, `export.py` | Offline model pipeline: eval harness and gate, check for invented library APIs, dataset validation, Claude-assisted drafting, LoRA training, merge and Hub publishing. |
 | `__main__.py` | CLI: `serve`, `chat`, `eval`, `train`, `data`, `export`, `rag`, `db`, `keys`. |
 
 ### Deployment and pipeline

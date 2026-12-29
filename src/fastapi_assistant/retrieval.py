@@ -53,6 +53,10 @@ class Embedder(Protocol):
 class Retriever(Protocol):
     def retrieve(self, query: str, k: int) -> list[Passage]: ...
 
+    def closeness(self, text: str) -> float:
+        """The cosine similarity of the passage nearest to ``text``."""
+        ...
+
 
 def _normalize(matrix: np.ndarray) -> np.ndarray:
     norms = np.linalg.norm(matrix, axis=-1, keepdims=True)
@@ -183,6 +187,9 @@ class LocalIndexRetriever(HybridRetriever):
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
         return dict(enumerate((self._embeddings @ vector).tolist()))
 
+    def closeness(self, text: str) -> float:
+        return float((self._embeddings @ self._embedder.embed_query(text)).max())
+
 
 class PgVectorRetriever(HybridRetriever):
     """An index in Postgres, which the replicas share. The database compares the embeddings;
@@ -207,10 +214,30 @@ class PgVectorRetriever(HybridRetriever):
             ).fetchall()
         self._corpus = _Corpus({r[0]: DocChunk(url=r[1], heading=r[2], text=r[3]) for r in rows})
 
-    def retrieve(self, query: str, k: int) -> list[Passage]:
+    def _open(self) -> None:
         if not self._opened:
             self._pool.open(wait=False)
             self._opened = True
+
+    def closeness(self, text: str) -> float:
+        self._open()
+        # Asked for every question, so a database that is down must not hold them up for long.
+        with self._pool.connection(timeout=1.0) as conn:
+            row = conn.execute(
+                "SELECT 1 - (embedding <=> %(vector)s::vector) FROM doc_chunks"
+                " WHERE index_version = %(version)s"
+                " ORDER BY embedding <=> %(vector)s::vector LIMIT 1",
+                {
+                    "vector": _vector_literal(self._embedder.embed_query(text)),
+                    "version": self._version,
+                },
+            ).fetchone()
+        if row is None:
+            raise LookupError(f"The index {self._version!r} is empty")
+        return float(row[0])
+
+    def retrieve(self, query: str, k: int) -> list[Passage]:
+        self._open()
         if not self._corpus.chunks:
             self._load()
         try:

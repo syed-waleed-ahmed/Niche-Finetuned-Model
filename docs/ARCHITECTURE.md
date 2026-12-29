@@ -304,5 +304,15 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
   the question, and the mistake can no longer be seen. So the response names the problem and
   the similar names that exist (`api_check`). A clean check is not shown as a success either:
   of 57 answers without a finding, 9 were fully right.
+- **The documentation index decides what is not about FastAPI, not the model.** The system
+  prompt asks the model to say so, but it answered all 16 such questions of the evaluation.
+  The similarity of the nearest passage costs one embedding (about 10 ms) and saves the
+  generation. The limit, `OFF_TOPIC_BELOW`, is below every one of 737 questions about FastAPI
+  (the nearest is at 0.618), because turning one away is worse than answering a strange one.
+  So most questions about other programming pass. Other languages always pass: the embedding
+  model reads only English, and rates a question about FastAPI in Italian at 0.586. Neither the
+  similarity to the training questions nor a classifier on the embeddings separated them
+  clearly better. `fastapi-assistant rag scope` measures it, and CI fails if a question about
+  FastAPI is declined, because a new index moves every similarity.
 - **App factory with injected engine/store/retriever.** The full HTTP surface is
   tested without a model, database, or network.

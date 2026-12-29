@@ -112,6 +112,11 @@ class Metrics:
             ["kind"],
             registry=r,
         )
+        self.declined = Counter(
+            "assistant_declined_questions_total",
+            "Questions about something else than FastAPI, declined without asking the model",
+            registry=r,
+        )
         self.retrieval_seconds = Histogram(
             "assistant_retrieval_duration_seconds",
             "Retrieval (embed + search) latency",

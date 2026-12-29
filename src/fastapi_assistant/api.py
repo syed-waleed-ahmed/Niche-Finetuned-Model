@@ -69,6 +69,7 @@ from .schemas import (
     Source,
     Usage,
 )
+from .scope import REPLY
 from .service import AssistantService, UnknownAnswerError
 from .storage import (
     Feedback,
@@ -631,23 +632,28 @@ def _native_routes(service: AssistantService, require_principal: RequirePrincipa
             question=payload.question,
             started=time.perf_counter(),
         )
-        retrieved = await service.retrieve(payload.question, payload.use_retrieval)
+        params = service.params(payload.max_new_tokens, payload.temperature, payload.top_p)
+        off_topic = await service.is_off_topic([payload.question])
+        retrieved = (
+            [] if off_topic else await service.retrieve(payload.question, payload.use_retrieval)
+        )
         context, passages = service.context(retrieved)
         messages = build_messages(payload.question, context)
-        params = await service.fit(
-            messages, service.params(payload.max_new_tokens, payload.temperature, payload.top_p)
-        )
+        if not off_topic:
+            params = await service.fit(messages, params)
 
         if payload.stream:
-            slot, disconnect = await _admit_stream(service, request, background)
+            if off_topic:
+                stream = service.decline()
+            else:
+                slot, disconnect = await _admit_stream(service, request, background)
+                stream = service.stream(messages, params, slot, "/generate", disconnect)
 
             async def events() -> AsyncIterator[str]:
                 parts: list[str] = []
                 final: StreamEvent | None = None
                 try:
-                    async for event in service.stream(
-                        messages, params, slot, "/generate", disconnect
-                    ):
+                    async for event in stream:
                         if event.delta:
                             parts.append(event.delta)
                             yield _sse({"delta": event.delta}, event="token")
@@ -686,7 +692,10 @@ def _native_routes(service: AssistantService, require_principal: RequirePrincipa
 
             return _event_stream(events(), background)
 
-        result = await _complete(service, request, messages, params, "/generate")
+        if off_topic:
+            result = GenerationResult(REPLY)
+        else:
+            result = await _complete(service, request, messages, params, "/generate")
         background.add_task(service.record_usage, usage_event(result, result.text))
         _mark_unfinished(response, result.finish_reason)
         return GenerateResponse(
@@ -749,7 +758,9 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
             question=last_user,
             started=started,
         )
-        retrieved = await service.retrieve(last_user) if last_user else []
+        asked = [m["content"] for m in raw if m["role"] == "user"]
+        off_topic = await service.is_off_topic(asked[-settings.max_chat_turns :])
+        retrieved = await service.retrieve(last_user) if last_user and not off_topic else []
         context, _ = service.context(retrieved)
         try:
             messages = normalize_chat(
@@ -762,21 +773,24 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
             raise HTTPException(
                 status_code=400, detail="The conversation must end with a user message"
             ) from exc
-        messages, params = await service.fit_chat(
-            messages,
-            service.params(
-                payload.max_completion_tokens or payload.max_tokens,
-                payload.temperature,
-                payload.top_p,
-                payload.stop or (),
-                payload.seed,
-            ),
+        params = service.params(
+            payload.max_completion_tokens or payload.max_tokens,
+            payload.temperature,
+            payload.top_p,
+            payload.stop or (),
+            payload.seed,
         )
+        if not off_topic:
+            messages, params = await service.fit_chat(messages, params)
         completion_id = f"{COMPLETION_ID_PREFIX}{request_id}"
         created = int(time.time())
 
         if payload.stream:
-            slot, disconnect = await _admit_stream(service, request, background)
+            if off_topic:
+                stream = service.decline()
+            else:
+                slot, disconnect = await _admit_stream(service, request, background)
+                stream = service.stream(messages, params, slot, "/v1/chat/completions", disconnect)
 
             with_usage = payload.stream_options is not None and payload.stream_options.include_usage
 
@@ -809,13 +823,7 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
                 final: StreamEvent | None = None
                 yield chunk({"role": "assistant"})
                 try:
-                    async for event in service.stream(
-                        messages,
-                        params,
-                        slot,
-                        "/v1/chat/completions",
-                        disconnect,
-                    ):
+                    async for event in stream:
                         if event.delta:
                             parts.append(event.delta)
                             yield chunk({"content": event.delta})
@@ -849,7 +857,10 @@ def _openai_routes(service: AssistantService, require_principal: RequirePrincipa
 
             return _event_stream(events(), background)
 
-        result = await _complete(service, request, messages, params, "/v1/chat/completions")
+        if off_topic:
+            result = GenerationResult(REPLY)
+        else:
+            result = await _complete(service, request, messages, params, "/v1/chat/completions")
         background.add_task(service.record_usage, usage_event(result, result.text))
         _mark_unfinished(response, result.finish_reason)
         return ChatCompletionResponse(

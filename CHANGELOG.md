@@ -17,6 +17,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Added
 
+- Questions that have nothing to do with FastAPI get a fixed reply without the model, if a
+  documentation index is loaded. Only clear cases are declined: about 8 in 10 questions about
+  everyday matters, 2 in 10 about other programming, and none of 737 about FastAPI.
+  `OFF_TOPIC_BELOW=0` turns it off, `fastapi-assistant rag scope` measures it (also in CI), and
+  `assistant_declined_questions_total` counts them.
 - Every answer with Python code comes with `api_check`, on both APIs: names, arguments and
   attributes that do not exist in the installed libraries, with similar ones that do,
   forgotten imports, and code that does not parse. The code is not run, and nothing is said

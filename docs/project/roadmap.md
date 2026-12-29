@@ -12,15 +12,15 @@ To propose something new, open a
 [feature request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
 
 The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
-in five answers with code uses an API that does not exist. The
-evaluation measures that now, the release gate judges it, and every answer says what the API
-check found in its code. Next is what helps the model to be right.
+in five answers with code uses an API that does not exist. The evaluation measures that,
+the release gate judges it, and every answer says what the API check found in its code.
+Next is what helps the model to be right.
 
 ## Now
 
 | Item | Why |
 | --- | --- |
-| A model that uses documentation | The search was rebuilt in December 2026, but the current model gains little from it: 12 of 96 answers are fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards did not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model: the current base and a newer one of similar size (Qwen3.5-2B) on the same evaluation, and training data with real documentation, misleading passages and refusals. Retrieval becomes the default only if the answers get better. |
+| A model that uses documentation | The current model gains little from the documentation search: of 96 development questions (December 2026), 12 are answered fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards does not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model: training data with real documentation, misleading passages and refusals. The base stays Qwen2.5-Coder-1.5B: on the same questions Qwen3.5-2B, also untrained, was not better, wrote 30% slower, and ran into the token limit in 9 of 10 answers. Retrieval becomes the default only if the answers get better. |
 
 ## Next
 

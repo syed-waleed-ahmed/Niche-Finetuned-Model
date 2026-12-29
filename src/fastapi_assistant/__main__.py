@@ -6,6 +6,8 @@ Usage::
     fastapi-assistant chat                      # interactive CLI (default)
     fastapi-assistant train                     # fine-tune the LoRA adapter
     fastapi-assistant eval --report r.json      # score the model on the eval set
+    fastapi-assistant run-code r.json           # run the code of the answers in containers
+    fastapi-assistant gate r.json --baseline B  # compare a report with a baseline
     fastapi-assistant export merge --out DIR    # merge adapter into base weights
     fastapi-assistant export push ...           # publish a release to the HF Hub
     fastapi-assistant data validate             # check dataset quality/contamination

@@ -15,9 +15,9 @@ Allowances as published in November 2026; check each provider before relying on 
 | Weights registry | Hugging Face Hub | free public repos | adapter (about 74 MB) + GGUF (about 1 GB) per release |
 | Primary origin | Google Cloud Run | 180k vCPU-s, 360k GiB-s, 2M requests per month (request-based billing) | CPU time per uncached answer (no monthly answer count is claimed without a load test; see audit/PERFORMANCE_BASELINE.md) |
 | Image storage | Artifact Registry | 0.5 GB | one amd64 image (cleanup policy keeps two) |
-| Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total (halved in 2026) | one VM |
+| Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total | one VM |
 | Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | 1 to 2 ms CPU for a cached answer or one that is only passed on; storing a streamed answer adds one read of it at its end |
-| Cache and rate limits | Upstash Redis | about 500k commands/month | 3-5 commands per request |
+| Cache and rate limits | Upstash Redis | about 500k commands/month | 0 to 6 commands per request |
 | Database | Neon Postgres | 0.5-1 GB storage, compute scales to zero | keys, usage, feedback, optional pgvector index |
 | Metrics and logs | Grafana Cloud | 10k active series, 50 GB logs, 14-day retention | about 150 series |
 | Errors | Sentry | developer plan | optional |
@@ -27,11 +27,10 @@ Allowances as published in November 2026; check each provider before relying on 
 
 **Measured** (see [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)):
 
-- one 2-vCPU Cloud Run instance generates about 7.6 tokens/s for a single request with
-  the deployed Qwen model (Grafana, mean over an hour; the TinyLlama baseline in the
-  audit measured 8 to 10), one generation at a time;
-- an uncached 256-token answer therefore takes roughly 34 s, and the longest one, of 384
-  tokens, about 50 s;
+- one 2-vCPU Cloud Run instance generates 8 to 15 tokens/s with the deployed Qwen model,
+  one generation at a time;
+- an uncached answer of about 100 tokens takes about 8 s, and the longest one, of 384 tokens,
+  26 to 50 s;
 - a burst that forces a cold scale-out can see some requests refused with 429 and a
   retry hint while the next instance loads the model.
 
@@ -204,8 +203,8 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
    `fastapi-assistant data validate`.
 2. Run the "Train on Kaggle" workflow. It trains on a free GPU, requires the
    fine-tune to beat the base model, exports and publishes the GGUF, re-scores it
-   with the production backend, and opens a PR that updates `model-release.json`
-   and `eval/baseline.json`. Opening that PR needs the repository setting
+   with the production backend, and opens a PR that updates `model-release.json`,
+   `eval/baseline.json`, `eval/best.json` and the score tables. Opening that PR needs the repository setting
    Settings > Actions > General > "Allow GitHub Actions to create and approve pull
    requests"; without it the workflow still pushes the `release/<version>` branch and
    prints a link to open the PR by hand. The kernel publishes to the Hub itself when

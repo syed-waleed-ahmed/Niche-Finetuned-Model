@@ -3,7 +3,7 @@ blank_issues_enabled: true
 contact_links:
   - name: Documentation
     url: https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/
-    about: Guides, the API reference and the runbook.
+    about: Guides, the architecture and the runbook.
   - name: Live demo
     url: https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev
     about: Ask the assistant a question, without a key.

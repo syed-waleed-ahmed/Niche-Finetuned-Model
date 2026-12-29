@@ -45,20 +45,20 @@ service supports. The only capacity evidence is the set of one-off probes in
 | Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
 | Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
 | Cloud Billing budgets | Free | One budget | |
-| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see [Watching spend](#watching-spend) |
+| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Docs, Model eval gate (about 40 minutes when a change can affect answers), Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see [Watching spend](#watching-spend) |
 | GitHub Container Registry | Free for public packages [vendor, re-check] | Multi-arch images, tagged `sha-<12>` and `latest` | Private packages count against account storage [vendor, re-check] |
 | Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
-| Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1 hour per run. Credentials are configured; the first release took one run. | The kernel stops |
+| Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1.5 hours per run with both evaluations and the export | The kernel stops |
 
-Optional services. Upstash Redis, Neon Postgres and Grafana Cloud have been connected
-since 2026-11-14, on their free plans. Sentry is not configured.
+Optional services. Upstash Redis, Neon Postgres and Grafana Cloud are connected, on
+their free plans. Sentry is not configured.
 
 | Service | Free allowance | Usage pattern in this repository |
 |---|---|---|
 | Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 6 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
 | Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
 | Sentry | Developer plan event quota [vendor, re-check] | Unhandled errors only; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
-| Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 17 metric families in `metrics.py`, each with a few bounded labels |
+| Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 20 metric families in `metrics.py`, each with a few bounded labels |
 
 ## Cloud Run: what consumes the allowance
 
@@ -66,7 +66,7 @@ The configuration (`deploy/cloudrun/service.yaml`) is:
 
 | Setting | Value |
 |---|---|
-| CPU and memory per instance | 2 vCPU, 4 GiB (2 GiB until the Qwen release) |
+| CPU and memory per instance | 2 vCPU, 4 GiB |
 | Billing | Request-based (`run.googleapis.com/cpu-throttling: "true"`) |
 | `minScale` | 0 |
 | `maxScale` | 2 by default; 1 on the live deployment (`CLOUD_RUN_MAX_INSTANCES`) |
@@ -94,14 +94,14 @@ Derived from the allowance:
 | Worst case at `maxScale 2`, both instances busy for a 30-day month | 2 x 2 vCPU x 2,592,000 s | 10,368,000 vCPU-s, about **58 times** the free vCPU allowance |
 | Worst case at `maxScale 1` (the live setting) | 1 x 2 vCPU x 2,592,000 s, and 1 x 4 GiB x 2,592,000 s | 5,184,000 vCPU-s and 10,368,000 GiB-s, each about 29 times the free allowance |
 
-Per-request examples come from the single-request measurements in the audit, made with
-the earlier TinyLlama model. They are not averages. The deployed Qwen model takes
-longer per answer: two live answers took 14.2 s (104 tokens) and 26.3 s (192 tokens).
+Per-request examples come from ten live answers of the deployed model
+([../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md#the-deployed-model)). On
+a slower day the same answers take about twice as long.
 
 | Request | Measured duration | vCPU-seconds if alone on the instance |
 |---|---|---|
-| `POST /generate`, 64 tokens, warm | 6.3 to 8.6 s | about 13 to 17 |
-| 32-token answers served back to back | about 3 s each | about 6 each |
+| The median answer, 102 tokens | 7.7 s | about 15 |
+| The longest one, 196 tokens | 17.6 s | about 35 |
 
 Other inputs:
 
@@ -123,12 +123,14 @@ Other inputs:
 
 **Long generations.** A non-streaming request with a large `max_new_tokens`
 (lowered to 384 on Cloud Run) generates for at most `GENERATION_TIMEOUT_S` (60 s
-there). The edge waits 150 s, longer than queue plus generation, so that time always produces an answer
-rather than a 504. An abandoned generation stops only if the client's disconnect
-reaches the app. On Cloud Run over HTTP/1.1 it did not: measured after #37, an
-abandoned request (streamed or not) ran and billed to the end of its budget. #38
-serves the origin over HTTP/2 so that Cloud Run reports disconnects; measured
-after #38, an abandoned generation now stops within about two seconds.
+there). The edge waits 150 s, longer than queue plus generation, so that time always
+produces an answer rather than a 504.
+
+**Abandoned generations.** A generation whose client has gone stops within about two
+seconds, streamed or not, because the origin is served over HTTP/2. Over HTTP/1.1, Cloud
+Run does not report a client's disconnect to the container, and an abandoned request
+would run, and bill, to the end of its budget
+([ADR-009](../architecture/DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)).
 
 ## Guardrails in this repository
 
@@ -143,6 +145,7 @@ after #38, an abandoned generation now stops within about two seconds.
 | Edge returns 401 when no key is sent, with `PUBLIC_DEMO=false` | `deploy/cloudflare-worker/src/index.ts` | Keyless traffic never reaches Cloud Run. The live demo is public, so there the per-IP limit and `maxScale 1` bound it instead. |
 | 64 KiB body cap at the edge and the origin | `body.ts`, `limits.py` | Large bodies are refused before parsing |
 | Per-key and per-IP rate limits | `ratelimit.ts` | Bounds a single client. Shared across isolates through Upstash; per isolate only if Upstash fails. |
+| Questions that are clearly not about FastAPI get a fixed reply | `scope.py` (`OFF_TOPIC_BELOW`) | No generation for them |
 | Prompt token check before admission | `engines/base.py` (`fit`) | Over-long prompts get a 400 without taking a queue slot |
 | Weights not baked into the image (`BAKE_MODEL=false`) | `Dockerfile`, Release does not set it | The 1 GB GGUF alone exceeds Artifact Registry's 0.5 GB free storage |
 | Artifact Registry cleanup policy: keep 2 versions, delete older after a day | `deploy/gcp/bootstrap.sh` | Keeps image storage near the free allowance |
@@ -223,7 +226,7 @@ raises the worst case.
 | Change | Benefit | Cost effect |
 |---|---|---|
 | `minScale 1` | No cold start for the first instance | One instance kept running, and billed, while idle |
-| `maxScale` above 2 | More parallel generations during bursts. The measured burst 429s came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises [the worst case](#cloud-run-what-consumes-the-allowance) linearly |
+| `maxScale` above 2 | More parallel generations during bursts. The burst 429s measured on 2026-11-13 came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises [the worst case](#cloud-run-what-consumes-the-allowance) linearly |
 | Bake weights into the image (`BAKE_MODEL=true`, needs a Release change) | Faster cold starts; no download at start | Image storage above 0.5 GB |
 | More CPU or memory per instance | Faster generation per request | Fewer free billable hours (the 25-hour figure shrinks) |
 | Workers Paid plan | Removes the 100,000-requests-per-day ceiling | Monthly plan fee |

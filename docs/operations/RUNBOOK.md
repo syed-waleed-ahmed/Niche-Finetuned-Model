@@ -11,11 +11,11 @@ logs and metrics are, and how to do the routine tasks. For outages use
 |---|---|---|
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
+| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 as described in [ROLLBACK.md](ROLLBACK.md#model-rollback) | `model-release.json` |
 | Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
 | Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
 
-**Connected since 2026-11-14:**
+**Connected services:**
 
 - **Upstash Redis:** the edge answer cache (`x-cache: MISS`, then `HIT`) and rate
   limits shared across isolates (`rl_scope: "redis"`).
@@ -25,16 +25,16 @@ logs and metrics are, and how to do the routine tasks. For outages use
   dashboard and the rules in `deploy/grafana/alerts.yaml` are loaded as Grafana-managed
   rules (folder "FastAPI Assistant") that email the owner when they fire.
 
-**Not configured today:** Sentry (no error tracking).
+**Not configured:** Sentry (no error tracking).
 
 **Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
 `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
-`MODEL_VERSION` from `model-release.json`), then runs a k6 smoke test through the edge
-(`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the Worker together
-(audit finding F-10, resolved). A [manual
-deploy](#deploy-the-worker-by-hand-emergency-fallback) is an emergency fallback only.
+`MODEL_VERSION` from `model-release.json` plus the commit), then runs a k6 smoke test
+through the edge (`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the
+Worker together. A [manual deploy](#deploy-the-worker-by-hand-emergency-fallback) is an
+emergency fallback only.
 
-**Paging today.** Three signals reach a person, all by email:
+**Paging.** Three signals reach a person, all by email:
 
 - GitHub's notification for a failed Uptime run;
 - Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
@@ -83,7 +83,7 @@ Notes:
 
 | Endpoint | Through the edge | Direct to Cloud Run | Meaning |
 |---|---|---|---|
-| `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version` and `load_state` (`idle`, `loading`, `ready` or `failed`). Cloud Run's liveness probe calls it every 30 s. |
+| `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version`, `load_state` (`idle`, `loading`, `ready` or `failed`) and `access` (`public` or `key`). Cloud Run's liveness probe calls it every 30 s. |
 | `GET /ready` | Public, same limit | Open | **Readiness.** 200 with `status: "ready"` once the GGUF has been downloaded, hash-checked and loaded. Otherwise 503 with `{"detail": "Model not ready: <load_state>"}`. A 503 call also starts a load if none is running, so a failed load is retried. Cloud Run's startup probe calls it every 5 s and allows 48 failures (240 s) before it restarts the instance. |
 | `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see [Metrics](#metrics)). |
 
@@ -156,10 +156,11 @@ headers, so a cold start slower than that shows up as a 504. Check 2 is the chea
 to warm an instance before testing.
 
 The instance downloads the copy in the GitHub release `weights-<model version>`
-(`GGUF_MIRROR_URL`) and falls back to the Hub. The Hub limits downloads per IP address,
-and Cloud Run's are shared: in the night of 2026-12-22, before the copy existed, all six
-starts were first answered with 429 and a wait of 7 to 269 s, and the two longest waits
-(245 and 269 s) outlasted the startup probe's 240 s and failed the deploy.
+(`GGUF_MIRROR_URL`) and falls back to the Hub. The copy comes first because the Hub limits
+downloads per IP address, and Cloud Run's are shared. In the night of 2026-12-22, with the
+Hub as the only source, all six starts were first answered with 429 and a wait of 7 to
+269 s. The two longest waits (245 and 269 s) outlasted the startup probe's 240 s and failed
+the deploy.
 
 **Burst testing.** Do not send bursts to test capacity. The only capacity evidence is
 in [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md) (one-off
@@ -257,6 +258,8 @@ Useful application messages:
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
 | `Generation failed` / `Streaming generation failed` | An engine error. The client got 500, or an SSE `error` event after a 200. |
 | `Retrieval failed; answering without context` | Retrieval degraded; the answer was still produced. |
+| `Could not tell whether the question is about FastAPI; answering it` | The scope check failed; the question was answered like any other. |
+| `The answer could not be checked` | The API check failed; the answer went out without `api_check`. |
 | `feedback rating=... comment_chars=...` | Feedback, logged only when no database is connected. Only the rating and the comment length are logged, never the comment text. |
 
 ## Metrics
@@ -281,12 +284,12 @@ The names come from `src/fastapi_assistant/metrics.py`.
 |---|---|---|---|
 | `assistant_model_loaded` | gauge | 1 on any instance that is serving | 0 on an instance that receives traffic |
 | `assistant_build_info` | info: `backend`, `model`, `model_version` | Matches `model-release.json` | Version differs from what was released |
-| `assistant_inflight_generations` | gauge | 0 or 1 (`MAX_CONCURRENCY=1`) | Stuck at 1 with no traffic in the logs. A generation whose client has gone stops within about two seconds (#38). |
+| `assistant_inflight_generations` | gauge | 0 or 1 (`MAX_CONCURRENCY=1`) | Stuck at 1 with no traffic in the logs. A generation whose client has gone stops within about two seconds. |
 | `assistant_queue_depth` | gauge | 0 | At 3 (`MAX_QUEUE`), the next request on that instance is rejected with 429 |
 | `assistant_queue_wait_seconds` | histogram | Near 0 when idle; otherwise about queue position times generation time | A p95 above 20 s for 15 minutes (the `AssistantLongQueueWait` rule). `QUEUE_TIMEOUT_S=60` turns a 60 s wait into a 503; the edge waits 150 s (`ORIGIN_TIMEOUT_MS`), so it does not give up first. |
-| `assistant_time_to_first_token_seconds` | histogram, `endpoint` | Streaming only. Measured once at 0.3 to 1.1 s on a warm instance. Excludes queue wait. | Several seconds or more: CPU contention or long prompts (retrieval adds prompt tokens) |
-| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Scales with tokens: about 7.6 tokens per second for one request | p95 above 60 s (the `AssistantSlowGenerations` rule) |
-| `assistant_generation_tokens_per_second` | histogram | About 7.6 measured on Cloud Run | Mean below 4 (the `AssistantThroughputDrop` rule) |
+| `assistant_time_to_first_token_seconds` | histogram, `endpoint` | Streaming only. On a warm instance the first word reaches a client after about 1.5 s (1.0 to 5.6 s, ten questions on 2026-12-29). Excludes queue wait. | Several seconds or more: CPU contention or long prompts (retrieval adds prompt tokens) |
+| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Scales with tokens: 8 to 15 tokens per second for one request | p95 above 60 s (the `AssistantSlowGenerations` rule) |
+| `assistant_generation_tokens_per_second` | histogram | 7.6 (mean over an hour) to 15 measured on Cloud Run | Mean below 4 (the `AssistantThroughputDrop` rule) |
 | `assistant_generation_finish_total` | counter, `reason` | Mostly `stop` and `length` | Any `timeout` (hit `GENERATION_TIMEOUT_S`, 60 s on Cloud Run); many `cancelled` (clients disconnecting before their answer is complete) |
 | `assistant_generation_errors_total` | counter | 0 | Any increase. Find the matching `Generation failed` log line. |
 | `assistant_admission_rejections_total` | counter, `reason` = `queue_full`, `wait_too_long`, `queue_timeout` or `caller_gone` (the client left the queue) | 0 | Any sustained rate (the `AssistantSaturated` rule, which leaves out `caller_gone`) |
@@ -406,6 +409,7 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
 
 1. Merge the PR to `main`. The Release workflow then:
    - builds and scans the image (it fails on fixable HIGH or CRITICAL CVEs);
+   - keeps a copy of the pinned GGUF in a GitHub release (`mirror-weights`);
    - copies the amd64 image to Artifact Registry;
    - syncs the secrets;
    - deploys Cloud Run;
@@ -423,12 +427,13 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
 
 ### Deploy a new model release
 
-1. Normal path (credentials configured; the first release, #33, was made this way):
+1. Normal path (the credentials are configured):
    1. Run the "Train on Kaggle" workflow. It trains, publishes the GGUF and runs the
       eval gate. It publishes with the `HF_TOKEN` GitHub secret; attaching the token to
       the kernel on Kaggle as well is optional
       ([../DEPLOYMENT.md](../DEPLOYMENT.md#accounts-and-where-each-value-goes)).
-   2. It opens a PR that changes `model-release.json` and `eval/baseline.json`.
+   2. It opens a PR that changes `model-release.json`, `eval/baseline.json` (and `.md`),
+      `eval/best.json` and the score tables in the README and the model card.
    3. Review the eval table and merge. Release deploys it.
 2. Manual pin, for example a different published GGUF:
    1. Edit `model-release.json`: `repo_id`, `filename`, a commit `revision` and its

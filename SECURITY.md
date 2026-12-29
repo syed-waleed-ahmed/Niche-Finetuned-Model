@@ -140,8 +140,8 @@ records further accepted findings with their reasons, including:
 
 ## Security controls and further reading
 
-- [docs/security/SECURITY_AUDIT.md](docs/security/SECURITY_AUDIT.md): security audit
-  of the hardened service.
+- [docs/security/SECURITY_AUDIT.md](docs/security/SECURITY_AUDIT.md): threat model, the
+  status of every finding, and open recommendations.
 - [docs/audit/INITIAL_AUDIT.md](docs/audit/INITIAL_AUDIT.md): baseline audit, with
   evidence for every finding.
 - Automated checks on every pull request: CodeQL, gitleaks (full history), Trivy on

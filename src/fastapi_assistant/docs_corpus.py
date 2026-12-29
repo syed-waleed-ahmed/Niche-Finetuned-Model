@@ -33,7 +33,7 @@ MAX_CHUNK_CHARS = 1200
 # Pages about the project, its community and the documentation itself. They answer no
 # question about using FastAPI, but would be found for one: the front page and the page of
 # contributors name everything. The reference pages are generated on the website, so in
-# the repository they say no more than where to import from; api_cards.py covers them.
+# the repository they say no more than where to import from.
 _LEFT_OUT = {
     "_llm-test.md",
     "contributing.md",

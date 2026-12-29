@@ -28,6 +28,7 @@ flowchart LR
     end
 
     subgraph Third["Third-party services"]
+        Copy[("GitHub release<br/>copy of the GGUF")]
         Hub[("Hugging Face Hub")]
         Redis[("Upstash Redis, optional")]
         PG[("Neon Postgres, optional")]
@@ -44,7 +45,8 @@ flowchart LR
     Worker -->|"adds the secret header"| Lock
     Direct -->|"no secret: 403"| Lock
     Lock --> App --> Engine
-    Engine -->|"pinned revision, SHA-256 verified"| Hub
+    Engine -->|"copy of the GGUF, SHA-256 verified"| Copy
+    Engine -.->|"fallback: pinned revision, SHA-256 verified"| Hub
     Worker -.-> Redis
     App -.->|"lookup by key hash"| PG
     GHA -->|"WIF, main branch only"| SM
@@ -78,11 +80,11 @@ flowchart LR
 | Aspect | Implementation | Code |
 | --- | --- | --- |
 | Transport | `X-API-Key: <key>` or `Authorization: Bearer <key>` | `auth.py` `extract_api_key`, `src/identity.ts` |
-| Edge | Checks presence only (401 when absent). The key is hashed (SHA-256, first 128 bits) to form the rate-limit identity and is never logged or stored in Redis. | `index.ts`, `src/identity.ts` |
+| Edge | Checks presence only (401 when absent, unless `REQUIRE_API_KEY=false`). The key is hashed (SHA-256, first 128 bits) to form the rate-limit identity and is never logged or stored in Redis. | `index.ts`, `src/identity.ts` |
 | Static key | `API_KEY` compared with `hmac.compare_digest`; `fa_` plus 32 random bytes hex (`scripts/setup_secrets.sh`) | `auth.py` |
 | Per-user keys | `fa_` plus `secrets.token_urlsafe(32)` (256 bits). Only `sha256(key)` is stored (`api_keys.key_hash`); the plaintext is printed once by `fastapi-assistant keys create`. | `storage/base.py` |
 | Lookup cache | In-process TTL cache keyed by the hash: hits for `KEY_CACHE_TTL_S` (60 s), misses for at most 10 s. Revocation takes effect within the TTL. While Postgres is unreachable, an accepted key works for `KEY_CACHE_STALE_S` (300 s) more, and any other key gets a 503. | `auth.py` `_TTLCache` |
-| Off switch | With neither `API_KEY` nor `DATABASE_URL`, every caller is `anonymous`. Production always sets `API_KEY` (the Release sync fails without it). | `auth.py`, `release.yml` |
+| Off switch | With neither `API_KEY` nor `DATABASE_URL`, every caller is `anonymous`. Production always sets `API_KEY` (the Release sync fails without it). With `PUBLIC_DEMO=true`, as live, a request without a key is `anonymous` too and limited per IP address; a key that is sent must still be valid. | `auth.py`, `release.yml` |
 
 Why a fast hash is the right choice here: the keys are 256-bit uniformly random
 values, not human-chosen passwords. Recovering a key from its SHA-256 would take on
@@ -153,7 +155,7 @@ can only read secrets (`roles/secretmanager.secretAccessor`).
 
 ## Model artifact integrity
 
-- `model-release.json` pins the GGUF by repository, file name, Hub commit and
+- `model-release.json` pins the GGUF by repository, file name, Hub tag and
   SHA-256.
 - `hub.resolve_gguf_path` first tries the copy at `GGUF_MIRROR_URL`, and uses it only if
   its SHA-256 matches; without `GGUF_SHA256` the copy is ignored.
@@ -190,7 +192,7 @@ can only read secrets (`roles/secretmanager.secretAccessor`).
 | --- | --- | --- |
 | API keys | Never logged at the edge or the origin; the edge logs the identity type (`key` or `ip`) and, for a key, the first 12 hex characters of its SHA-256 (`rl_key_id`) | `index.ts`, `api.py` |
 | Questions and answers | Stored with usage events only when `STORE_TRANSCRIPTS=true` (default false) | `service.py` `record_usage` |
-| Feedback | Stored in Postgres; without a database, only the rating and the comment length are written to the log, never the comment text | `api.py` `feedback` |
+| Feedback | Stored in Postgres; without a database, only the rating and the comment length are written to the log, never the comment text | `service.py` `record_feedback` |
 | Errors | Sentry only when `SENTRY_DSN` is a URL, with `send_default_pii=False` | `api.py` `_init_sentry` |
 | Request ids | Client `X-Request-ID` accepted at the edge only if it matches `[A-Za-z0-9._:-]{1,128}` | `src/http.ts` `sanitizeRequestId` |
 

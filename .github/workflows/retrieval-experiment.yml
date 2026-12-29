@@ -29,7 +29,7 @@ jobs:
           key: hf-${{ hashFiles('model-release.json') }}
           restore-keys: hf-
       - run: |
-          cp exp/first_token.py /tmp/client.py
+          mkdir /tmp/exp; cp exp/*.py /tmp/exp/
           git checkout -q 193c8b1
           pins=()
           for name in llama-cpp-python fastembed onnxruntime hypercorn h2 anyio fastapi starlette pydantic pydantic-settings httpx uvicorn; do
@@ -37,25 +37,22 @@ jobs:
           done
           pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - name: Old and new, with two cores and with a quota of two of four
+      - name: Threads that stay busy after an embedding, and the first token
         run: |
           nproc; grep -m1 "model name" /proc/cpuinfo
           set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
           export HTTP_SERVER=hypercorn API_KEY=ci API_PORT=8080 LLAMACPP_N_THREADS=2 WARMUP_ON_STARTUP=true
-          try() {  # label, prefix of the server
-            sudo -E env "PATH=$PATH" $2 "$(command -v fastapi-assistant)" serve > /tmp/server.log 2>&1 &
+          two="taskset -c 0,1"; py="$(command -v python)"
+          try() {  # label, script
+            $two $2 > /tmp/server.log 2>&1 & pid=$!
             for i in $(seq 1 60); do curl -fsS localhost:8080/ready > /dev/null 2>&1 && break; sleep 2; done
-            python /tmp/client.py "$1" || tail -20 /tmp/server.log
-            sudo pkill -f "fastapi-assistant serve"; sleep 3
+            python /tmp/exp/first_token.py "$1" || tail -20 /tmp/server.log
+            kill $pid; wait $pid || true
           }
-          two="taskset -c 0,1"; quota="systemd-run --quiet --scope -p CPUQuota=200% -E HOME=$HOME"
-          for round in 1 2; do
-            OFF_TOPIC_BELOW=0 try "two cores, no embedding" "$two"
-            try "two cores, embedding" "$two"
-            OFF_TOPIC_BELOW=0 try "quota, no embedding" "$quota"
-            try "quota, embedding" "$quota"
-            sed -i 's/TextEmbedding(model_name=model_name, /TextEmbedding(model_name=model_name, threads=1, /' src/fastapi_assistant/retrieval.py; git diff --stat
-            try "two cores, embedding on one thread" "$two"
-            try "quota, embedding on one thread" "$quota"
-            git checkout -q src
+          for ref in 193c8b1 origin/fix/embedding-threads 193c8b1 origin/fix/embedding-threads; do
+            git checkout -q $ref
+            name=before; [ $ref = 193c8b1 ] || name=after
+            LABEL="$name" $two $py /tmp/exp/busy.py
+            try "$name" "$(command -v fastapi-assistant) serve"
+            try "$name, spin of 4.5 s" "$py /tmp/exp/serve_long_spin.py"
           done

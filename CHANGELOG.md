@@ -96,6 +96,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to
   search the documentation or to tell what it is about. ONNX Runtime now embeds a question on
   one thread; its idle threads kept a core busy that llama.cpp needed.
+- The settings of the web UI say that the service can keep an answer in a cache for a day. They
+  said that it keeps texts only with transcripts turned on.
 
 ## [2.5.0] - 2026-12-28
 

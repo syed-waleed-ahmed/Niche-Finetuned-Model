@@ -100,6 +100,23 @@ class Metrics:
         self.model_loaded = Gauge(
             "assistant_model_loaded", "1 when the model is loaded and serving", registry=r
         )
+        self.answer_checks = Counter(
+            "assistant_answer_checks_total",
+            "Complete answers by the result of the API check",
+            ["result"],
+            registry=r,
+        )
+        self.answer_problems = Counter(
+            "assistant_answer_problems_total",
+            "What the API check found in answers",
+            ["kind"],
+            registry=r,
+        )
+        self.declined = Counter(
+            "assistant_declined_questions_total",
+            "Questions about something else than FastAPI, declined without asking the model",
+            registry=r,
+        )
         self.retrieval_seconds = Histogram(
             "assistant_retrieval_duration_seconds",
             "Retrieval (embed + search) latency",

@@ -5,6 +5,8 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import sys
+import types
 from pathlib import Path, PurePosixPath
 
 import numpy as np
@@ -27,6 +29,7 @@ from fastapi_assistant.retrieval import (
     LocalIndexRetriever,
     Passage,
     build_local_index,
+    create_retriever,
     format_context,
 )
 from tests.conftest import FakeEngine
@@ -321,6 +324,32 @@ def test_index_loads_for_opt_in_even_when_rag_disabled(make_settings, tmp_path, 
         ).json()
     assert default["sources"] == []
     assert opted["sources"][0]["url"] == "https://d/cors/"
+
+
+def test_a_question_is_embedded_on_one_thread(make_settings, tmp_path, monkeypatch):
+    """More threads take the cores from llama.cpp, which reads the prompt right afterwards."""
+    asked = {}
+
+    class TextEmbedding:
+        def __init__(self, **kwargs):
+            asked.update(kwargs)
+
+        def query_embed(self, texts):
+            return (HashEmbedder().embed_query(text) for text in texts)
+
+    monkeypatch.setitem(
+        sys.modules, "fastembed", types.SimpleNamespace(TextEmbedding=TextEmbedding)
+    )
+    create_retriever(make_settings(rag_index_dir=_index(tmp_path)))
+    assert asked["threads"] == 1
+
+
+def test_closeness_is_the_similarity_of_the_nearest_passage(tmp_path):
+    retriever = LocalIndexRetriever(_index(tmp_path), HashEmbedder())
+    question = "configure CORS middleware origins"
+    best = max(p.score for p in retriever.retrieve(question, 50))
+    assert retriever.closeness(question) == pytest.approx(best)
+    assert retriever.closeness("boil eggs softly") < best
 
 
 def test_comments_in_code_are_not_headings():

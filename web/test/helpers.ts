@@ -1,6 +1,6 @@
 import { vi } from "vitest";
 
-import type { HealthResponse } from "../src/api/types";
+import type { ApiCheck, ApiProblem, HealthResponse } from "../src/api/types";
 import { DEFAULT_ANSWER_SETTINGS } from "../src/api/requests";
 import { COMPACT_QUERY, NARROW_QUERY } from "../src/hooks/useMediaQuery";
 import { newAnswer, type Answer, type Chat } from "../src/state/chat";
@@ -42,7 +42,12 @@ export function tokenEvent(text: string): string {
   return `event: token\ndata: ${JSON.stringify({ delta: text })}\n\n`;
 }
 
-export function doneEvent(requestId: string, finishReason = "stop", tokens = 12): string {
+export function doneEvent(
+  requestId: string,
+  finishReason = "stop",
+  tokens = 12,
+  extra: object = {},
+): string {
   return `event: done\ndata: ${JSON.stringify({
     finish_reason: finishReason,
     usage: { prompt_tokens: 40, completion_tokens: tokens, total_tokens: 40 + tokens },
@@ -55,6 +60,7 @@ export function doneEvent(requestId: string, finishReason = "stop", tokens = 12)
     ],
     request_id: requestId,
     model_version: "v2026.11.12",
+    ...extra,
   })}\n\n`;
 }
 
@@ -93,6 +99,25 @@ export function answered(question: string, content: string, extra: Partial<Answe
     finishedAt: 2000,
     ...extra,
   };
+}
+
+export const WRONG_ARGUMENT: ApiProblem = {
+  kind: "unknown_argument",
+  message: "FastAPI() has no argument 'max_request_size'",
+  similar: ["max_body_size"],
+  fix: null,
+};
+
+export const MISSING_IMPORT: ApiProblem = {
+  kind: "missing_import",
+  message: "RedirectResponse is used but not imported",
+  similar: [],
+  fix: "from fastapi.responses import RedirectResponse",
+};
+
+/** The check of an answer's code, as the server sends it. */
+export function checkOf(...problems: ApiProblem[]): ApiCheck {
+  return { fastapi_version: "0.169.2", problems };
 }
 
 /** A chat with one version per answer. */

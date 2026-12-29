@@ -76,6 +76,7 @@ flowchart LR
 | `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
 | `data/fastapi_qa_dev.jsonl` | 96 | As the eval set. Development questions to choose settings with |
 | `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
+| `data/scope_questions.jsonl` | 300 | `id`, `category` (`fastapi` or `off_topic`), `group`, `instruction`. Half are about FastAPI, half about everyday matters, other programming, or words that FastAPI also uses. `OFF_TOPIC_BELOW` was chosen with them and with the training and development questions |
 
 `fastapi-assistant data validate` (`datasets_tools.py`) fails on:
 

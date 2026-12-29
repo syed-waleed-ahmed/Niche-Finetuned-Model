@@ -166,7 +166,8 @@ answer as a draft to verify against the [FastAPI documentation](https://fastapi.
 
 - Questions outside FastAPI and its immediate ecosystem. The system prompt asks the
   model to say briefly when a question is out of scope, but it answered all 16 such
-  questions of the evaluation.
+  questions of the evaluation. The service therefore declines some of them before the model
+  is asked (see the README); that is no property of the model.
 - Generating security-sensitive code (authentication, authorisation, cryptography,
   secret handling) for use without expert review.
 - Running generated code automatically outside a sandbox.
@@ -438,6 +439,37 @@ How much the search finds was measured apart from the answers, with the producti
 model: of the less common API names that an answer needs and the question does not contain,
 38% are in the prompt for 351 questions from the training data (36% with embeddings alone),
 and 18% for the development questions, which ask for rarer ones.
+
+#### Limits of documentation with this model
+
+Two more ways to use the documentation were measured on the development questions in
+December 2026, and neither was adopted.
+
+*Correcting an answer.* The API check found something in 19 of the 96 answers without
+documentation. The model wrote these again, with this in the prompt:
+
+| In the prompt | Nothing left to find | Every needed name | None of the needed names |
+| --- | --- | --- | --- |
+| Documentation, searched with the question and the names in the first answer | 12 of 19 | 2 | 7 |
+| The arguments, attributes or imports that do exist | 9 of 19 | 2 | 6 |
+| Only what was wrong | 6 of 19 | 1 | 5 |
+
+"Nothing left to find" means that the code parses, uses no invented API and does not fail
+when it runs; the other columns count within these. Read one by one, many of the 12 are valid
+code from the documentation that does not fit the question. Automatic correction would mostly
+hide the mistakes, so the service names them instead. The answers of the first row are in
+`eval/reference/dev-corrected.json`.
+
+*Ranking the passages again.* Three cross-encoders (`ms-marco-MiniLM-L-6-v2`,
+`ms-marco-MiniLM-L-12-v2`, `jina-reranker-v1-turbo-en`) ordered the 10, 20 or 30 best
+passages. The share of needed names in the prompt did not rise for 176 questions from the
+training data (0.409 before, 0.352 to 0.408 after). For the development
+questions only `ms-marco-MiniLM-L-12-v2` gained more than chance explains (0.177 before,
+0.229 to 0.240 after), and it takes 1.5 s for 20 passages on two CPU threads.
+
+With exactly the right names in the prompt the model gets a third of the answers fully right,
+so a better search alone would not be enough. The model was never trained with documentation
+in the prompt.
 
 ### The fine-tune against its own base model, paired
 

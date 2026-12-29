@@ -17,10 +17,26 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Added
 
+- Questions that have nothing to do with FastAPI get a fixed reply without the model, if a
+  documentation index is loaded. Only clear cases are declined: about 8 in 10 questions about
+  everyday matters, 2 in 10 about other programming, and none of 737 about FastAPI.
+  `OFF_TOPIC_BELOW=0` turns it off, `fastapi-assistant rag scope` measures it (also in CI), and
+  `assistant_declined_questions_total` counts them.
+- Every answer with Python code comes with `api_check`, on both APIs: names, arguments and
+  attributes that do not exist in the installed libraries, with similar ones that do,
+  forgotten imports, and code that does not parse. The code is not run, and nothing is said
+  about an answer without a finding, because it can still be wrong. `ANSWER_CHECK=false`
+  turns it off. New metrics: `assistant_answer_checks_total`, `assistant_answer_problems_total`.
+- The web UI says under an answer what to correct in its code: names, arguments and attributes
+  that do not exist, with similar ones that do, and forgotten imports with the line to copy.
+  Chats keep it, and the Markdown export contains it. It says nothing about an answer without
+  a finding.
 - 96 development questions (`data/fastapi_qa_dev.jsonl`) to choose settings with, so that the
   evaluation set is only used to judge. `data validate` checks that they overlap with neither
   the training nor the evaluation set. Retrieval was measured on them with the current model
   and stays opt-in (see the README).
+- Measured on the same questions and not adopted: writing an answer again after the API check
+  found something in it, and ranking the passages again with a cross-encoder (see MODEL_CARD.md).
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. The composite score
@@ -58,6 +74,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   evaluation workflow has the input `max-new-tokens` to try another one.
 - The usage examples in the published model cards allow 384 tokens too, instead of 256.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
+- The README gives the time that documentation adds to a live answer as 5 to 14 seconds, measured
+  again after the fix of the late start below.
 - The scores of the deployed model in the README and the model card are generated from
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
   release pull request of the training workflow updates them. The other documents link to
@@ -67,6 +85,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 - `fastapi-assistant eval --execute-code`, which ran generated code in a plain subprocess of
   the same machine. No recorded evaluation used it.
+
+### Fixed
+
+- An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to
+  search the documentation or to tell what it is about. ONNX Runtime now embeds a question on
+  one thread; its idle threads kept a core busy that llama.cpp needed.
 
 ## [2.5.0] - 2026-12-28
 

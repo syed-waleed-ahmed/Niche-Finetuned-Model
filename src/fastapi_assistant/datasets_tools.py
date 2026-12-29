@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import TextIO
 
 from .behavior import load_behavior_items
-from .evaluation import extract_code_blocks
+from .code_blocks import extract_code_blocks
 
 MAX_OUTPUT_CHARS = 2000
 SOFT_OUTPUT_CHARS = 1400

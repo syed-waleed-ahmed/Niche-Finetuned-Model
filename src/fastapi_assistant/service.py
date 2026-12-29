@@ -25,6 +25,7 @@ from .admission import (
     Slot,
     WaitTooLongError,
 )
+from .answer_check import AnswerCheck, check_answer
 from .config import Settings
 from .engines.base import (
     Engine,
@@ -37,6 +38,7 @@ from .engines.base import (
 from .metrics import Metrics
 from .prompts import without_oldest_turn
 from .retrieval import Passage, Retriever, format_context
+from .scope import REPLY, is_off_topic
 from .storage import Feedback, Store, StoreUnavailableError, UsageEvent
 
 log = logging.getLogger(__name__)
@@ -182,6 +184,28 @@ class AssistantService:
         if not passages:
             return None, {}
         return format_context(passages, self.settings.rag_max_context_chars)
+
+    # -- questions about something else ---------------------------------------------
+    async def is_off_topic(self, questions: Sequence[str]) -> bool:
+        """Whether to decline instead of asking the model. In doubt a question is answered."""
+        below = self.settings.off_topic_below
+        if self.retriever is None or not below:
+            return False
+        try:
+            found = await run_in_threadpool(
+                is_off_topic, questions, self.retriever.closeness, below
+            )
+        except Exception:
+            log.exception("Could not tell whether the question is about FastAPI; answering it")
+            return False
+        if found:
+            self.metrics.declined.inc()
+        return found
+
+    async def decline(self) -> AsyncIterator[StreamEvent]:
+        """The fixed reply, as a stream like :meth:`stream`. It needs no slot."""
+        yield StreamEvent(delta=REPLY)
+        yield StreamEvent(finish_reason="stop")
 
     # -- context budget ---------------------------------------------------------
     async def fit(self, messages: Sequence[Message], params: GenerationParams) -> GenerationParams:
@@ -375,6 +399,26 @@ class AssistantService:
             if watcher is not None:
                 watcher.cancel()
             stop()
+
+    # -- checking ----------------------------------------------------------------
+    async def check(self, answer: str, finish: str | None) -> AnswerCheck | None:
+        """What is certainly wrong in the code of a complete answer. A failure is only logged."""
+        if not self.settings.answer_check or finish == "cancelled":
+            return None
+        try:
+            found = await run_in_threadpool(check_answer, answer)
+        except Exception:
+            log.exception("The answer could not be checked")
+            self.metrics.answer_checks.labels(result="failed").inc()
+            return None
+        if found is None:
+            result = "no_code"
+        else:
+            result = "problems" if found.problems else "nothing_found"
+            for problem in found.problems:
+                self.metrics.answer_problems.labels(kind=problem.kind).inc()
+        self.metrics.answer_checks.labels(result=result).inc()
+        return found
 
     # -- accounting --------------------------------------------------------------
     def record_usage(self, event: UsageEvent) -> None:

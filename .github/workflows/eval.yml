@@ -33,6 +33,7 @@ on:
       - src/fastapi_assistant/config.py
       - src/fastapi_assistant/evaluation.py
       - src/fastapi_assistant/apicheck.py
+      - src/fastapi_assistant/code_blocks.py
       - src/fastapi_assistant/sandbox.py
       - src/fastapi_assistant/behavior.py
       - eval/sandbox/**

@@ -63,6 +63,9 @@ evaluation gates.
 - **Grounds answers in the docs, when it helps.** Retrieval over the documentation of
   the FastAPI version it runs on (local NumPy index or pgvector), returned as cited
   sources. It is opt-in per request because the eval showed a trade-off (below).
+- **Says what is certainly wrong.** The code of every answer is compared with the
+  installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, without running it. The
+  response names what does not exist, similar names that do, and forgotten imports.
 - **Fails predictably under load.** Bounded concurrency and a bounded queue answer
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
   out. A Cloudflare Worker in front limits the request rate, answers repeated requests
@@ -153,6 +156,7 @@ curl -s localhost:8000/generate -H 'X-API-Key: <key>' -H 'Content-Type: applicat
   "finish_reason": "stop",
   "usage": {"prompt_tokens": 560, "completion_tokens": 141, "total_tokens": 701},
   "sources": [{"number": 1, "url": "https://fastapi.tiangolo.com/tutorial/response-status-code/", "heading": "Response Status Code", "score": 0.81}],
+  "api_check": {"fastapi_version": "0.168.4", "problems": []},
   "request_id": "5f0c2a9e1b7d4c3a"
 }
 ```
@@ -178,6 +182,30 @@ repeated request usually gets the same answer, but not always: llama.cpp reuses 
 the previous prompt, which changes its numbers slightly. Tool calling, JSON mode and images are not
 supported and get a 400.
 
+Both APIs return `api_check`, which is not part of the OpenAI API. Streams carry it in the
+last event (`done`), or in the chunk with the `finish_reason`. It is null, or left out of a
+stream, if the answer has no Python code. Otherwise `problems` lists what is wrong:
+
+```json
+{
+  "kind": "unknown_argument",
+  "message": "FastAPI() has no argument 'max_request_size'",
+  "similar": ["max_body_size"],
+  "fix": null
+}
+```
+
+An empty list does not mean that the answer is right: of 57 answers in which neither this
+check nor running the code found anything, 9 were fully right.
+
+A question that has nothing to do with FastAPI gets a fixed reply without the model
+(`usage` is then 0): it is far from every passage of the documentation, reads as English and
+does not mention FastAPI. The limit is set so that no real question is lost, which leaves
+many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
+matters, but only 12 of 60 about other programming and 16 of 50 that sound like FastAPI. In the
+evaluation set, which it was not chosen with, it declines 7 of the 16 questions about other
+things and none of the 290 about FastAPI.
+
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
 curl) are in [examples/](examples/).
 
@@ -199,9 +227,10 @@ Worker as static assets on the same hostname as the API (so no CORS, no extra ho
 no cost). Several chats are kept in the browser only, and can be searched, renamed,
 exported as Markdown and deleted. Answers stream token by token; the last question can
 be edited or its answer regenerated without losing the earlier version, and answers can
-be rated (`POST /v1/feedback`). A details panel shows how an answer was made: its
-documentation sources, model version, token usage, latency, edge cache status and the
-same request as curl, Python and JavaScript. A 429 or 503 is shown with its
+be rated (`POST /v1/feedback`). If the check of an answer's code (`api_check`) found
+something, the page says under the answer what to correct. A details panel shows how an
+answer was made: its documentation sources, model version, token usage, latency, edge
+cache status and the same request as curl, Python and JavaScript. A 429 or 503 is shown with its
 `Retry-After` countdown and retried, and every other failure says what happened and what
 to do. The settings hold the API key (browser only), switch between the native
 `/generate` API and the OpenAI-compatible multi-turn `/v1/chat/completions`, and control
@@ -306,11 +335,16 @@ does not fail when it runs, and has every name the answer needs:
 | The right names, taken from the reference answer | 33 of 96 | +0.250 (+0.156 to +0.354) |
 
 The current search is better than the old one (+0.094, 0.031 to 0.167), but not proven to be
-better than none, and the live service needs 12 to 15 seconds longer to read such a prompt
-(five questions, about 350 more tokens each).
+better than none, and the live service needs 5 to 14 seconds longer to read such a prompt
+(five questions, 165 to 345 more tokens each).
 The last row is no result of the service. It shows what is to be gained: with the right
 names in the prompt the model gets far more answers right, though still only a third of them.
-So the search has to show the right thing, not more.
+
+Two ways to get there were tried and did not work. When an answer that used an invented API
+was written again with documentation, the invented API was usually gone, but only 2 of 19
+such answers became fully right. And three models that rank the passages again did not find
+the needed names reliably more often. So the next step is the model, not the search
+([details](MODEL_CARD.md#limits-of-documentation-with-this-model)).
 
 ## Model lifecycle
 
@@ -393,6 +427,8 @@ documents every one. The most important:
 | `GENERATION_TIMEOUT_S` | `120` | Wall-clock budget per generation. |
 | `MODEL_TEMPERATURE` | `0` | Greedy decoding, as in the evaluation; a request can ask for sampling. |
 | `MODEL_MAX_NEW_TOKENS` / `MAX_NEW_TOKENS_LIMIT` | `384` / `1024` | Answer length by default, and the most a request can ask for (384 on Cloud Run). |
+| `ANSWER_CHECK` | `true` | Look up what the code of every answer uses (`api_check`). |
+| `OFF_TOPIC_BELOW` | `0.59` | A question further from the docs than this is declined; `0` answers everything. |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
 | `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset | Observability. |
 
@@ -405,9 +441,11 @@ src/fastapi_assistant/
   prompts.py                         the one prompt format (train == eval == serve)
   retrieval.py, docs_corpus.py       docs index (local or pgvector) and chunking
   keyword_search.py                  search by words (BM25), next to the embeddings
+  scope.py                           declines questions about something else than FastAPI
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer
+  answer_check.py, code_blocks.py    what the reader of an answer is told about its code
   sandbox.py                         runs the code of evaluated answers in closed containers
   datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution

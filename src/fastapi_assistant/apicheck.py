@@ -20,7 +20,7 @@ import importlib.metadata
 import importlib.util
 import inspect
 import warnings
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass, field
 from functools import lru_cache, partial
 from types import CodeType, FunctionType, ModuleType
@@ -39,12 +39,32 @@ CHECKED = {
 }
 
 
+class ProblemKind(enum.StrEnum):
+    UNKNOWN_NAME = "unknown_name"
+    UNKNOWN_ARGUMENT = "unknown_argument"
+    UNKNOWN_ATTRIBUTE = "unknown_attribute"
+    WRONG_CALL = "wrong_call"
+
+
+@dataclass(frozen=True)
+class Finding:
+    kind: ProblemKind
+    message: str
+    name: str = ""  # what does not exist: a name, or the dotted name of a module
+    module: str = ""  # where the answer imports that name from
+    known: frozenset[str] = frozenset()  # the arguments or attributes that do exist
+
+
 @dataclass
 class ApiCheck:
-    """``problems`` is empty when nothing wrong was found in the ``blocks`` that parse."""
+    """``findings`` is empty when nothing wrong was found in the ``blocks`` that parse."""
 
     blocks: int
-    problems: list[str] = field(default_factory=list)
+    findings: list[Finding] = field(default_factory=list)
+
+    @property
+    def problems(self) -> list[str]:
+        return [finding.message for finding in self.findings]
 
 
 def library_versions() -> dict[str, str]:
@@ -67,10 +87,10 @@ def check_code(blocks: Sequence[str]) -> ApiCheck:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
-            problems = _Checker(trees).run()
+            findings = _Checker(trees).run()
         except RecursionError:  # a()()()... for hundreds of calls
-            problems = []
-    return ApiCheck(blocks=len(trees), problems=problems)
+            findings = []
+    return ApiCheck(blocks=len(trees), findings=findings)
 
 
 # -- what the libraries contain -------------------------------------------------------
@@ -190,6 +210,18 @@ def _signature(callee: _Known | _Method) -> inspect.Signature | None:
     return signature
 
 
+def _keywords(signature: inspect.Signature) -> list[str]:
+    """The arguments that a call may name, without the deprecated ones."""
+    return [
+        p.name
+        for p in signature.parameters.values()
+        if p.kind in (p.POSITIONAL_OR_KEYWORD, p.KEYWORD_ONLY)
+        and not any(  # Annotated[..., deprecated("...")]
+            type(m).__name__ == "deprecated" for m in getattr(p.annotation, "__metadata__", ())
+        )
+    ]
+
+
 def _takes_keyword(target: Any, signature: inspect.Signature, name: str) -> bool:
     parameter = signature.parameters.get(name)
     if parameter is not None and parameter.kind in (
@@ -238,7 +270,7 @@ def _guarded_nodes(node: ast.Try) -> set[int]:
 class _Checker:
     def __init__(self, trees: Sequence[ast.Module]) -> None:
         self.nodes = [node for tree in trees for node in ast.walk(tree)]
-        self.problems: dict[str, None] = {}  # in order, each once
+        self.findings: dict[str, Finding] = {}  # by message: in order, each once
         self.bindings: dict[str, list[_Binding]] = {}
         self.values: dict[str, _Value] = {}
         # An answer may set an attribute of its own on app, request.state and so on.
@@ -253,7 +285,7 @@ class _Checker:
                 self.guarded |= _guarded_nodes(node)
         self.bound: set[int] = set()  # the Name nodes that _bind_target has seen
 
-    def run(self) -> list[str]:
+    def run(self) -> list[Finding]:
         for node in self.nodes:
             self._bind(node)
         for node in self.nodes:  # for x in, del x, (x, y) = and every other way
@@ -265,10 +297,21 @@ class _Checker:
                 self._check_attribute(node)
             elif isinstance(node, ast.Call):
                 self._check_call(node)
-        return list(self.problems)
+        return list(self.findings.values())
 
-    def _report(self, message: str) -> None:
-        self.problems.setdefault(message)
+    def _report(
+        self,
+        kind: ProblemKind,
+        message: str,
+        name: str = "",
+        module: str = "",
+        known: Iterable[str] = (),
+    ) -> None:
+        self.findings.setdefault(message, Finding(kind, message, name, module, frozenset(known)))
+
+    def _report_name(self, name: str, module: str = "") -> None:
+        dotted = f"{module}.{name}" if module else name
+        self._report(ProblemKind.UNKNOWN_NAME, f"{dotted} does not exist", name, module)
 
     # Names
     def _add(self, name: str, binding: _Binding) -> None:
@@ -311,7 +354,7 @@ class _Checker:
             if root in CHECKED:
                 found = _module(alias.name)
                 if found is _State.MISSING and id(node) not in self.guarded:
-                    self._report(f"{alias.name} does not exist")
+                    self._report_name(alias.name)
                 top = found if alias.asname else _module(root)
                 value = None if isinstance(top, _State) else _Known(top)
             self._add(alias.asname or root, partial(_just, value))
@@ -321,7 +364,7 @@ class _Checker:
         if node.module and not node.level and node.module.split(".")[0] in CHECKED:
             module = _module(node.module)
             if module is _State.MISSING and id(node) not in self.guarded:
-                self._report(f"{node.module} does not exist")
+                self._report_name(node.module)
         for alias in node.names:
             if alias.name == "*":
                 continue
@@ -331,7 +374,7 @@ class _Checker:
                 and module is not _State.MISSING
                 and id(node) not in self.guarded
             ):
-                self._report(f"{node.module}.{alias.name} does not exist")
+                self._report_name(alias.name, node.module or "")
             value = None if isinstance(found, _State) else _Known(found)
             self._add(alias.asname or alias.name, partial(_just, value))
 
@@ -398,11 +441,16 @@ class _Checker:
             return
         if isinstance(owner, _Known) and isinstance(owner.value, ModuleType):
             if _member(owner.value, node.attr) is _State.MISSING:
-                self._report(f"{owner.value.__name__}.{node.attr} does not exist")
+                self._report_name(node.attr, owner.value.__name__)
         elif isinstance(owner, _Instance):
             attributes = _instance_attributes(owner.cls)
             if attributes is not None and node.attr not in attributes:
-                self._report(f"{owner.cls.__name__} has no attribute {node.attr!r}")
+                self._report(
+                    ProblemKind.UNKNOWN_ATTRIBUTE,
+                    f"{owner.cls.__name__} has no attribute {node.attr!r}",
+                    name=node.attr,
+                    known=(a for a in attributes if not a.startswith("_")),
+                )
 
     def _check_call(self, node: ast.Call) -> None:
         callee = self._resolve(node.func)
@@ -420,7 +468,12 @@ class _Checker:
         keywords = [k.arg for k in node.keywords if k.arg is not None]
         wrong = [k for k in keywords if not _takes_keyword(target, signature, k)]
         for name in wrong:
-            self._report(f"{label}() has no argument {name!r}")
+            self._report(
+                ProblemKind.UNKNOWN_ARGUMENT,
+                f"{label}() has no argument {name!r}",
+                name=name,
+                known=_keywords(signature),
+            )
         unpacked = len(keywords) < len(node.keywords) or any(
             isinstance(arg, ast.Starred) for arg in node.args
         )
@@ -431,4 +484,4 @@ class _Checker:
         try:
             signature.bind(*node.args, **dict.fromkeys(keywords))
         except TypeError as exc:
-            self._report(f"{label}(): {exc}")
+            self._report(ProblemKind.WRONG_CALL, f"{label}(): {exc}")

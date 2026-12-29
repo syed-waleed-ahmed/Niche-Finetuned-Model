@@ -171,6 +171,25 @@ class Settings(BaseSettings):
     sentry_environment: str = "production"
     sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
+    # --- Checking the answers --------------------------------------------
+    answer_check: bool = Field(
+        default=True,
+        description="Look up in the installed libraries what the code of every answer uses.",
+    )
+
+    # --- Questions about something else ----------------------------------
+    off_topic_below: float = Field(
+        default=0.59,
+        ge=0.0,
+        le=1.0,
+        description=(
+            "A question whose nearest passage of the documentation is less similar than this is "
+            "declined without asking the model, if it also reads as English and does not mention "
+            "FastAPI (scope.py). 0 answers every question. It fits EMBEDDING_MODEL only and needs "
+            "a documentation index."
+        ),
+    )
+
     # --- Retrieval-augmented generation ----------------------------------
     rag_enabled: bool = False
     rag_backend: RagBackend = "local"
@@ -304,6 +323,11 @@ class Settings(BaseSettings):
     def dev_path(self) -> Path:
         """Questions to choose settings with, so that the eval set stays unseen."""
         return self.data_dir / "fastapi_qa_dev.jsonl"
+
+    @property
+    def scope_path(self) -> Path:
+        """Questions about FastAPI and about other things, to choose OFF_TOPIC_BELOW with."""
+        return self.data_dir / "scope_questions.jsonl"
 
     @property
     def has_trained_adapter(self) -> bool:

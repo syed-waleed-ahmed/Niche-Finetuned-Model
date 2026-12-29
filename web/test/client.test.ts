@@ -10,7 +10,7 @@ import {
   sendFeedback,
   type AnswerEvent,
 } from "../src/api/client";
-import { doneEvent, json, sse, tokenEvent } from "./helpers";
+import { WRONG_ARGUMENT, checkOf, doneEvent, json, sse, tokenEvent } from "./helpers";
 
 const config = { baseUrl: "", apiKey: "fa_test" };
 
@@ -252,6 +252,50 @@ describe("askChat", () => {
     mockFetch(sse(['data: {"error": {"message": "Generation failed", "type": "server_error"}}\n\n']));
     const error = (await collect(askChat(config, { messages: [], stream: true })).catch((e: unknown) => e)) as ApiError;
     expect(error.errorType).toBe("server_error");
+  });
+});
+
+describe("the check of the code", () => {
+  const usage = { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 };
+  const messages = [{ role: "user" as const, content: "hi" }];
+  const choice = { index: 0, finish_reason: "stop" };
+  const chunk = (delta: object, finish: string | null, extra: object = {}) =>
+    `data: ${JSON.stringify({ id: "chatcmpl-1", choices: [{ index: 0, delta, finish_reason: finish }], ...extra })}\n\n`;
+
+  /** The last event of a whole answer that carries `extra`, from each kind of response. */
+  const last = {
+    "/generate": async (extra: object) => {
+      mockFetch(json({ answer: "a", finish_reason: "stop", usage, sources: [], request_id: "r", model_version: "v1", ...extra }));
+      return (await collect(askNative(config, { question: "q" }))).at(-1);
+    },
+    "/generate, streamed": async (extra: object) => {
+      mockFetch(sse([tokenEvent("a"), ": complete\n\n", doneEvent("r", "stop", 1, extra)]));
+      return (await collect(askNative(config, { question: "q", stream: true }))).at(-1);
+    },
+    "/v1/chat/completions": async (extra: object) => {
+      mockFetch(json({ id: "chatcmpl-1", choices: [{ ...choice, message: { role: "assistant", content: "a" } }], usage, ...extra }));
+      return (await collect(askChat(config, { messages }))).at(-1);
+    },
+    "/v1/chat/completions, streamed": async (extra: object) => {
+      const usageChunk = `data: ${JSON.stringify({ id: "chatcmpl-1", choices: [], usage })}\n\n`;
+      mockFetch(sse([chunk({ content: "a" }, null), chunk({}, "stop", extra), usageChunk, "data: [DONE]\n\n"]));
+      return (await collect(askChat(config, { messages, stream: true }))).at(-1);
+    },
+  };
+
+  it.each(Object.entries(last))("comes with the end of an answer: %s", async (_, end) => {
+    expect(await end({ api_check: checkOf(WRONG_ARGUMENT) })).toMatchObject({
+      kind: "done",
+      finishReason: "stop",
+      apiCheck: checkOf(WRONG_ARGUMENT),
+    });
+    expect(await end({ api_check: checkOf() })).toMatchObject({ apiCheck: checkOf() });
+  });
+
+  it.each(Object.entries(last))("may be missing, null or malformed: %s", async (_, end) => {
+    for (const extra of [{}, { api_check: null }, { api_check: "ok" }, { api_check: { problems: [{}] } }]) {
+      expect(await end(extra)).toMatchObject({ kind: "done", finishReason: "stop", usage: { completion_tokens: 1 }, apiCheck: null });
+    }
   });
 });
 

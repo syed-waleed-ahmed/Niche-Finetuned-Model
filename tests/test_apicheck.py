@@ -172,7 +172,9 @@ def test_endless_nesting_is_not_an_error():
     )
 
 
-@pytest.mark.parametrize("name", ["fastapi_qa_eval.jsonl", "fastapi_qa_train.jsonl"])
+@pytest.mark.parametrize(
+    "name", ["fastapi_qa_eval.jsonl", "fastapi_qa_train.jsonl", "fastapi_qa_dev.jsonl"]
+)
 def test_the_dataset_teaches_only_what_exists(name):
     """Also the control of the check: these answers were reviewed, so a finding is news."""
     found = {}

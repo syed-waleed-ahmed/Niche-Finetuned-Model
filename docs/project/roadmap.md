@@ -20,7 +20,7 @@ be right.
 
 | Item | Why |
 | --- | --- |
-| Better retrieval | Keyword search next to embeddings, short entries for the API reference, no pages that are not documentation, no code blocks cut in half, and the documentation of the FastAPI version in use. In a first measurement this brought 55% instead of 32% of the needed API names into the prompt. It becomes the default only if the answers get better. |
+| Retrieval that finds the right thing | The index is clean and fits the FastAPI version in use, and it is searched by words as well as by meaning. That is better than before, but not proven to be better than no documentation: 12 against 9 of 96 answers are fully right. With exactly the right names in the prompt it is 33. So the next step is to show less, and only what fits the question. It becomes the default only if the answers get better. |
 
 ## Next
 

@@ -301,6 +301,11 @@ class Settings(BaseSettings):
         return self.data_dir / "fastapi_qa_behavior.jsonl"
 
     @property
+    def dev_path(self) -> Path:
+        """Questions to choose settings with, so that the eval set stays unseen."""
+        return self.data_dir / "fastapi_qa_dev.jsonl"
+
+    @property
     def has_trained_adapter(self) -> bool:
         return (self.output_dir / "adapter_config.json").is_file()
 

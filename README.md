@@ -291,8 +291,26 @@ Retrieval was measured on the base TinyLlama only, on a laptop CPU
 (+0.080) because the docs name the right APIs, but code validity fell (-0.128)
 because that 1.1B model copied code fragments it could not adapt, so the composite
 was flat (-0.007) and latency grew by about 60%. Production therefore keeps retrieval
-opt-in (`use_retrieval: true`). The fine-tune trains on context examples in the same
-layout; whether retrieval helps it has not been measured yet.
+opt-in (`use_retrieval: true`).
+
+With the current model, retrieval does not help yet either. It answered 96 development
+questions (`data/fastapi_qa_dev.jsonl`, in neither the training nor the evaluation set) on
+the production backend. An answer is fully right if its code parses, uses no invented API,
+does not fail when it runs, and has every name the answer needs:
+
+| Context | Fully right | Against no documentation |
+| --- | --- | --- |
+| No documentation (the default) | 9 of 96 | |
+| Documentation, search and index until December 2026 | 3 of 96 | -0.062 (-0.125 to 0.000) |
+| Documentation, current search and index | 12 of 96 | +0.031 (-0.052 to +0.115) |
+| The right names, taken from the reference answer | 33 of 96 | +0.250 (+0.156 to +0.354) |
+
+The current search is better than the old one (+0.094, 0.031 to 0.167), but not proven to be
+better than none, and the live service needs 12 to 15 seconds longer to read such a prompt
+(five questions, about 350 more tokens each).
+The last row is no result of the service. It shows what is to be gained: with the right
+names in the prompt the model gets far more answers right, though still only a third of them.
+So the search has to show the right thing, not more.
 
 ## Model lifecycle
 

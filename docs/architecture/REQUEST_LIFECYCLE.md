@@ -63,6 +63,10 @@ sequenceDiagram
     opt invalid schema, over 6000 characters, or last message not from the user
         H-->>W: 400 invalid_request_error
     end
+    opt index loaded and the questions are certainly not about FastAPI
+        H-->>W: 200 with a fixed reply, no slot and no model
+    end
+    Note over H: retrieval if enabled, then normalize_chat
     H->>E: service.fit_chat counts prompt tokens with the model tokenizer
     opt the last question alone leaves fewer than 16 of the 2048 context tokens
         H-->>W: 400 context_length_exceeded
@@ -75,8 +79,9 @@ sequenceDiagram
         A-->>W: 503 overloaded with Retry-After
     end
     A->>E: generate in a worker thread while holding the slot
+    Note over H: service.check compares the code of the complete answer with the installed libraries (api_check)
     alt stream is true
-        E-->>C: SSE chunks through origin and Worker, then a final DONE event
+        E-->>C: SSE chunks through origin and Worker, api_check in the last one, then a final DONE event
         W-)R: waitUntil: SET key marker, and SET cache entry if the stream is complete
     else stream is false
         E-->>H: text and token counts
@@ -105,7 +110,7 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 5. Redis pipeline | One Upstash `/pipeline` call: `INCR rl:<id>:<minute>`, `EXPIRE ... 70`, and for cacheable requests `GET c:<model>:<hash>` and `GET kv:<id>`. 2 s timeout. | `src/ratelimit.ts`, `src/cache.ts`, `src/upstash.ts` |
 | 6. Fallback limit | When Upstash is not configured or the pipeline throws, the same fixed window is counted in isolate memory. Rate limiting never turns off. | `src/ratelimit.ts` `LocalRateLimiter` |
 | 7. 429 | Count above the limit: 429 `rate_limited`, `Retry-After` (seconds to the end of the window), `X-RateLimit-Limit`, `-Remaining`, `-Reset`. | `src/ratelimit.ts` |
-| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, `temperature` is absent, null or 0, `stream` is a boolean, null or absent, and the request does not come from a page on another origin (a hit has no CORS headers). A streamed and a JSON answer have separate entries. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. | `src/cache.ts`, `index.ts` |
+| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, `temperature` is absent, null or 0, `stream` is a boolean, null or absent, and the request does not come from a page on another origin (a hit has no CORS headers). A streamed and a JSON answer have separate entries. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. With `REQUIRE_API_KEY=false` (the public demo) no key is needed for an answer, so everybody gets hits. | `src/cache.ts`, `index.ts` |
 | 9. Forward | Origins tried in order. Open circuits are skipped while another origin is available; if every circuit is open, all are tried. The timeout (`ORIGIN_TIMEOUT_MS`, 150 s as deployed; 60 s code default) covers the wait for response headers only, never a streaming body. | `src/proxy.ts` `forwardWithFailover` |
 | 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
 | 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written after its end, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
@@ -128,10 +133,10 @@ Middleware order was confirmed by building the app and reading
 | 1. Origin lock | If `ORIGIN_SHARED_SECRET` is set and the path is not `/health`, `/ready` or `/metrics`, the `X-Origin-Secret` header must match (`hmac.compare_digest`), or the response is 403 `{"detail": "Direct origin access is not allowed"}`. | `api.py` `request_context` |
 | 2. Body cap | `receive` is wrapped: a declared length over `MAX_REQUEST_BYTES` (65,536), or a streamed count over it, raises 413 on the first read, before JSON parsing. | `limits.py` |
 | 3. JSON decode | Malformed JSON is a 400 on `/v1/*` (a 422 on `/generate`). | FastAPI, `api.py` `validation_error` |
-| 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If Postgres is unreachable, a key it accepted recently still works (`KEY_CACHE_STALE_S`, 300 s) and any other database key gets 503 `store_unavailable`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. | `auth.py`, `api.py` |
+| 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If Postgres is unreachable, a key it accepted recently still works (`KEY_CACHE_STALE_S`, 300 s) and any other database key gets 503 `store_unavailable`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. With `PUBLIC_DEMO=true` a request without a key is accepted as `anonymous`; a key that is sent must still be valid. | `auth.py`, `api.py` |
 | 5. Schema | Pydantic validation: 1 to 100 messages, each at most 8,000 characters; `max_tokens` 1 to 1,024 (lowered to `MAX_NEW_TOKENS_LIMIT`, 384 on Cloud Run); `n` must be 1; up to 4 `stop` sequences. Content can be a list of text parts. `tools`, `functions` and a `response_format` other than `text` are refused, because an answer that ignores them would break the client. 400 on `/v1/*`, 422 on `/generate`. | `schemas.py` |
 | 6. Character cap | A last user message over `MAX_INPUT_CHARS` (6,000) is a 400 "The message is too long". | `api.py` `chat_completions` |
-| 7. Scope and retrieval | If a documentation index is loaded, questions that are certainly not about FastAPI (every user turn that the model would see; `OFF_TOPIC_BELOW`) get a fixed reply: steps 9 to 12 are skipped, so it needs neither the model nor a slot, and `usage` is 0. Failures let the question pass. Retrieval: only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `is_off_topic`, `retrieve`, `scope.py` |
+| 7. Scope and retrieval | If a documentation index is loaded, questions that are certainly not about FastAPI (every user turn that the model would see; `OFF_TOPIC_BELOW`) get a fixed reply: steps 9 to 11 are skipped, so it needs neither the model nor a slot, and `usage` is 0. Step 12 finds no code in it. Failures let the question pass. Retrieval: only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `is_off_topic`, `retrieve`, `scope.py` |
 | 8. Normalise | Client `system` and `developer` messages are dropped, the last `MAX_CHAT_TURNS` (6) messages kept, and of these the oldest left out while all together exceed `MAX_INPUT_CHARS`; retrieved context attached. A conversation that does not end with a user message is a 400. | `prompts.py` `normalize_chat` |
 | 9. Token budget | `service.fit_chat` (`service.fit` for `/generate`) runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left, and on `/generate`, it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `service.py`, `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
 | 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full, or an expected wait over that limit (from a moving average of service time): 429 at once; wait expired: 503. Both use type `overloaded` and a `Retry-After` with the expected wait. A caller that disconnects while it waits leaves the queue, and the engine never starts for it. | `admission.py`, `api.py` `admission_error` |
@@ -157,7 +162,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 400 | `invalid_request_error` | Origin | Malformed JSON, schema violation, over 6,000 characters, or last message not from the user | `api.py`, `schemas.py`, `prompts.py` |
 | 400 | `invalid_request_error`, code `context_length_exceeded` | Origin | Prompt does not fit the context window with 16 tokens to spare | `engines/base.py`, `api.py` |
 | 401 | `authentication_error` | Edge | Protected path, no key, `REQUIRE_API_KEY` true | `index.ts` |
-| 401 | `authentication_error` | Origin | Key missing or not recognised | `auth.py`, `api.py` |
+| 401 | `authentication_error` | Origin | Key missing (not with `PUBLIC_DEMO=true`) or not recognised | `auth.py`, `api.py` |
 | 403 | `{"detail": ...}` | Origin | `X-Origin-Secret` missing or wrong (direct origin access) | `api.py` `request_context` |
 | 404 | `not_found` | Edge | `/metrics`, or a path outside the contract | `routes.ts`, `index.ts` |
 | 404 | `not_found` | Origin | `/v1/feedback` for a request id that no answer has | `service.py`, `api.py` |
@@ -167,6 +172,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 429 | `overloaded` | Origin | Admission queue full, or its expected wait is over `QUEUE_TIMEOUT_S` | `admission.py`, `api.py` |
 | 429 | `overloaded` | Edge, normalised | The platform in front of the origin answered a non-JSON 429 (seen during a cold scale-out) | `index.ts` |
 | 499 | `client_closed_request` | Origin | The client disconnected while it waited for a slot; seen only in logs and metrics | `service.py`, `api.py` |
+| 499 | `client_closed_request` | Edge | The client disconnected before an origin answered; seen only in the logs | `index.ts` |
 | 500 | `server_error` | Origin | Engine raised during a non-streaming generation ("Generation failed") | `api.py` |
 | 500 | `edge_error` | Edge | Uncaught exception in the Worker | `index.ts` `createHandler` |
 | 502 | `upstream_unavailable` | Edge | No origin configured, or every attempt failed at the network level without a timeout on the last one | `index.ts`, `proxy.ts` |
@@ -231,8 +237,9 @@ These budgets interact. For a non-streaming request the origin sends headers onl
 after generation finishes, so queue wait plus generation must fit inside the edge's
 timeout. The deployed values keep that invariant: 60 s of queue plus 60 s of
 generation is 120 s, under the edge's 150 s, so the origin always answers first. A
-long answer is cut at 60 s of generation (about 450 tokens at the measured 7.6
-tokens/s) and returned with `finish_reason` `length`, rather than lost behind a 504.
+long answer ends at `MAX_NEW_TOKENS_LIMIT` (384 tokens, about 50 s at the measured 7.6
+tokens/s), and a slower one at 60 s of generation. Both are returned with `finish_reason`
+`length`, rather than lost behind a 504.
 
 A disconnect that reaches the app stops the generation, streaming or not.
 `service.complete` and `service.stream` both watch the connection

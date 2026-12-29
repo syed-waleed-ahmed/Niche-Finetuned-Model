@@ -109,6 +109,9 @@ The cache is shared across users, but only the origin can validate a key. So:
 | Cacheable, HIT | INCR, EXPIRE, GET entry, GET marker | none | 4 |
 | Cacheable, MISS, origin 200 | same 4 | SET entry (+ SET marker if absent) | 5-6 |
 
+With `REQUIRE_API_KEY=false`, as on the public demo, no key marker is read, and one is written
+only for a request with a key: a HIT then needs 3 commands.
+
 Each row is at most two HTTP subrequests to Upstash; a streamed miss takes a third when
 it writes the marker, because its answer is written later. At ~4 commands per request the
 500k/month free tier covers roughly 125k requests/month (~4k/day), well below the

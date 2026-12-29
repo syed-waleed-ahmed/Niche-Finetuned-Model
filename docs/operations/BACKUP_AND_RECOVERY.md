@@ -20,7 +20,7 @@ secrets and the Neon database.
 |---|---|---|---|
 | Source, workflows, deploy configuration, `model-release.json`, `eval/baseline.json`, datasets (`data/*.jsonl`), Grafana dashboard and alerts (`deploy/grafana/`) | The GitHub repository, `main` | Full git history; every clone is a copy. Keep a periodic mirror ([Repository](#repository)). | Restore from a mirror or any up-to-date clone |
 | Container images | GHCR: multi-arch, tagged `sha-<12>` and `latest`. Artifact Registry: amd64, the two most recent versions. | Rebuildable from git. Dependencies are hash-pinned, but each build applies the Debian security updates available that day, so a rebuild is not byte-identical. | Re-run Release for the commit |
-| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by commit revision and SHA-256. Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts use the copy in the GitHub release. If that is gone too, they fail; running instances keep serving until they stop ([Model weights unavailable on the Hugging Face Hub](#model-weights-unavailable-on-the-hugging-face-hub)) |
+| Model weights (GGUF) | The Hugging Face repository and revision named in `model-release.json`. Today this is the owner's `syed-waleed-ahmed/fastapi-assistant-gguf` at tag `v2026.11.14-72d6b37` (next row). The image's fallback, used when no release is configured, is a third-party repository the owner does not control (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, pinned in the `Dockerfile`). | Pinned by release tag and SHA-256 (the image's fallback by commit). Any copy with the same SHA-256 is the same model. Release keeps one in the GitHub release `weights-<model version>`, which the service tries first. | Cold starts use the copy in the GitHub release. If that is gone too, they fail; running instances keep serving until they stop ([Model weights unavailable on the Hugging Face Hub](#model-weights-unavailable-on-the-hugging-face-hub)) |
 | Fine-tuned adapter and GGUF (`v2026.11.13-2b04940`, the deployed `v2026.11.14-72d6b37`, and later releases) | The owner's Hugging Face namespace (`HF_NAMESPACE`), tagged per release | Hugging Face repository history; Kaggle kernel output; the `release` workflow artifact (short retention) | Retrain from git (data and code are versioned) with the "Train on Kaggle" workflow. The credentials are configured, and the first release was made this way (audit F-04). |
 | Documentation index for retrieval | Built at image build time from the docs of the installed FastAPI version (pinned in `requirements/serve.txt`) and baked into the image | Rebuildable: `fastapi-assistant rag build` | Rebuilt by the next image build |
 | Secrets: `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN`, `SMOKE_API_KEY`; optional `DATABASE_URL`, `SENTRY_DSN`, `UPSTASH_*` | GitHub Actions secrets. They are write-only: they cannot be read back. | Google Secret Manager keeps every version that Release synced until it is destroyed; readable by authorized accounts. The Worker holds its own write-only copies of `ORIGIN_SHARED_SECRET` and `UPSTASH_*`; the Upstash values are not in Secret Manager. `setup_secrets.sh` keeps local copies in `~/.config/fastapi-assistant/` (`metrics_token`, and `api_key` in non-interactive mode). | Recover from Secret Manager, or generate new values ([Secrets](#secrets)) |
@@ -51,8 +51,8 @@ replace these with measured figures.
 | Cloudflare account or Worker lost | None | 1 hour (the edge URL changes if the account changes) | Git and Secret Manager |
 | GCP project lost | None for code; secrets survive in GitHub | 4 hours | Billing account, `bootstrap.sh`, Release |
 | Everything (new accounts) | Neon data since the last export | 1 working day | [Rebuild the whole stack from scratch](#rebuild-the-whole-stack-from-scratch) |
-| Neon data corruption or loss (when enabled) | Within Neon's point-in-time restore window | 1 hour | Neon console |
-| Upstash lost (when enabled) | Not applicable (disposable) | None: the service keeps working without it | |
+| Neon data corruption or loss | Within Neon's point-in-time restore window | 1 hour | Neon console |
+| Upstash lost | Not applicable (disposable) | None: the service keeps working without it | |
 
 ## Routine protection
 
@@ -62,7 +62,7 @@ replace these with measured figures.
 | Record repository variables privately | After any change to them | `gh variable list` to a private file |
 | Keep a verified copy of the deployed GGUF | When `model-release.json` changes | Download the pinned revision, check the SHA-256 ([RUNBOOK.md](RUNBOOK.md#deploy-a-new-model-release)), store it somewhere you control |
 | Keep Secret Manager versions for one rotation cycle, then destroy them | After each rotation | [RUNBOOK.md](RUNBOOK.md#clean-up-old-secret-manager-versions) |
-| Export Neon data (once enabled) | On a schedule chosen by the owner | `pg_dump` with the Neon connection string, kept outside Neon |
+| Export Neon data | On a schedule chosen by the owner | `pg_dump` with the Neon connection string, kept outside Neon |
 | Rehearse a restore | Twice a year, or after major changes | [Restore drill](#restore-drill) |
 
 ## Recovery procedures
@@ -185,9 +185,9 @@ Instances that are already running keep serving until Cloud Run stops them.
    them again with `keys revoke`, using the incident log or `keys list`.
 5. Usage events and feedback written after the restore point are lost.
 
-While the database is down, the static `API_KEY` keeps working. A database key lookup
-raises an error and the request fails with a server error instead of being admitted
-(fail closed). Usage writes fail and are logged.
+While the database is down, the static `API_KEY` keeps working. A database key
+that was accepted recently works for up to `KEY_CACHE_STALE_S` (300 s) more. Any other gets
+503 `store_unavailable` with `Retry-After` and is not admitted (fail closed). Usage writes fail and are logged.
 
 ### Cloudflare Worker or account
 
@@ -295,7 +295,7 @@ untouched:
 
 1. Time steps 1 to 8 of [the rebuild](#rebuild-the-whole-stack-from-scratch).
 2. Time a revision rollback and a Worker rollback in the drill environment.
-3. With Neon enabled: restore a branch to a point in time, and confirm that the key
+3. In Neon: restore a branch to a point in time, and confirm that the key
    revocations were re-applied.
 4. Record the measured times, and update the targets.
 5. Delete the drill project and Worker afterwards, so they do not accrue cost.

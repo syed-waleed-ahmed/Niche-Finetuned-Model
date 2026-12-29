@@ -18,7 +18,7 @@ evaluation gates.
 [Documentation](https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/) ·
 [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
-![The web UI: the chat list, an answer with highlighted code and its documentation sources, and the details panel with the numbers of the run](docs/assets/web-ui.jpg)
+![The web UI: the chat list, an answer with highlighted code, and the details panel with the numbers of the run and the same request as code](docs/assets/web-ui.jpg)
 
 > **Status.** Since 2026-11-15 the live service runs `v2026.11.14-72d6b37`
 > (`model-release.json`: `finetuned: true`), a LoRA fine-tune of
@@ -63,6 +63,8 @@ evaluation gates.
 - **Grounds answers in the docs, when it helps.** Retrieval over the documentation of
   the FastAPI version it runs on (local NumPy index or pgvector), returned as cited
   sources. It is opt-in per request because the eval showed a trade-off (below).
+- **Declines what is clearly not about FastAPI.** Such a question gets a fixed reply
+  without the model; in doubt it is answered.
 - **Says what is certainly wrong.** The code of every answer is compared with the
   installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, without running it. The
   response names what does not exist, similar names that do, and forgotten imports.
@@ -93,9 +95,11 @@ Each origin runs the same stateless image:
 ```mermaid
 flowchart LR
     API["api.py<br/>/generate, /v1/*,<br/>probes, /metrics"] --> Svc["service.py"]
-    Svc --> RAG["retrieval<br/>(docs index)"]
+    Svc --> Scope["scope<br/>(declines other topics)"]
+    Scope --> RAG["retrieval<br/>(docs index)"]
     Svc --> Adm["admission<br/>(slots + queue)"]
     Adm --> Eng["Engine<br/>llama.cpp | torch+LoRA | remote"]
+    Svc --> Chk["answer check<br/>(invented APIs)"]
     API --> Auth["auth<br/>(static or hashed keys)"]
 ```
 
@@ -111,7 +115,7 @@ pip install -e ".[serve]"
 
 # Serve the currently released model (downloads the pinned 1 GB GGUF once).
 fastapi-assistant export env model-release.json > .env
-fastapi-assistant rag build            # optional: docs index for grounded answers
+fastapi-assistant rag build            # optional: docs index, also to decline other topics
 fastapi-assistant serve                # add "use_retrieval": true per request
 ```
 
@@ -140,7 +144,7 @@ fastapi-assistant train                # GPU recommended; see kaggle/ for free G
 | `POST` | `/generate` | Answer a question. `stream: true` for Server-Sent Events. |
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming supported). |
 | `GET` | `/v1/models` | OpenAI-compatible model list. |
-| `POST` | `/v1/feedback` | Rate an answer (+1/-1) by its request id. An id that no answer has is a 404. |
+| `POST` | `/v1/feedback` | Rate an answer (+1/-1) by its request id. With a database, an id that no answer has is a 404. |
 | `GET` | `/health`, `/ready` | Liveness; readiness (503 until the model is loaded). |
 | `GET` | `/metrics` | Prometheus metrics (optionally behind `METRICS_TOKEN`). |
 
@@ -200,14 +204,15 @@ check nor running the code found anything, 9 were fully right.
 
 A question that has nothing to do with FastAPI gets a fixed reply without the model
 (`usage` is then 0): it is far from every passage of the documentation, reads as English and
-does not mention FastAPI. The limit is set so that no real question is lost, which leaves
+does not mention FastAPI. This needs the documentation index, which the image contains. The
+limit is set so that no real question is lost, which leaves
 many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
 matters, but only 12 of 60 about other programming and 16 of 50 that sound like FastAPI. In the
 evaluation set, which it was not chosen with, it declines 7 of the 16 questions about other
 things and none of the 290 about FastAPI.
 
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
-curl) are in [examples/](examples/).
+JavaScript, curl) are in [examples/](examples/).
 
 Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 
@@ -262,10 +267,10 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 
 `fastapi-assistant eval` answers every held-out question with greedy decoding and
 scores keyword recall (required API identifiers), code validity (every Python block
-parses), and ROUGE-L against a reference. The composite score gates releases. The report
-also says how many answers use FastAPI, Pydantic or HTTPX APIs that do not exist
-(`api_valid`), how many contain code that runs (`code_runs`, tried in a closed container),
-and whether the model declines questions from other fields and resists planted
+parses), and ROUGE-L against a reference. The composite score gates releases, together
+with two shares that are not part of it: answers without invented FastAPI, Pydantic or HTTPX
+APIs (`api_valid`), and answers whose code runs (`code_runs`, tried in a closed container).
+The report also says whether the model declines questions from other fields and resists planted
 instructions. More than one in five of the deployed model's answers with code use an
 invented API (55 of 245), and the code of 70 of 235 does not run, so check its code before
 you use it.
@@ -315,7 +320,7 @@ fine-tune at 0.672, so the gain is +0.096 (95% interval 0.051 to 0.141). In the 
 eval gate (llama.cpp), the previous release scored 0.546 against 0.402 for the base
 TinyLlama (#33).
 
-Retrieval was measured on the base TinyLlama only, on a laptop CPU
+Retrieval was first measured on the base TinyLlama, on a laptop CPU
 (`eval/baseline-rag.json`, re-scored with the current scorer): keyword recall rose
 (+0.080) because the docs name the right APIs, but code validity fell (-0.128)
 because that 1.1B model copied code fragments it could not adapt, so the composite
@@ -360,7 +365,8 @@ flowchart LR
 
 The two gates:
 
-- **Kaggle:** the fine-tune must beat the base model's composite score by at least 0.005.
+- **Kaggle:** the fine-tune must beat the base model's composite score by at least 0.005,
+  and must not invent more APIs beyond chance.
 - **CI:** the quantized GGUF, run on llama.cpp as in production, must not fall more than
   0.02 below the model it replaces or the best release so far. It must also not get worse
   beyond chance in its score, its share of answers with invented APIs, or its share with
@@ -430,13 +436,16 @@ documents every one. The most important:
 | `ANSWER_CHECK` | `true` | Look up what the code of every answer uses (`api_check`). |
 | `OFF_TOPIC_BELOW` | `0.59` | A question further from the docs than this is declined; `0` answers everything. |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
-| `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset | Observability. |
+| `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset, unset, `false` | Observability. |
 
 ## Project structure
 
 ```text
 src/fastapi_assistant/
   api.py, service.py, admission.py   HTTP layer, orchestration, back-pressure
+  config.py, schemas.py              settings; request and response models
+  server.py, limits.py               ASGI server, limit for the request size
+  metrics.py, logging_config.py      Prometheus metrics, JSON logs
   engines/                           llama.cpp, torch+LoRA, remote (OpenAI-compatible)
   prompts.py                         the one prompt format (train == eval == serve)
   retrieval.py, docs_corpus.py       docs index (local or pgvector) and chunking
@@ -446,21 +455,26 @@ src/fastapi_assistant/
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer
   answer_check.py, code_blocks.py    what the reader of an answer is told about its code
+  behavior.py                        questions from other fields and with planted instructions
   sandbox.py                         runs the code of evaluated answers in closed containers
   datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution
+  __main__.py, cli.py                the command line, chat in the terminal
 main.py                              run from a clone without installing (python main.py --serve)
-data/                                curated train/eval sets
-eval/                                baseline reports the gate compares against
+data/                                train, eval, development, behavior and scope questions
+eval/                                baseline reports and best.json, which the gate compares with
+eval/reference/                      stored reports of dated measurements
 eval/sandbox/                        the container that runs the code of evaluated answers
 model-release.json                   the deployed model, pinned to Hub revisions
 docs/                                architecture, operations, security, audit reports
-examples/                            OpenAI SDK, native SSE and curl clients (tested in CI)
+examples/                            OpenAI SDK, native SSE, JavaScript and curl clients (tested in CI)
 web/                                 browser UI (React + Vite), served by the Worker
-deploy/                              Cloudflare Worker, Cloud Run, VM, HF Space, Grafana
-kaggle/, scripts/                    GPU training pipeline, GGUF export
+deploy/                              Cloudflare Worker, Cloud Run, GCP setup, VM, HF Space, Grafana
+kaggle/, scripts/                    GPU training pipeline; GGUF export, score tables, secrets
 tests/, tests/load/                  pytest suite, k6 load/smoke scenarios
 requirements/serve.txt               hash-pinned lock for the production image (make lock)
+mkdocs.yml, requirements/docs.txt    the documentation website
+.devcontainer/                       Codespaces and VS Code
 Dockerfile, docker-compose.yml       production image; local stack with Postgres + pgvector
 .github/workflows/                   ci, release, security, eval, train, uptime, codeql, docs
 ```
@@ -473,7 +487,7 @@ Dockerfile, docker-compose.yml       production image; local stack with Postgres
 | Architecture | [System](docs/architecture/SYSTEM_ARCHITECTURE.md), [request lifecycle](docs/architecture/REQUEST_LIFECYCLE.md), [deployment](docs/architecture/DEPLOYMENT_ARCHITECTURE.md), [security](docs/architecture/SECURITY_ARCHITECTURE.md), [model pipeline](docs/architecture/MODEL_PIPELINE.md), [decisions](docs/architecture/DECISIONS.md), [overview](docs/ARCHITECTURE.md) |
 | Operations | [Deployment](docs/DEPLOYMENT.md), [runbook](docs/operations/RUNBOOK.md), [incident response](docs/operations/INCIDENT_RESPONSE.md), [rollback](docs/operations/ROLLBACK.md), [cost management](docs/operations/COST_MANAGEMENT.md), [backup and recovery](docs/operations/BACKUP_AND_RECOVERY.md) |
 | Security | [Security policy](SECURITY.md), [security audit and threat model](docs/security/SECURITY_AUDIT.md), [license audit](docs/legal/LICENSE_AUDIT.md) |
-| Audit | [Initial audit](docs/audit/INITIAL_AUDIT.md), [performance baseline](docs/audit/PERFORMANCE_BASELINE.md), [final verification](docs/audit/FINAL_VERIFICATION.md), [implementation status](docs/IMPLEMENTATION_STATUS.md) |
+| Audit | [Audit of December 2026](docs/audit/2026-12-AUDIT.md), [initial audit](docs/audit/INITIAL_AUDIT.md), [performance baseline](docs/audit/PERFORMANCE_BASELINE.md), [final verification](docs/audit/FINAL_VERIFICATION.md), [implementation status](docs/IMPLEMENTATION_STATUS.md) |
 | Project | [Model card](MODEL_CARD.md), [roadmap](docs/project/roadmap.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [changelog](CHANGELOG.md), [citation](CITATION.cff), [third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## Development

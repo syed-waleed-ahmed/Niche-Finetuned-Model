@@ -17,7 +17,7 @@ Worker from there. The evidence in the table refers to the
 | Edge Worker `fastapi-assistant-edge` with the web UI, at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev | Live. Deployed by Release (`deploy-edge`) from `main`. | Release run 43460008003; F-10 (resolved) |
 | Cloud Run service `fastapi-assistant` | Live, deployed by Release from `main` | Audit header; `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB), live since 2026-11-15 (#53). It replaced `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune | `model-release.json` (`"finetuned": true`); F-04 (resolved in #33) |
-| Authentication | Static owner key from Secret Manager; origin locked to the edge | Implementation status |
+| Authentication | Public demo (`PUBLIC_DEMO=true`): no key needed, limited per IP address. The static owner key (Secret Manager) and the per-user keys (Neon) are accepted too; origin locked to the edge | Implementation status |
 | Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | [Audit](../audit/INITIAL_AUDIT.md#strengths-confirmed); `deploy/gcp/bootstrap.sh` |
 | Upstash Redis (shared rate limit and cache) | Live since 2026-11-14 (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | F-03; implementation status |
 | Neon Postgres (per-user keys, usage, feedback) | Live since 2026-11-14 (database `fastapi_assistant`, free plan) | Implementation status |
@@ -129,6 +129,7 @@ Values from `deploy/cloudrun/service.yaml` after rendering.
 | Container port | `h2c` (8080) | Cloud Run talks cleartext HTTP/2 to the container, which is how it reports a client's disconnect. The image serves it with Hypercorn (`HTTP_SERVER=hypercorn`); see [DECISIONS.md](DECISIONS.md), ADR-009 |
 | `timeoutSeconds` | 300 | Whole request, including a stream |
 | `MAX_CONCURRENCY`, `MAX_QUEUE`, `QUEUE_TIMEOUT_S` | 1, 3, 60 | Admission control (`admission.py`) |
+| `GENERATION_TIMEOUT_S`, `MAX_NEW_TOKENS_LIMIT` | 60, 384 | The most time and tokens for one answer |
 | `RAG_ENABLED` | `false` | Retrieval opt-in per request |
 | Startup probe | `GET /ready` every 5 s, timeout 3 s, 48 failures allowed | Up to 240 s for download, SHA-256 check and load |
 | Liveness probe | `GET /health` every 30 s, timeout 5 s | |
@@ -189,10 +190,10 @@ Worker's failover and circuit breaker are unit-tested
 
 | Workflow | Trigger | Purpose |
 | --- | --- | --- |
-| `ci.yml` | Push and PR to `main` | Python 3.11 and 3.12 tests, ruff, mypy (3.11), `data validate`; Postgres + pgvector integration; Worker and web typecheck and tests; web build; gitleaks over full history; container build, boot, real answer, 401, 400 for a token-dense prompt, 413 for a 70 KB body, Trivy. |
+| `ci.yml` | Push and PR to `main` | Python 3.11 and 3.12 tests, ruff, mypy (3.11), `data validate`, score tables against `eval/baseline.json`; Postgres + pgvector integration; Worker and web typecheck and tests; web build; gitleaks over full history; container build, boot, real answer, 401, 400 for a token-dense prompt, 413 for a 70 KB body, no question about FastAPI declined (`rag scope`), Trivy. |
 | `security.yml` | Push, PR, weekly | pip-audit on `requirements/serve.txt`, npm audit (Worker, web), dependency review on PRs |
 | `codeql.yml` | Push, PR, weekly | CodeQL for Python, JavaScript/TypeScript and Actions |
-| `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `docs_corpus.py`), `config.py`, evaluation, `eval/sandbox`, `requirements/serve.txt` or the workflow itself; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
+| `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `keyword_search.py`, `docs_corpus.py`), `config.py`, evaluation, `eval/sandbox`, `requirements/serve.txt` or the workflow itself; manual; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
 | `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
 | `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
 | `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |

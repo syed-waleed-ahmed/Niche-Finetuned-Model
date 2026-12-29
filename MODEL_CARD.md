@@ -237,7 +237,7 @@ threshold of 0.7, answer shingle overlap of 0.6). These checks are lexical, not
 semantic.
 
 **Personal data.** A pattern scan of both files found no email addresses other than
-`example.com` placeholders. The data is technical question-and-answer text.
+placeholders (`example.com`, and `a@x.io` in one training row). The data is technical question-and-answer text.
 
 ## Evaluation
 
@@ -520,9 +520,10 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
 
 ### Caveats
 
-- All metrics are automatic and lexical. They reward naming the right APIs, parseable
-  code, and overlap with a reference; they do not establish that an answer is
-  correct. No human evaluation has been recorded.
+- All metrics are automatic. Those in the composite are lexical: they reward naming the
+  right APIs, parseable code, and overlap with a reference. `api_valid` and `code_runs`
+  find code that is certainly wrong. None of them establishes that an answer is correct.
+  No human evaluation has been recorded.
 - Answers of the release runs stop at 256 new tokens. In Gate 1 the base model writes the longer ones, so
   the limit cuts it off more often. With the current scorer, 20 of its 23 `code_valid`
   failures and 10 of the fine-tune's 15 are answers cut off inside a code block, which

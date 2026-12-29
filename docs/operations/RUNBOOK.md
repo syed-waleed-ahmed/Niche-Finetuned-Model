@@ -11,7 +11,7 @@ logs and metrics are, and how to do the routine tasks. For outages use
 |---|---|---|
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 | `model-release.json` |
+| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. Live since 2026-11-15 (Release run 43696171917). To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 as described in [ROLLBACK.md](ROLLBACK.md); keep today's `eval/baseline.json` if it conflicts, because the evaluation set has changed since | `model-release.json` |
 | Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
 | Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
 
@@ -29,7 +29,7 @@ logs and metrics are, and how to do the routine tasks. For outages use
 
 **Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
 `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
-`MODEL_VERSION` from `model-release.json`), then runs a k6 smoke test through the edge
+`MODEL_VERSION` from `model-release.json` plus the commit), then runs a k6 smoke test through the edge
 (`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the Worker together
 (audit finding F-10, resolved). A [manual
 deploy](#deploy-the-worker-by-hand-emergency-fallback) is an emergency fallback only.
@@ -83,7 +83,7 @@ Notes:
 
 | Endpoint | Through the edge | Direct to Cloud Run | Meaning |
 |---|---|---|---|
-| `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version` and `load_state` (`idle`, `loading`, `ready` or `failed`). Cloud Run's liveness probe calls it every 30 s. |
+| `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version`, `load_state` (`idle`, `loading`, `ready` or `failed`) and `access` (`public` or `key`). Cloud Run's liveness probe calls it every 30 s. |
 | `GET /ready` | Public, same limit | Open | **Readiness.** 200 with `status: "ready"` once the GGUF has been downloaded, hash-checked and loaded. Otherwise 503 with `{"detail": "Model not ready: <load_state>"}`. A 503 call also starts a load if none is running, so a failed load is retried. Cloud Run's startup probe calls it every 5 s and allows 48 failures (240 s) before it restarts the instance. |
 | `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see [Metrics](#metrics)). |
 
@@ -257,6 +257,8 @@ Useful application messages:
 | `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
 | `Generation failed` / `Streaming generation failed` | An engine error. The client got 500, or an SSE `error` event after a 200. |
 | `Retrieval failed; answering without context` | Retrieval degraded; the answer was still produced. |
+| `Could not tell whether the question is about FastAPI; answering it` | The scope check failed; the question was answered like any other. |
+| `The answer could not be checked` | The API check failed; the answer went out without `api_check`. |
 | `feedback rating=... comment_chars=...` | Feedback, logged only when no database is connected. Only the rating and the comment length are logged, never the comment text. |
 
 ## Metrics
@@ -406,6 +408,7 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
 
 1. Merge the PR to `main`. The Release workflow then:
    - builds and scans the image (it fails on fixable HIGH or CRITICAL CVEs);
+   - keeps a copy of the pinned GGUF in a GitHub release (`mirror-weights`);
    - copies the amd64 image to Artifact Registry;
    - syncs the secrets;
    - deploys Cloud Run;
@@ -428,7 +431,8 @@ The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
       eval gate. It publishes with the `HF_TOKEN` GitHub secret; attaching the token to
       the kernel on Kaggle as well is optional
       ([../DEPLOYMENT.md](../DEPLOYMENT.md#accounts-and-where-each-value-goes)).
-   2. It opens a PR that changes `model-release.json` and `eval/baseline.json`.
+   2. It opens a PR that changes `model-release.json`, `eval/baseline.json` (and `.md`),
+      `eval/best.json` and the score tables in the README and the model card.
    3. Review the eval table and merge. Release deploys it.
 2. Manual pin, for example a different published GGUF:
    1. Edit `model-release.json`: `repo_id`, `filename`, a commit `revision` and its

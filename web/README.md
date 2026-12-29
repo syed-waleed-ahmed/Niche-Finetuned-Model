@@ -13,7 +13,7 @@ npm install
 npm run dev          # http://localhost:5173
 ```
 
-The dev server proxies `/generate`, `/v1`, `/health`, `/ready`, `/docs` and
+The dev server proxies `/generate`, `/v1`, `/health`, `/ready`, `/docs`, `/redoc` and
 `/openapi.json` to `http://localhost:8000` (override with `VITE_DEV_API_TARGET`), so
 start the API first, for example:
 
@@ -139,8 +139,9 @@ src/
                      useShortcuts, useAnnouncement, useRefocus and smaller ones
   components/        Rail and ChatRow (the chat list), TopBar, Transcript with Question and
                      AnswerView (AnswerNotice, CheckNotice, Sources, Feedback, Markdown),
-                     Composer, Inspector (the details), EmptyState, SettingsDialog, and the shared
-                     Dialog, Menu, Tabs, Toast, Keys, CopyButton, ExternalLink, Icons
+                     Composer, Inspector (the details), EmptyState, ServiceState, RetryBanner,
+                     SettingsDialog, ShortcutsDialog, ConfirmDialog, and the shared Dialog,
+                     Menu, Tabs, Toast, Progress, Keys, CopyButton, ExternalLink, Icons
   styles/            tokens, base and controls, then one file per part of the page
 test/                unit tests for api/ and state/; component tests of the whole App with a
                      mocked fetch (asking, versions, chats, access, settings, shortcuts)

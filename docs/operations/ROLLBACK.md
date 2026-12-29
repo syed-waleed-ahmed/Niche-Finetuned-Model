@@ -147,9 +147,10 @@ revision still exists on the Hub, or its copy in the GitHub release
    shows which model it serves.
 2. **Durable.** Revert the release PR's commit on `main`
    ([how](#revert-on-main-preferred)). It restores `model-release.json` and, for a
-   trained release, `eval/baseline.json`.
+   trained release, `eval/baseline.json`, `eval/best.json` and the score tables.
 3. The PR triggers the "Model eval gate" workflow. It fails if the PR's model scores
-   below the model on `main`. When rolling back from a model that scored higher but
+   more than 0.02 below the model on `main` or the best release so far, or is worse beyond
+   chance in its score, invented APIs or code that runs. When rolling back from a model that scored higher but
    behaves badly in production, the gate can fail. If that check is required by
    branch protection, the owner must decide whether to override it. Keep step 1 in
    place meanwhile.

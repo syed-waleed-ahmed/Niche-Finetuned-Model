@@ -29,8 +29,9 @@ pairs code fences since #47 and reads code inside a list as Markdown shows it si
 scores the base Qwen model 0.5761 composite and 0.7788 code validity, so the
 fine-tune's Gate 1 gain is +0.096 rather than +0.114.
 
-The bar the next release must clear is `eval/baseline.json`. The
-[model card](../../MODEL_CARD.md#results-deployed-model) shows its scores.
+The next release is compared with this model, scored again in the same run, and with the
+best release so far (`eval/best.json`). `eval/baseline.json` has the current scores of this
+model, and the [model card](../../MODEL_CARD.md#results-deployed-model) shows them.
 
 The previous release, `v2026.11.13-2b04940`, was the first fine-tuned release: a LoRA
 fine-tune of TinyLlama-1.1B-Chat, deployed by #33, which scored 0.5463 against the
@@ -89,7 +90,10 @@ flowchart LR
   words (Jaccard at least 0.7 by default), answers by 5-word shingles (Jaccard at
   least 0.6).
 
-Near-duplicate questions inside the training set are reported as warnings only.
+The development questions follow the rules of the eval rows and must overlap with neither
+the training nor the evaluation set, and the behavior questions must not be near-duplicates
+of training rows. Near-duplicate questions inside the training set are reported as warnings
+only.
 
 More pairs can be drafted from the FastAPI documentation with
 `fastapi-assistant data generate` (`datagen.py`, Claude), then reviewed by hand and
@@ -142,8 +146,9 @@ On the GPU, the pipeline scores the base model (`eval --no-adapter`) and the
 fine-tune on the 274-item eval set, then gates the fine-tune against the base
 report with `--max-regression` set to minus `min_improvement` (default 0.005). The
 fine-tune must therefore beat the base model by at least that margin; greedy decoding
-makes the eval deterministic, so a tie is not an improvement. Otherwise the kernel
-exits before merging or publishing.
+makes the eval deterministic, so a tie is not an improvement. It is also refused if its
+`api_valid` is worse than the base model's beyond chance. Then the kernel exits before
+merging or publishing.
 
 Training never reads the eval file. `data.load_raw_dataset` splits a seeded
 validation slice (`VALIDATION_FRACTION`, default 0.1) off the *training* file, and the
@@ -188,8 +193,8 @@ set. To try another length, start the workflow by hand with `max-new-tokens`.
 
 The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid`
 checks in the versions pinned in `requirements/serve.txt`, those of the production image.
-It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`
-or `docs_corpus.py` starts it, but the score does not measure the effect on served
+It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`,
+`keyword_search.py` or `docs_corpus.py` starts it, but the score does not measure the effect on served
 answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
@@ -270,5 +275,7 @@ so the gate compares future candidates against the restored model.
 ## Known gaps
 
 Two fine-tuned releases exist. The first did not improve keyword recall on its base
-model; the Qwen release raised it, but its answers are still often wrong, and
-retrieval has not been measured with either (see the [roadmap](../project/roadmap.md)).
+model; the Qwen release raised it, but its answers are still often wrong. Retrieval was
+measured with it on the 96 development questions: 12 answers are fully right with
+documentation and 9 without, which does not prove a gain (see the
+[roadmap](../project/roadmap.md)).

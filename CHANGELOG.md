@@ -39,8 +39,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   found something in it, and ranking the passages again with a cross-encoder (see MODEL_CARD.md).
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
-  containers, one per answer, with the library versions of production. The composite score
-  and the gate's decision are the same as before.
+  containers, one per answer, with the library versions of production. It is no part of the
+  composite score.
 - `fastapi-assistant gate` compares an existing report with a baseline.
 - The release gate compares the models question by question. It also refuses a model whose
   score, share of answers without invented APIs or share with code that runs is worse beyond
@@ -74,6 +74,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   evaluation workflow has the input `max-new-tokens` to try another one.
 - The usage examples in the published model cards allow 384 tokens too, instead of 256.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
+- The documents, their diagrams and the picture of the web UI show the service as it is now: the
+  scope check, the API check, the stricter release gate, and the states of the audit's findings.
 - The README gives the time that documentation adds to a live answer as 5 to 14 seconds, measured
   again after the fix of the late start below.
 - The scores of the deployed model in the README and the model card are generated from

@@ -68,7 +68,7 @@ flowchart LR
     Browser -->|same-origin API calls| W
     W <--> Redis
     W -->|X-Origin-Secret| CR
-    W -.->|on 429/5xx/timeout| VM
+    W -.->|on 429, 502, 503, 504<br/>or a timeout| VM
     W -.-> HF
     CR & VM & HF --> PG
     CR & VM & HF -->|pinned revision| Hub
@@ -87,7 +87,7 @@ flowchart LR
     G1 -->|yes| Export["merge + GGUF Q4_K_M"]
     Export --> Hub[("HF Hub<br/>tagged release")]
     Hub --> G2{"CI eval gate<br/>(production backend)"}
-    G2 -->|yes| PR["PR: model-release.json<br/>+ eval/baseline.json"]
+    G2 -->|yes| PR["PR: model-release.json<br/>+ eval/baseline.json<br/>+ eval/best.json"]
     PR --> Deploy["merge = deploy"]
 ```
 
@@ -96,16 +96,17 @@ flowchart LR
 | Component | Responsibility |
 | --- | --- |
 | `deploy/cloudflare-worker` | Edge: API-key presence check, per-key and per-IP rate limits, shared answer cache, ordered origin failover, injects `X-Origin-Secret`. Also serves the built web UI as static assets. |
-| `web/` | Browser UI (React + TypeScript, no server): chats kept in the browser, streaming answers with sources, usage and edge headers, `Retry-After` handling, feedback, both APIs, copyable client snippets. Same hostname as the API, so there is no CORS surface and no extra host. |
+| `web/` | Browser UI (React + TypeScript, no server): chats kept in the browser, streaming answers with sources, usage and edge headers, what to correct in the code of an answer, `Retry-After` handling, feedback, both APIs, copyable client snippets. Same hostname as the API, so there is no CORS surface and no extra host. |
 | `api.py` | App factory, routes (`/generate`, `/v1/chat/completions`, `/v1/models`, `/v1/feedback`, probes, `/metrics`), middleware (request id, origin lock, access log, metrics), error mapping. |
-| `service.py` | One code path for both APIs: retrieval, admission, generation, metrics, usage accounting. |
+| `service.py` | One code path for both APIs: scope check, retrieval, token budget, admission, generation, API check, metrics, usage accounting. |
+| `scope.py` | Decides which questions are certainly not about FastAPI and get a fixed reply. |
 | `admission.py` | Bounded concurrency plus bounded wait queue; rejects with `Retry-After`. |
 | `engines/` | `Engine` contract with three backends: `transformers` (torch + LoRA), `llamacpp` (GGUF on CPU, production), `remote` (OpenAI-compatible server such as vLLM). |
 | `prompts.py` | The single definition of the prompt format, shared by training, evaluation, and serving. |
 | `retrieval.py`, `keyword_search.py`, `docs_corpus.py` | Documentation index (local NumPy or pgvector), searched by meaning (embeddings) and by words (BM25), and the docs loader/chunker. |
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
-| `evaluation.py` | Eval harness and release gate. |
-| `apicheck.py` | Compares the FastAPI, Starlette, Pydantic, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
+| `evaluation.py`, `behavior.py`, `sandbox.py` | Eval harness and release gate, the questions from other fields and with planted instructions, and the closed containers that run the code of the answers. |
+| `answer_check.py`, `apicheck.py` | `api_check` of a served answer, and the check behind it that the evaluation uses too. It compares the FastAPI, Starlette, Pydantic, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
 | `datasets_tools.py`, `datagen.py` | Dataset validation (including train/eval leakage) and Claude-assisted drafting from the docs. |
 | `training.py`, `export.py`, `kaggle/`, `scripts/export_gguf.sh` | Fine-tuning, merging, GGUF conversion, Hub publishing, release manifest. |
 
@@ -135,7 +136,10 @@ sequenceDiagram
     else
         W->>O: forward + X-Origin-Secret
         O->>O: origin secret, key auth (Postgres, TTL cache)
-        O->>O: retrieve docs (optional)
+        opt certainly not about FastAPI
+            O-->>W: 200 fixed reply (no slot, no model)
+        end
+        O->>O: retrieve docs (optional), count prompt tokens
         O->>A: acquire slot
         alt queue full
             A-->>W: 429 + Retry-After
@@ -143,6 +147,7 @@ sequenceDiagram
         else slot granted
             A->>E: generate (worker thread, deadline)
             E-->>O: answer + token counts
+            O->>O: compare its code with the installed libraries
             O-->>W: 200 JSON (or SSE stream)
             W->>R: SET cache, SET key marker (waitUntil)
             W-->>C: 200 (X-Cache: MISS)
@@ -180,8 +185,9 @@ canonical request body, and shared across users (answers do not depend on the ca
 A streamed answer is stored as the text of its event stream, and only when the origin
 marked it complete. A shared cache must not become an authentication bypass,
 so a hit is served only to a key the origin accepted within the last
-`KEY_VERIFIED_TTL_SECONDS`. Unknown keys always reach the origin. A request for a
-sampled answer (`temperature` above 0) and one from a page on another origin bypass the
+`KEY_VERIFIED_TTL_SECONDS`, and unknown keys always reach the origin. The public demo
+(`REQUIRE_API_KEY=false`) needs no key for an answer, so there everybody gets hits. A request
+for a sampled answer (`temperature` above 0) and one from a page on another origin bypass the
 cache.
 
 The namespace is the Worker's `MODEL_VERSION`: the model version plus the commit. Every
@@ -202,12 +208,13 @@ Migrations are ordered SQL files applied by `fastapi-assistant db migrate`.
 
 ## Scaling path
 
-The origins are stateless (the only in-memory state is the read-only model and
-short-lived auth cache), so capacity scales by replication. In order of cost:
+The origins are stateless (in memory are only the read-only model and documentation index,
+the short-lived auth cache and the ids of the last answers), so capacity scales by
+replication. In order of cost:
 
 1. **Cache** (free): repeated questions never reach a model.
 2. **More free origins**: Cloud Run instances (`maxScale`), the Oracle VM, a Space.
-   The edge fails over on 429/5xx/timeouts, so replicas absorb each other's load.
+   The edge fails over on 429, 502, 503, 504 and timeouts, so replicas absorb each other's load.
 3. **Paid CPU capacity**: raise `maxScale`; no code change.
 4. **GPU inference server**: run vLLM or TGI with the merged model and set
    `ENGINE_BACKEND=remote`. Continuous batching raises throughput by orders of
@@ -226,15 +233,17 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 5. Gate 2 (CI, `eval.yml`): score the GGUF with the production backend; it must not
    regress more than 0.02 against the model on `main` or the best release so far, nor get
    worse beyond chance in score, invented APIs or code that runs.
-6. Release: a PR updates `model-release.json` (pinned revisions) and
-   `eval/baseline.json`. Merging deploys; reverting rolls back.
+6. Release: a PR updates `model-release.json` (pinned revisions), `eval/baseline.json`,
+   `eval/best.json` and the score tables in the README and the model card. Merging deploys;
+   reverting rolls back.
 
 ## Observability
 
 - Metrics (`/metrics`, Prometheus): request rate/latency by route template,
-  generation latency, tokens/s, prompt/completion tokens, finish reasons, queue
-  depth, in-flight, admission rejections, retrieval latency, model loaded, build
-  info. Scraped by Alloy on the VM, and by Grafana Cloud's metrics endpoint job for
+  generation latency, time to first token, tokens/s, prompt/completion tokens, finish
+  reasons, queue depth and wait, in-flight, admission rejections, too-long prompts,
+  retrieval latency, answer checks and what they found, declined questions, model loaded,
+  build info. Scraped by Alloy on the VM, and by Grafana Cloud's metrics endpoint job for
   Cloud Run. Dashboard and alert rules live in `deploy/grafana/`.
 - Logs: one JSON line per request with request id, status, and duration; the Worker
   logs cache status, origin, attempts, and rate-limit identity type (never keys).
@@ -244,7 +253,8 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 
 ## Security
 
-- Edge rejects missing keys; origins validate keys (hashed, constant-time static
+- Edge rejects missing keys, except on the public demo, which limits requests without a key
+  by IP address; origins validate keys (hashed, constant-time static
   comparison) and reject requests without the shared origin secret.
 - CORS never allows credentials; auth is header-based.
 - Secrets live in Secret Manager / Worker secrets / GitHub secrets; CI deploys
@@ -261,10 +271,10 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 | Failure | Behavior |
 | --- | --- |
 | Origin overloaded | 429 + `Retry-After`; edge tries the next origin. |
-| Origin down or slow | Edge times out (`ORIGIN_TIMEOUT_MS`) and fails over; 502 if every origin fails. |
-| Model not loaded yet | `/ready` 503 (platform holds traffic); requests get 503 + `Retry-After`. |
+| Origin down or slow | Edge times out (`ORIGIN_TIMEOUT_MS`) and fails over. If every origin fails: 504 after a timeout, otherwise 502. |
+| Model not loaded yet | `/ready` 503 (platform holds traffic). A request that arrives anyway waits for the load, and gets 503 + `Retry-After` if it fails. |
 | Weights download fails | Load state `failed`; retried on the next `/ready` or request. |
-| Postgres unavailable | Static-key requests keep working; per-user keys fail closed (401/500); usage writes are logged and dropped. |
+| Postgres unavailable | Static-key requests keep working. A database key that was accepted recently works for `KEY_CACHE_STALE_S` (300 s) more, any other gets 503, and so does a rating. Usage writes are logged and dropped. |
 | Retrieval fails | Answer without context; logged and counted. |
 | Redis unavailable or not configured | No shared cache; rate limiting falls back to per-isolate in-memory counters (weaker, never off); traffic still flows. |
 | Generation exceeds budget | Truncated with `finish_reason: "timeout"`. |

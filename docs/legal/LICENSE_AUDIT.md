@@ -43,7 +43,7 @@ Not distributed, and so not listed below: the image that runs the code of evalua
 | Component | Role in this project | Distributed by this project? | License | How verified |
 | --- | --- | --- | --- | --- |
 | [TinyLlama/TinyLlama-1.1B-Chat-v1.0](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0) | Base model of releases up to 2.2.0 (the `v2026.11.13-2b04940` fine-tune) | No. Downloaded from the Hub at training time. Its fine-tuned derivative is. | Apache-2.0 | HF API: `card_data.license = apache-2.0`, tag `license:apache-2.0`, not gated (commit `fe8a4ea1`). The repository has no `LICENSE` file; the license is declared in the card metadata only. |
-| [TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF), file `tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf` | Deployed weights of the first base release, and the image's fallback up to 2.2.0 | No by default: downloaded at runtime at revision `52e7645b`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `52e7645ba7c309695bec7ac98f4f005b139cf465`: `card_data.license = apache-2.0`, `base_model = TinyLlama/TinyLlama-1.1B-Chat-v1.0`, not gated. The Hub's LFS SHA-256 for the file equals the `sha256` in `model-release.json`. No `LICENSE` file in the repository. |
+| [TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF), file `tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf` | Deployed weights of the first base release, and the image's fallback up to 2.2.0 | No by default: downloaded at runtime at revision `52e7645b`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `52e7645ba7c309695bec7ac98f4f005b139cf465`: `card_data.license = apache-2.0`, `base_model = TinyLlama/TinyLlama-1.1B-Chat-v1.0`, not gated. The Hub's LFS SHA-256 for the file equalled the `sha256` in the `model-release.json` of that release. No `LICENSE` file in the repository. |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) | Base model for fine-tuning from 2.3.0 (`base_model_name` in `config.py`, `kaggle/pipeline.py`) | No. Downloaded from the Hub at training time. The fine-tuned derivative is. | Apache-2.0 | HF API at commit `2e1fd397`: `card_data.license = apache-2.0`, tag `license:apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B`, not gated. The repository has a `LICENSE` file (Apache License 2.0 text). |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF), file `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf` | Fallback weights of the image when no fine-tuned release is configured (`Dockerfile`, `deploy/vm/.env.example`) | No by default: downloaded at runtime at revision `f86cb2c1`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `f86cb2c1fa58255f8052cc32aeede1b7482d4361`: `card_data.license = apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B-Instruct`, not gated, `LICENSE` file present. The Hub's LFS SHA-256 for the file equals `GGUF_SHA256` in the `Dockerfile`. |
 | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | Embedding model for retrieval (`EMBEDDING_MODEL` in `config.py`) | Yes, inside the image when the RAG index is baked (default). | MIT | HF API: `card_data.license = mit`. |
@@ -230,8 +230,9 @@ typescript 7.1.2 (Apache-2.0).
 - Redistribution must include a copy of the Apache-2.0 license, keep copyright,
   patent, trademark and attribution notices, carry any `NOTICE` file, and mark
   modified files as changed.
-- **Deployed weights:** not redistributed in the default image, so nothing is owed for
-  them today. The deployed release, `v2026.11.14-72d6b37`, and the image's fallback
+- **Deployed weights:** not in the default image. Release publishes a copy in the GitHub
+  release `weights-<model version>`, with the `NOTICE` and the Apache-2.0 text. The deployed
+  release, `v2026.11.14-72d6b37`, and the image's fallback
   both derive from Qwen2.5-Coder-1.5B-Instruct. An image built with `BAKE_MODEL=true`
   must add the Apache-2.0 text and the attribution to the Qwen team, Alibaba Cloud (the
   Qwen repositories have a `LICENSE` file to copy, and the fine-tune's NOTICE carries
@@ -289,7 +290,7 @@ available from PyPI. No action is needed unless these files are modified.
 - The dataset is already public in this repository under the repository's MIT
   license.
 - **Provenance:** the rows were written for this project with AI assistance. The
-  commit that added most of them (`3092ad9`) is co-authored with Claude, and
+  commit that added most of the training rows (`3092ad9`) is co-authored with Claude, and
   `docs/ARCHITECTURE.md` describes the data as "hand-written and Claude-drafted pairs
   from the pinned docs". The data files do not record which rows were drafted.
 - Rows 352 to 502 of `data/fastapi_qa_train.jsonl` (added 2026-11-14 for the Qwen
@@ -298,6 +299,9 @@ available from PyPI. No action is needed unless these files are modified.
   example was run against FastAPI 0.162.5, and `data validate` removed four rows that
   happened to be near-duplicates of eval questions. The same model-provider question
   below applies to them.
+- 166 evaluation and 32 behavior questions (#156), 96 development questions (#161) and
+  300 scope questions (#166) were added on 28 and 29 December 2026. None is a training row.
+  The two points below apply to them as well.
 - **UNVERIFIED: model-provider terms.** The terms of service that governed the use of
   Claude to draft rows were not reviewed for conditions on using generated output as
   training data for another model. The owner should confirm this before the dataset or
@@ -319,6 +323,6 @@ available from PyPI. No action is needed unless these files are modified.
 | Source code (MIT) | Cleared. |
 | Container image | Cleared for the notices in the [obligations](#obligations-and-open-items) (now shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
 | Web UI bundle | Cleared: `THIRD_PARTY_NOTICES.txt` ships with `web/dist`. |
-| Deployed GGUF | Not redistributed by default. Building with `BAKE_MODEL=true` requires the Apache-2.0 text and attribution. |
+| Deployed GGUF | Cleared: the copy in the GitHub release has the `NOTICE` and the Apache-2.0 text. An image built with `BAKE_MODEL=true` must add both itself. |
 | Fine-tuned adapter and GGUF (published on the Hugging Face Hub since #33) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the dataset items below. |
 | Dataset as a standalone release (for example on the Hugging Face Hub) | **Not cleared.** Open: model-provider terms for drafted rows (UNVERIFIED), and FastAPI documentation attribution. |

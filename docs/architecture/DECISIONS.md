@@ -70,9 +70,9 @@ Training, evaluation and serving stay in one Python package because they must sh
 
 ## ADR-002: Serve a Q4_K_M GGUF with llama.cpp on CPU
 
-**Context.** The origin runs on small CPU instances (Cloud Run, 2 vCPU, 2 GiB). The
-torch + LoRA path needs torch in the image and is slow on CPU. A GPU server costs
-money continuously.
+**Context.** The origin runs on small CPU instances (Cloud Run, 2 vCPU, 2 GiB;
+4 GiB since the Qwen release). The torch + LoRA path needs torch in the image and is slow
+on CPU. A GPU server costs money continuously.
 
 **Decision.**
 - Merge the adapter into the base model and convert it to GGUF, quantised to
@@ -87,8 +87,9 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 
 **Consequences.**
 - The image has no torch and no compiler.
-- Measured decode is about 8 to 10 tokens/s per request on Cloud Run
-  ([audit](../audit/INITIAL_AUDIT.md#live-deployment-baseline)).
+- Measured decode was about 8 to 10 tokens/s per request on Cloud Run with TinyLlama
+  ([audit](../audit/INITIAL_AUDIT.md#live-deployment-baseline)), and is about 7.6 with the
+  larger Qwen model.
 - One generation runs at a time per process (an engine lock), so
   `MAX_CONCURRENCY=1`. Capacity grows only with instances or origins.
 - The context is 2,048 tokens (`LLAMACPP_N_CTX`), which makes prompt budgeting
@@ -110,8 +111,8 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 **Decision.**
 - Run the service on Cloud Run with `run.googleapis.com/cpu-throttling: "true"`
   (request-based billing) and `minScale: 0`.
-- Set `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2), with 2 vCPU, 2 GiB and
-  `containerConcurrency: 4` (8 since the update below).
+- Set `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2), with 2 vCPU, 2 GiB (4 GiB
+  since the Qwen release) and `containerConcurrency: 4` (8 since the update below).
 - Deploy from Release through Workload Identity Federation
   (`deploy/cloudrun/service.yaml`, `.github/workflows/release.yml`,
   `deploy/gcp/bootstrap.sh`).
@@ -123,7 +124,8 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
   `MAX_QUEUE` and are then rejected with 429
   ([audit](../audit/INITIAL_AUDIT.md#capacity-statement)).
 - Cold starts include the GGUF download, hash check and load. The startup probe
-  allows up to 240 s. `uptime.yml` keeps one instance warm once `EDGE_URL` is set.
+  allows up to 240 s. `uptime.yml` was meant to keep one instance warm, but GitHub runs it
+  only a few times a day, so the first request after a pause meets a cold start.
 - Scale-out is not instant. While a second instance starts, Cloud Run's front end
   can refuse requests itself with a plain-text 429
   ([docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md)); the edge
@@ -177,7 +179,7 @@ The web UI is served from the same Worker as static assets.
 - Unknown paths and missing keys are answered without waking the origin.
 - The edge has no key store, so the origin remains the authority on key validity.
   A cache hit is served only to a key the origin accepted within 300 s
-  (`src/cache.ts`).
+  (`src/cache.ts`), except on the public demo, where no key is needed.
 - Streamed answers are cached too, because the web UI streams by default. The Worker
   splits the stream with `tee()`, lets the runtime pipe one branch to the client, and
   reads the other once, after the end. Copying every chunk in code took 76 to 176 ms of
@@ -208,7 +210,7 @@ work without them.
 | --- | --- | --- |
 | Upstash not configured | Per-isolate rate limiting; cache `BYPASS` | `src/config.ts` (`upstash: null`), `src/index.ts` |
 | Upstash failing at runtime | The same fallback, for that request | `src/index.ts` |
-| Neon not configured | Static `API_KEY` only; usage events dropped; feedback logged | `storage/__init__.py` `create_store`, `service.py` `record_usage`, `api.py` `feedback` |
+| Neon not configured | Static `API_KEY` only; usage events dropped; feedback logged | `storage/__init__.py` `create_store`, `service.py` `record_usage`, `record_feedback` |
 | Optional secrets absent | Release stores `disabled`, which `config.py` treats as unset | `release.yml`, `config.py` `_unset_placeholders` |
 | No pgvector | The local documentation index is baked into the image (`BAKE_RAG_INDEX=true`) | `Dockerfile`, `retrieval.py` |
 
@@ -217,8 +219,8 @@ work without them.
 - Until they are configured, there is no shared rate limit, no shared cache, no
   per-user keys and no usage or feedback history.
 - When Postgres is configured but unreachable, the static key keeps working and
-  per-user keys fail closed: the lookup error propagates as a 500 (`auth.py`,
-  `storage/postgres.py`).
+  per-user keys fail closed with 503 `store_unavailable`, except that a key accepted
+  recently works for `KEY_CACHE_STALE_S` (300 s) more (`auth.py`).
 
 ---
 
@@ -234,9 +236,9 @@ followed by an in-band error on streams, and wasted an admission slot (F-01).
   (`engines/base.py`).
 - The llama.cpp engine counts tokens with the loaded tokenizer and over-estimates
   template overhead: 8 tokens per message plus 8 (`engines/llamacpp_engine.py`).
-- If fewer than 16 tokens remain, the request is rejected with 400 and
-  `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the room
-  left.
+- If fewer than 16 tokens remain, a chat first loses its oldest turns. If the last question
+  alone does not fit, the request is rejected with 400 and `code: context_length_exceeded`.
+  Otherwise `max_tokens` is clamped to the room left.
 - A backstop maps llama.cpp's own overflow error to the same exception.
 - Rejections are counted in `assistant_prompt_too_long_total`.
 

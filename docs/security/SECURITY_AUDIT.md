@@ -71,14 +71,14 @@ default.
 
 | Asset | Why it matters |
 |---|---|
-| `API_KEY` (static, shared) and database keys (future) | Grant use of the model and its compute. One shared key means a leak affects every client. |
+| `API_KEY` (static, shared) and database keys | Grant use of the model and its compute. One shared key means a leak affects every client. |
 | `ORIGIN_SHARED_SECRET` | Lets a caller bypass the edge (rate limits, key presence check, body cap) and talk to Cloud Run directly |
 | `METRICS_TOKEN` | Read access to operational metrics |
-| `DATABASE_URL` (future) | Full control of keys, usage and feedback: anyone with it can mint keys |
+| `DATABASE_URL` | Full control of keys, usage and feedback: anyone with it can mint keys |
 | Deploy authority: GitHub `main`, the Release workflow, and the deployer service account | Changes code, the model and secrets in production |
 | Model integrity | The weights decide every answer; a substituted GGUF is code running inside llama.cpp's parser |
 | Availability and the billing account | Compute is shared by all users and costs money beyond free tiers |
-| User inputs and outputs | Questions, answers and feedback comments. Not stored by default (`STORE_TRANSCRIPTS=false`, no database), but feedback comments are logged (O-7). |
+| User inputs and outputs | Questions, answers and feedback comments. Questions and answers are not stored by default (`STORE_TRANSCRIPTS=false`). Feedback comments are stored in Postgres and never logged. |
 
 ## Trust boundaries
 
@@ -104,7 +104,8 @@ flowchart LR
     end
 
     subgraph Z3["Model supply chain"]
-        HF[("Hugging Face Hub<br/>GGUF at pinned commit")]
+        GHR[("GitHub release<br/>copy of the GGUF")]
+        HF[("Hugging Face Hub<br/>GGUF at the release tag,<br/>fallback")]
     end
 
     subgraph Z4["CI/CD"]
@@ -125,7 +126,8 @@ flowchart LR
     GFE --> Origin
     SM -->|"secrets as env at instance start"| Origin
     AR -->|"image"| Origin
-    Origin -->|"TB3 HTTPS download,<br/>SHA-256 verified"| HF
+    Origin -->|"TB3 HTTPS download,<br/>SHA-256 verified"| GHR
+    Origin -.->|"TB3 if the copy fails"| HF
     GHSec --> GHA
     GHA -->|"TB4 OIDC via WIF, main only"| SM
     GHA -->|"TB4 deploy revision"| GFE
@@ -139,7 +141,7 @@ flowchart LR
 |---|---|---|
 | TB1: Internet to edge | Static file requests, API calls with keys, probes, scanners | **API paths:** 404 for unknown paths and `/metrics`; 401 when no key is sent on protected paths; 413 above 64 KiB; per-key and per-IP fixed-window limits; request-id sanitising; removal of the `x-origin-secret`, `x-forwarded-for`, `x-request-id` and `cf-*` request headers. **Web UI files:** CSP and the other browser security headers. |
 | TB2: Edge to origin | Forwarded requests over the public Cloud Run URL | `X-Origin-Secret` compared in constant time (`hmac.compare_digest`) on every path except `/health`, `/ready` and `/metrics`; `/metrics` needs its own bearer token. The origin also validates the API key and caps the body. The edge strips `x-cloud-trace-context`, `server`, `via` and `alt-svc` from responses. |
-| TB3: Origin to Hugging Face Hub | The GGUF weights, downloaded at cold start | Pinned commit `revision` and a SHA-256 checked before load, which fails closed on a mismatch (`hub.verify_sha256`) |
+| TB3: Origin to the weights (GitHub release, then Hugging Face Hub) | The GGUF weights, downloaded at cold start | Pinned release tag and a SHA-256 checked before load, which fails closed on a mismatch (`hub.verify_sha256`) |
 | TB4: CI/CD to Google Cloud | Images, Cloud Run revisions, secret values | Workload Identity Federation: no long-lived keys; the provider accepts only this repository on `refs/heads/main`. Hash-pinned Python dependencies. Third-party actions pinned to commit SHAs. Trivy gate on fixable HIGH and CRITICAL. |
 | TB5: Operator to secret stores | Generated secrets | `setup_secrets.sh` generates the values locally and pipes them to `gh` and `wrangler`, printing only the API key once |
 | TB6: Model output to the browser (not drawn) | Answer text rendered as Markdown | `react-markdown` without raw HTML; strict `img-src`; links open with `noopener noreferrer` ([Prompt injection and model-output risks](#prompt-injection-and-model-output-risks)) |
@@ -162,7 +164,7 @@ the Worker. Items marked "edge" are enforced by the deployed Worker.
 
 | ID | Threat | Mitigations | Residual risk |
 |---|---|---|---|
-| T1 | Substituted or corrupted weights: Hugging Face account compromise, a moved revision, a corrupted download | Commit-pinned revision, plus SHA-256 verification before load (F-06). A mismatch fails the load, and a new revision never becomes ready. The hash is in `model-release.json`, which is reviewed in PRs and checked by the eval gate. | **Low.** The hash proves identity, not provenance. A compromised training pipeline or Hugging Face token at training time could publish a malicious GGUF together with a matching hash in the release PR. PR review and the eval gate are the controls. |
+| T1 | Substituted or corrupted weights: Hugging Face account compromise, a moved revision, a corrupted download | Revision pinned to the release tag, plus SHA-256 verification before load (F-06), which also catches a moved tag. A mismatch fails the load, and a new revision never becomes ready. The hash is in `model-release.json`, which is reviewed in PRs and checked by the eval gate. | **Low.** The hash proves identity, not provenance. A compromised training pipeline or Hugging Face token at training time could publish a malicious GGUF together with a matching hash in the release PR. PR review and the eval gate are the controls. |
 | T2 | Malicious or vulnerable Python dependency | `pip wheel --require-hashes` from `requirements/serve.txt`; `pip-audit` on PRs and weekly (`security.yml`); Dependabot; Trivy | **Low** |
 | T3 | Compromised GitHub Action | Third-party actions pinned to commit SHAs. Dependabot watches the `github-actions` ecosystem. | **Low.** First-party actions (`actions/*`, `github/codeql-action`, `actions/dependency-review-action`) followed major-version tags at review time; they are pinned to SHAs too since 2026-11-14 (O-10). |
 | T4 | Tampered image between build and deploy | Release copies the scanned amd64 digest into Artifact Registry under the commit tag. Cloud Run pulls from Artifact Registry with the runtime identity. | **Low** |
@@ -184,19 +186,19 @@ the Worker. Items marked "edge" are enforced by the deployed Worker.
 | I3 | Probe responses reveal backend and model version | Accepted (F-16): low sensitivity, useful for monitoring | **Low** |
 | I4 | Infrastructure headers | The edge strips `x-cloud-trace-context`, `server`, `via` and `alt-svc` (F-07, edge) | **Low** |
 | I5 | Theft of the API key from the browser | The key is held in `localStorage`. CSP is `script-src 'self'` with no inline scripts. `react-markdown` renders no raw HTML. `frame-ancestors 'none'` and `X-Frame-Options: DENY`. | **Low.** Any script execution in the page (an XSS bug, a malicious browser extension) can read the key. `connect-src https:` is deliberately broad, so the Settings page can target other deployments, which means the CSP would not stop exfiltration once a script runs. |
-| I6 | Exposure of user content | Transcripts are not stored by default, and Sentry runs with `send_default_pii=False` | **Low.** Without a database, feedback comments (up to 2,000 characters) are written to the application log (O-7). |
+| I6 | Exposure of user content | Transcripts are not stored by default, and Sentry runs with `send_default_pii=False` | **Low.** Feedback comments (up to 2,000 characters) are stored in Postgres. Without a database, only the rating and the comment length are logged (O-7, fixed). |
 | I7 | Metrics leakage | `/metrics` is 404 at the edge and needs a bearer token, compared in constant time, at the origin | **Low** |
 
 ### Denial of service (including cost)
 
 | ID | Threat | Mitigations | Residual risk |
 |---|---|---|---|
-| D1 | Request floods exhausting compute or budget | Key presence check at the edge (not in public demo mode); per-key and per-IP limits (in-isolate at review time, shared through Upstash since 2026-11-14, F-03); admission control (1 running, 3 queued, then 429; 503 after 60 s); `containerConcurrency` 8 (4 at review time); `maxScale` (2 at review time, 1 on the live public demo); budget alert | **Medium.** The in-isolate limiter counts per Cloudflare isolate. Every made-up key gets its own bucket and reaches the origin (cheap 401, but billable requests). One valid key can keep both instances busy. In public demo mode anyone can occupy the single instance without a key, held back only by the per-IP limit of 10 a minute per isolate; the cost stays bounded by `maxScale 1` (D7). The measured burst behaviour is in PERFORMANCE_BASELINE. |
+| D1 | Request floods exhausting compute or budget | Key presence check at the edge (not in public demo mode); per-key and per-IP limits (in-isolate at review time, shared through Upstash since 2026-11-14, F-03); admission control (1 running, 3 queued, then 429; 503 after 60 s); `containerConcurrency` 8 (4 at review time); `maxScale` (2 at review time, 1 on the live public demo); budget alert | **Medium.** The in-isolate limiter counts per Cloudflare isolate. Every made-up key gets its own bucket and reaches the origin (cheap 401, but billable requests). One valid key can keep both instances busy. In public demo mode anyone can occupy the single instance without a key, held back only by the per-IP limit of 10 a minute (counted per isolate only while Upstash fails); the cost stays bounded by `maxScale 1` (D7). The measured burst behaviour is in PERFORMANCE_BASELINE. |
 | D2 | Long generations holding the only slot | `GENERATION_TIMEOUT_S=60` on Cloud Run, inside the edge's 150 s timeout together with the 60 s queue wait, so every generation ends in an answer; a generation stops when its client's disconnect reaches the app, streaming or not (#26, #38); the origin is served over HTTP/2 so that Cloud Run reports disconnects | **Low.** Cloud Run does not pass a client's disconnect on to the container over HTTP/1.1 ([Google's troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)), which was the live setup until #38. Measured on the live service after #37 (2026-11-14), a request sent right behind an abandoned generation waited 59.8 s (non-streaming) and 58.4 s (streamed). #38 serves the origin over HTTP/2. Measured live after #38 (2026-11-14), the request behind an abandoned generation was answered in 1.3 s (non-streaming) and 2.2 s (streamed, twice), against 59.8 s and 58.4 s after #37; in the web UI, the first token after Stop came in 0.8 s. |
 | D3 | Token-dense prompts | Token count with the loaded tokenizer before admission; 400 `context_length_exceeded` (F-01) | **Low** |
 | D4 | A dead or slow origin stalling every request | Per-isolate circuit breaker; 504 on timeout (F-12, edge) | **Low** (a single origin today, so the breaker mostly affects logging) |
 | D5 | Exhausting the Workers Free plan daily request limit | Cloudflare's platform protections. Edge 404s and 401s are cheap but still count. | **Medium.** Past the limit, the whole edge (API and probes) fails until the daily reset. |
-| D6 | Hugging Face unavailable at cold start | Running instances keep serving | **Medium** (F-06 residual: weights are downloaded, not baked, to stay in free storage) |
+| D6 | Hugging Face unavailable at cold start | New instances use the copy in the GitHub release first; running instances keep serving | **Medium** (F-06 residual: weights are downloaded, not baked, to stay in free storage) |
 | D7 | Denial of wallet | `maxScale` hard cap; budget alerts; request-based billing | **Medium.** The worst case is about 58 times the free vCPU allowance per month at `maxScale 2`, and about 29 times at the live setting of 1 ([../operations/COST_MANAGEMENT.md](../operations/COST_MANAGEMENT.md)). Alerts notify a person; nothing stops spending automatically. |
 
 ### Elevation of privilege
@@ -207,8 +209,8 @@ the Worker. Items marked "edge" are enforced by the deployed Worker.
 | E2 | Unsafe deserialisation (`diskcache`, PYSEC-2026-2447) | [Unreachable](#accepted-advisory-diskcache-pysec-2026-2447) | **Low** |
 | E3 | Abuse of CI deploy rights | WIF limited to `main` | **Medium.** The deployer account has project-level `run.admin`, `artifactregistry.writer` and `secretmanager.admin`, and can act as the runtime account (`bootstrap.sh`). A merged workflow change can read or replace every secret (O-4). |
 | E4 | Prompt injection gaining capabilities | The model has no tools, no network access and no write access. Retrieval reads only the documentation index baked at build time. Client `system` messages are dropped (`prompts.normalize_chat`). | **Low.** The only effect is on [the answer text](#prompt-injection-and-model-output-risks). |
-| E5 | Authentication silently disabled | Release refuses an empty `API_KEY` | **Low.** The settings loader treats `""`, `disabled`, `none` and `null` as unset for `API_KEY`. With no `DATABASE_URL`, the origin then accepts any caller. The edge still demands that some key header is present, but any string passes (O-3). |
-| E6 | Key minting by anyone holding `DATABASE_URL` | `keys create` needs a direct database connection | **Low.** Treat `DATABASE_URL` as an administrator credential once Neon exists. |
+| E5 | Authentication silently disabled | Release refuses an empty `API_KEY` | **Low.** A placeholder `API_KEY` (`disabled`, `none`, `null`, `change-me`) stops the service at startup. An empty one means unset; with no `DATABASE_URL` either, the origin accepts any caller and logs a warning (O-3, fixed). |
+| E6 | Key minting by anyone holding `DATABASE_URL` | `keys create` needs a direct database connection | **Low.** Treat `DATABASE_URL` as an administrator credential. |
 
 ## Findings from the initial audit
 
@@ -230,7 +232,7 @@ deploys the Worker on every run (F-10), so edge fixes no longer need a manual de
 | F-20 | P1 | HIGH CVEs with fixes in the image | Fixed | `apt-get upgrade`, packaging tools removed, Release gate on HIGH and CRITICAL (ignoring unfixed). All 14 Trivy code-scanning alerts (#7 to #20) are closed as fixed by the scan of the deployed image. |
 | F-21 | P1 | False-positive secret alert on the RAG index | Fixed | `skip-dirs: /models/rag_index` with the reason next to it in `release.yml` |
 | F-05 | P2 | 5xx labelled `invalid_request_error` | Fixed | 5xx is `server_error`; admission rejections are `overloaded` |
-| F-06 | P2 | Cold start downloads the GGUF unchecked | Fixed for integrity | SHA-256 recorded and verified. The runtime dependency on Hugging Face remains by choice (baking costs storage); see D6. |
+| F-06 | P2 | Cold start downloads the GGUF unchecked | Fixed for integrity | SHA-256 recorded and verified. The weights are downloaded by choice (baking costs storage), first from the copy in the GitHub release and only then from the Hub; see D6. |
 | F-07 | P2 | No browser security headers; trace header leaked | Fixed | UI: CSP, `nosniff`, `X-Frame-Options`, `Referrer-Policy`, `Permissions-Policy`, COOP. API: `nosniff`, `X-Frame-Options`, `Referrer-Policy`. Edge strips `x-cloud-trace-context`. |
 | F-08 | P2 | Type checking not enforced | Fixed | mypy runs in CI |
 | F-09 | P2 | Dependency audit not in CI | Fixed | `security.yml`: `pip-audit`, `npm audit`, dependency review on PRs, weekly schedule. Dependabot alert #1 (`diskcache`) is dismissed with [the reason](#accepted-advisory-diskcache-pysec-2026-2447). |
@@ -269,7 +271,7 @@ These are not in the initial audit. Each one cites the code that shows it.
 
 | ID | Rating | Observation | Evidence |
 |---|---|---|---|
-| O-1 | Low | The GCP project id, the runtime service-account address and the Cloud Run URL appear in Release logs, which anyone with read access to the repository's Actions can see. The origin is protected by the shared secret, so this is not exploitable by itself, but it publishes values the operations docs treat as private. | `release.yml`: `cat service.rendered.yaml` (line 218); the `Smoke test the origin` step expands the URL (lines 230 to 232) |
+| O-1 | Low | The GCP project id, the runtime service-account address and the Cloud Run URL appear in Release logs, which anyone with read access to the repository's Actions can see. The origin is protected by the shared secret, so this is not exploitable by itself, but it publishes values the operations docs treat as private. | `release.yml`: `cat service.rendered.yaml`; the `Smoke test the origin` step expands the URL |
 | O-2 | Low (was Medium) | Mitigated (merged in #13): `GENERATION_TIMEOUT_S=60` and `QUEUE_TIMEOUT_S=60` on Cloud Run fit inside the edge's raised `ORIGIN_TIMEOUT_MS=150000`, so the edge no longer returns 504 while the origin keeps generating. The residual is fixed in the app (#26, #38): a generation is cancelled when its caller's disconnect reaches the service, streaming or not, and the slot is released. On Cloud Run it never arrived: Cloud Run does not pass a client's disconnect on to the container over HTTP/1.1 ([Google's troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)). Measured on the live service after #37 (2026-11-14), a request sent right behind an abandoned generation waited 59.8 s (non-streaming) and 58.4 s (streamed). #38 serves the origin over HTTP/2 (ADR-009), which Google documents as passing disconnects on. | `schemas.py` (`le=1024`); `service.complete` watches the connection and passes a cancel event to `engine.generate`; `tests/test_disconnect.py` |
 | O-3 | Low | Placeholder values (`""`, `disabled`, `none`, `null`) for `API_KEY` silently disable origin authentication when no database is configured. Release rejects only an empty value. **Status:** Fixed (merged in #13): a placeholder `API_KEY` is rejected at startup, an empty one means unset, and an origin with no authentication logs a warning. | `config.py` `_unset_placeholders`; `auth.Authenticator.enabled`; `release.yml` "Sync secrets" |
 | O-4 | Medium | The deployer service account holds project-wide `roles/secretmanager.admin` and `roles/run.admin`. Its protection is only as strong as the branch protection on `main`. **Status:** Partly mitigated. The "Protect main" ruleset is active: pull requests and the core CI and security checks are required, and force-pushes and deletion are blocked, with admin bypass only through a pull request. The roles themselves are still project-wide. | `bootstrap.sh` lines 52 to 55 and 78 |
@@ -277,14 +279,14 @@ These are not in the initial audit. Each one cites the code that shows it.
 | O-6 | Low (latent) | With Upstash configured, if the pipeline returns HTTP 200 but the `INCR` reply is an error, the request proceeds with no rate limit. Errors at the HTTP level correctly fall back to the local limiter. **Status:** Fixed (merged in #13): an unusable `INCR` reply now falls back to the in-isolate limiter (test: "rate limit when Redis replies with a command error"). | `index.ts`: `rateLimit` stays null when `toCount` returns null |
 | O-7 | Low | Without a database, feedback comments are logged at INFO, including the user's text **Status:** Fixed (merged in #13): only the rating and the comment length are logged. | `api.py`, `feedback` |
 | O-8 | Low | JSON logs use `level`, not `severity`, so Cloud Logging severity filters and log-based alerts miss application errors **Status:** Fixed (merged in #13): JSON log lines also carry `severity`. | `logging_config.py` |
-| O-9 | Low | The uptime probe checks only `/health`, which is exempt from the origin secret. An origin-secret mismatch or broken authentication does not fail it. **Status:** Fixed (merged in #13): the uptime workflow also calls the authenticated `/v1/models` through the edge with `SMOKE_API_KEY`. Generation failures are still not probed. | `uptime.yml`; `api.py` `_OPEN_PATHS` |
+| O-9 | Low | The uptime probe checks only `/health`, which is exempt from the origin secret. An origin-secret mismatch or broken authentication does not fail it. **Status:** Fixed (merged in #13): the uptime workflow also calls the authenticated `/v1/models` through the edge with `SMOKE_API_KEY`, and asks for a generation of 16 tokens. | `uptime.yml`; `api.py` `_OPEN_PATHS` |
 | O-10 | Low | First-party actions are pinned to major-version tags, not SHAs. This is consistent with the initial audit, which claims SHA pinning for third-party actions only. **Status:** Fixed (#40): every action, first- and third-party, is pinned to a full commit SHA with its version in a comment, and Dependabot's `github-actions` updates keep the pins current. | `.github/workflows/*.yml` |
 
 ## Accepted advisory: `diskcache` PYSEC-2026-2447
 
 | | |
 |---|---|
-| Package | `diskcache==5.6.3`, hash-pinned in `requirements/serve.txt` |
+| Package | `diskcache==5.6.4`, hash-pinned in `requirements/serve.txt`. It changes only the version number and the publishing of 5.6.3, so the advisory still applies (see [SECURITY.md](../../SECURITY.md)) |
 | Advisory | PYSEC-2026-2447: unsafe deserialisation of cached values. No fixed release exists. |
 | Why it is installed | It is a dependency of `llama-cpp-python`, for its optional `LlamaDiskCache` prompt cache |
 | Why it is unreachable | The service never constructs `LlamaDiskCache` or any `diskcache` cache, and never calls `Llama.set_cache`. A search of `src/`, `kaggle/` and `main.py` finds no `diskcache`, `set_cache`, `LlamaDiskCache` or `pickle` use. Exploiting the advisory needs an attacker who can write to a cache directory the process reads. No such directory exists in the image, and the container runs as a non-root user. |
@@ -384,9 +386,10 @@ numbering does not change.
 9. **Stop publishing infrastructure identifiers in Actions logs** (O-1). Drop the
    `cat` of the rendered spec, or mask the values with `::add-mask::`.
 10. **Enable Neon for per-user keys**, so a leaked key can be revoked without
-    affecting every client. Done (#27): the edge logs a prefix of the key identity
+    affecting every client. Done on 2026-11-14. Also done (#27): the edge logs a prefix of the key identity
     hash for attribution (S1, R1, O-5).
-11. **Hold a copy of the model weights you control.** Use the owner's Hugging Face
+11. **Hold a copy of the model weights you control.** Partly done: Release keeps one in the
+    GitHub release `weights-<model version>`. Use the owner's Hugging Face
     namespace (`HF_NAMESPACE`, now configured) and keep an offline verified copy (D6,
     F-11).
 12. **Done: map `level` to `severity`** in the JSON log formatter (O-8), and **stop
@@ -395,7 +398,7 @@ numbering does not change.
 13. **Set a rotation schedule** for the origin secret and the API key. Destroy
     superseded Secret Manager versions
     ([RUNBOOK.md](../operations/RUNBOOK.md#rotate-one-secret)).
-14. **Pin first-party GitHub Actions to commit SHAs** (O-10). Done: **treat Upstash
+14. **Pin first-party GitHub Actions to commit SHAs** (O-10). Done (#40). Also done: **treat Upstash
     pipeline command errors like transport errors** in the edge limiter (O-6, merged in
     #13).
 15. **Done: dismiss CodeQL alerts #1 and #2** with the recorded reasons (F-15). The

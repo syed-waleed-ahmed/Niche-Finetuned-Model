@@ -204,7 +204,7 @@ incident issue, or privately for security incidents.
 ## What went well / what did not
 
 ## Detection gap
-<Why it was not caught earlier. Example: the uptime probe does not check generation.>
+<Why it was not caught earlier. Example: the uptime probe runs only a few times a day and does not check streaming.>
 
 ## Actions
 | Action | Owner | Type (prevent / detect / mitigate) | Due | Issue |

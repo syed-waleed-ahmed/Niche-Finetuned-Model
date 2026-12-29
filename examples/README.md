@@ -16,7 +16,7 @@ ask for one.
 |---|---|---|
 | [openai_sdk.py](openai_sdk.py) | The official OpenAI SDK against `/v1`: models, a blocking chat completion, and a streamed one | `pip install "openai>=1.40"` |
 | [native_stream.py](native_stream.py) | The native `/generate` API with retrieval, cited sources, and SSE parsing | `pip install httpx` |
-| [curl.sh](curl.sh) | Every endpoint with curl, including streaming (`-N`) and an error | bash, curl |
+| [curl.sh](curl.sh) | Health, the model list and both answer APIs with curl, including streaming (`-N`) and an error | bash, curl |
 | [fetch_stream.mjs](fetch_stream.mjs) | JavaScript with the built-in `fetch`: a streamed `/v1/chat/completions` answer, parsing server-sent events by hand, and a plain message for `401`, `413`, `429` and `503` | Node.js 22 (no packages); the same code runs in a browser |
 
 All four are exercised in CI by `tests/test_examples.py`. The test runs each example

@@ -114,7 +114,7 @@ flowchart LR
 
 | Path | Responsibility |
 | --- | --- |
-| `web/src/` | React + Vite UI: chats, streaming answers, sources, usage, `Retry-After` handling, feedback, client snippets. The API key and the chats are kept in browser `localStorage` (`web/src/state/settings.ts`, `web/src/state/chatStorage.ts`). |
+| `web/src/` | React + Vite UI: chats, streaming answers, sources, usage, what to correct in the code of an answer, `Retry-After` handling, feedback, client snippets. The API key and the chats are kept in browser `localStorage` (`web/src/state/settings.ts`, `web/src/state/chatStorage.ts`). |
 | `web/public/_headers` | CSP and other browser security headers for the static files. |
 
 ### Origin (Python package `src/fastapi_assistant/`)
@@ -124,19 +124,21 @@ flowchart LR
 | `api.py` | App factory `create_app`, routes, middleware (origin lock, request id, access log, metrics, security headers), error mapping to the native or OpenAI envelope. |
 | `limits.py` | `BodySizeLimitMiddleware`: 413 before the body is parsed. |
 | `auth.py`, `storage/` | Static `API_KEY` (constant-time compare) and per-user keys stored as SHA-256 hashes in Postgres, with an in-process TTL cache. Usage events and feedback. SQL migrations in `storage/migrations/`. |
-| `service.py` | One code path for both APIs: retrieval, token budget (`fit`, `fit_chat`), admission, generation, metrics, usage accounting. |
+| `service.py` | One code path for both APIs: scope check, retrieval, token budget (`fit`, `fit_chat`), admission, generation, API check, metrics, usage accounting. |
+| `scope.py` | Declines questions that are certainly not about FastAPI, before a generation (`OFF_TOPIC_BELOW`). |
+| `answer_check.py`, `apicheck.py` | Compare the code of every answer with the installed libraries, without running it (`api_check`; `ANSWER_CHECK`). The evaluation uses `apicheck.py` too. |
 | `admission.py` | Bounded concurrency plus a bounded wait queue. 429 or 503 with `Retry-After`. |
 | `engines/base.py` | `Engine` contract, load-once lifecycle, `Deadline` (timeout and cancellation), `fit` (prompt token budget). |
 | `engines/llamacpp_engine.py` | Production backend: GGUF on CPU, real tokenizer for `fit`, one generation at a time under a lock. |
 | `engines/transformers_engine.py` | torch + LoRA adapter; used for training-time evaluation and development. |
 | `engines/remote_engine.py` | Forwards to an OpenAI-compatible server (vLLM, TGI). Not used in production. |
 | `hub.py` | Resolves the GGUF or adapter from local disk, a checked copy (`GGUF_MIRROR_URL`) or the Hugging Face Hub at a pinned revision; `verify_sha256` fails the load on a mismatch. |
-| `retrieval.py`, `docs_corpus.py` | Documentation index (local NumPy index baked into the image, or pgvector). Retrieval is opt-in per request. |
+| `retrieval.py`, `keyword_search.py`, `docs_corpus.py` | Documentation index (local NumPy index baked into the image, or pgvector), searched by meaning and by words (BM25). Passages in the prompt are opt-in per request. The scope check uses the index for every question, unless `OFF_TOPIC_BELOW` is 0. |
 | `prompts.py` | The only definition of the prompt format, shared by training, evaluation and serving. Client system messages are dropped. |
-| `metrics.py` | Prometheus registry per app instance: request, generation, tokens/s, queue depth and wait, time to first token, admission and prompt rejections. |
+| `metrics.py` | Prometheus registry per app instance: request, generation, tokens/s, queue depth and wait, time to first token, admission and prompt rejections, answer checks and what they found, declined questions. |
 | `config.py` | Pydantic settings from the environment, validated at startup. |
-| `evaluation.py`, `apicheck.py`, `datasets_tools.py`, `datagen.py`, `training.py`, `export.py` | Offline model pipeline: eval harness and gate, check for invented library APIs, dataset validation, Claude-assisted drafting, LoRA training, merge and Hub publishing. |
-| `__main__.py` | CLI: `serve`, `chat`, `eval`, `train`, `data`, `export`, `rag`, `db`, `keys`. |
+| `evaluation.py`, `behavior.py`, `sandbox.py`, `datasets_tools.py`, `datagen.py`, `training.py`, `export.py` | Offline model pipeline: eval harness and gate, questions from other fields and planted instructions, closed containers for the code of the answers, dataset validation, Claude-assisted drafting, LoRA training, merge and Hub publishing. |
+| `__main__.py` | CLI: `serve`, `chat`, `train`, `eval`, `run-code`, `gate`, `export`, `data`, `rag`, `db`, `keys`. |
 
 ### Deployment and pipeline
 
@@ -158,7 +160,7 @@ flowchart LR
 | Static UI | Cloudflare Workers Static Assets | None | Cloudflare |
 | Edge Worker | Cloudflare isolates | Per isolate: `LocalRateLimiter` counters and `CircuitBreaker` state. Lost when the isolate is recycled. | Cloudflare |
 | Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | One database, live since 2026-11-14 |
-| Origin | Cloud Run instance, 2 vCPU, 4 GiB | Read-only model weights, auth TTL cache, admission counters, metrics registry | Instances: `minScale 0`, `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) |
+| Origin | Cloud Run instance, 2 vCPU, 4 GiB | Read-only model weights and documentation index, auth TTL cache, admission counters, ids of the last 1,000 answers, metrics registry | Instances: `minScale 0`, `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) |
 | Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | One database, live since 2026-11-14; compute scales to zero |
 | Weights | Hugging Face Hub, copy in a GitHub release | GGUF at a pinned revision | Downloaded on cold start |
 

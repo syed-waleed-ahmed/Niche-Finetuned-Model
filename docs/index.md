@@ -11,8 +11,10 @@ The FastAPI Niche Assistant is a small language model specialised in the FastAPI
 framework, served as an OpenAI-compatible API with streaming, retrieval over the official
 documentation, per-user API keys, and an edge layer for rate limiting, caching and
 origin failover. It runs on free-tier infrastructure, and its release pipeline ships a
-new model only if the fine-tune beats its own base model and the release scores no more
-than 0.02 below the current one on a held-out evaluation.
+new model only if the fine-tune beats its own base model, and if the release scores no more
+than 0.02 below the current one or the best so far on a held-out evaluation and is not worse
+beyond chance in its score, invented APIs or code that runs. The code of every answer is
+checked for APIs that do not exist, and the reader is told.
 
 [Try the live demo](https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev){ .md-button .md-button--primary }
 [Source on GitHub](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model){ .md-button }
@@ -89,7 +91,7 @@ than 0.02 below the current one on a held-out evaluation.
 ## The web UI
 
 <figure class="screenshot" markdown="span">
-  ![The web UI: the chat list, an answer with highlighted code and its documentation sources, and the details panel with the numbers of the run](assets/web-ui.jpg){ loading=lazy }
+  ![The web UI: the chat list, an answer with highlighted code, and the details panel with the numbers of the run and the same request as code](assets/web-ui.jpg){ loading=lazy }
   <figcaption>Ask a FastAPI question and get a streamed answer; with documentation
   retrieval on, it lists the passages it was grounded on. The details beside the chat show
   how the answer was made.</figcaption>

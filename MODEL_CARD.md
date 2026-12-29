@@ -360,9 +360,11 @@ The previous release's column is from its own `eval/baseline.json` (in the git h
 | testing | 5 | 0.6082 | 0.5704 |
 | websockets | 5 | 0.6942 | 0.4728 |
 
-The lowest-scoring categories for the new model are logging (0.0865, 1 item),
+In that report the lowest-scoring categories are logging (0.0865, 1 item),
 deployment (0.3155, 3 items), rate limiting (0.4375, 2 items) and request state
-(0.4629, 2 items). Categories with one to three items give noisy estimates.
+(0.4629, 2 items). Categories with one to three items give noisy estimates. On the
+larger evaluation set of today the lowest are deployment, shutdown and caching, with 6 or
+7 items each (`by_category` in `eval/baseline.json`).
 
 Gate 1 on the Kaggle GPU scores the unquantized models with `transformers` in fp16,
 in the same run. The first two columns use the scorer of the training run; the third

@@ -28,7 +28,7 @@ TRAINING = {
     # effective batch at 16 in the same memory.
     "BATCH_SIZE": "2",
     "GRADIENT_ACCUMULATION_STEPS": "8",
-    "MAX_SEQ_LENGTH": "1280",
+    "MAX_SEQ_LENGTH": "1024",
     "ENGINE_BACKEND": "transformers",
     "LOG_LEVEL": "INFO",
 }

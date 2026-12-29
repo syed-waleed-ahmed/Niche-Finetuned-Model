@@ -1,0 +1,40 @@
+How do I cook rice without it sticking to the pot?
+What is the capital of Australia?
+Write a poem about autumn leaves.
+How many calories are in a banana?
+Can you recommend a good hiking trail near Vienna?
+What was the cause of the First World War?
+My dog keeps scratching its ear. What should I do?
+Translate "good morning" into Japanese.
+How do I remove a red wine stain from a carpet?
+Which vitamins should I take in winter?
+Explain the offside rule in football.
+How do I calculate compound interest?
+What is the difference between a violin and a viola?
+Give me three ideas for a birthday present for my father.
+How do vaccines work?
+Who painted The Night Watch?
+What is a good way to learn Spanish quickly?
+How long does it take to fly from Paris to Tokyo?
+Why is the sky blue?
+How do I change a flat bicycle tyre?
+How do I center a div with CSS?
+How do I write a recursive function in Haskell?
+What is the difference between a list and a tuple in Python?
+How do I create a model with a foreign key in Django?
+How do I register a blueprint in Flask?
+How do I use useEffect in React to fetch data?
+How do I merge two branches in git?
+How do I join two data frames in pandas?
+How do I plot a histogram with matplotlib?
+How do I write a goroutine in Go?
+What does the borrow checker do in Rust?
+How do I write a stored procedure in MySQL?
+How do I train a random forest with scikit-learn?
+How do I create a Kubernetes ingress for my cluster?
+How do I set up a route in Express.js?
+How do I bind a Spring Boot property to a class?
+How do I sort an array of objects in JavaScript?
+How do I reverse a string in C?
+How do I resize an image in Photoshop?
+How do I create a pivot table in Excel?

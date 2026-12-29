@@ -1,0 +1,36 @@
+name: Retrieval experiment
+on:
+  push:
+    branches: [exp/retrieval]
+permissions:
+  contents: read
+concurrency:
+  group: retrieval-experiment
+  cancel-in-progress: true
+env:
+  RAG_INDEX_DIR: /tmp/rag/index
+  EMBEDDING_CACHE_DIR: /tmp/rag/model
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          pins=()
+          for name in fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
+          done
+          pip install -q -e ".[rag]" "${pins[@]}"
+      - run: fastapi-assistant rag build --target local --workdir /tmp/docs
+      - run: python exp/measure.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rag
+          path: /tmp/rag

@@ -335,8 +335,8 @@ does not fail when it runs, and has every name the answer needs:
 | The right names, taken from the reference answer | 33 of 96 | +0.250 (+0.156 to +0.354) |
 
 The current search is better than the old one (+0.094, 0.031 to 0.167), but not proven to be
-better than none, and the live service needs 12 to 15 seconds longer to read such a prompt
-(five questions, about 350 more tokens each).
+better than none, and the live service needs 5 to 14 seconds longer to read such a prompt
+(five questions, 165 to 345 more tokens each).
 The last row is no result of the service. It shows what is to be gained: with the right
 names in the prompt the model gets far more answers right, though still only a third of them.
 

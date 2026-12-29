@@ -74,6 +74,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   evaluation workflow has the input `max-new-tokens` to try another one.
 - The usage examples in the published model cards allow 384 tokens too, instead of 256.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
+- The README gives the time that documentation adds to a live answer as 5 to 14 seconds, measured
+  again after the fix of the late start below.
 - The scores of the deployed model in the README and the model card are generated from
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
   release pull request of the training workflow updates them. The other documents link to

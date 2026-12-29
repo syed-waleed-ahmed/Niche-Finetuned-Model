@@ -1,19 +1,30 @@
-name: Training rows with documentation
+# Only on the experiment branch: the development questions with other documentation in the
+# prompt. The models, the index and the reports to compare with are from an earlier run.
+name: Answers with the API reference
 on:
   push:
     branches: [exp/retrieval]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: retrieval-experiment
   cancel-in-progress: true
 env:
-  RAG_INDEX_DIR: /tmp/rag/index
-  EMBEDDING_CACHE_DIR: /tmp/rag/model
+  EARLIER_RUN: "52632051759"
 jobs:
-  attach:
+  answer:
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 60
+    env:
+      RAG_INDEX_DIR: /tmp/rag/index
+      EMBEDDING_CACHE_DIR: /tmp/rag/model
+    strategy:
+      fail-fast: false
+      matrix:
+        model: [seed-42, seed-44, released]
+        setting: [near, wide, both]
+        part: [0, 1]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -24,16 +35,38 @@ jobs:
           cache: pip
       - run: |
           pins=()
-          for name in fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+          for name in llama-cpp-python fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
           done
-          pip install -q -e ".[rag]" "${pins[@]}" transformers jinja2
-      - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - run: python exp/reference_search.py
+          pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rag
+          path: /tmp/rag
+          run-id: ${{ env.EARLIER_RUN }}
+          github-token: ${{ github.token }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: matrix.model != 'released'
+        with:
+          name: gguf-${{ matrix.model }}
+          path: /tmp/trained
+          run-id: ${{ env.EARLIER_RUN }}
+          github-token: ${{ github.token }}
+      - run: |
+          mkdir -p out
+          set -a; . exp/model_env.sh ${{ matrix.model }}; set +a
+          for i in 1 2 3; do python -c "from fastapi_assistant.config import get_settings as s; from fastapi_assistant.hub import resolve_gguf_path as r; print(r(s()))" && break; sleep 20; done
+          python exp/answer_dev.py out/${{ matrix.model }}.${{ matrix.setting }}.${{ matrix.part }}.json ${{ matrix.setting }} ${{ matrix.part }} 2 2> eval.log || { tail -40 eval.log; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out-${{ matrix.model }}-${{ matrix.setting }}-${{ matrix.part }}
+          path: out
 
-  run-code:
+  compare:
+    needs: answer
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -49,4 +82,20 @@ jobs:
           done
           pip install -q -e . "${pins[@]}"
       - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
-      - run: python exp/run_rows.py exp/rows/new.jsonl exp/rows/checks.jsonl
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: reports
+          path: before
+          run-id: ${{ env.EARLIER_RUN }}
+          github-token: ${{ github.token }}
+      - run: fastapi-assistant run-code --data data/fastapi_qa_dev.jsonl out/*.json
+      - run: python exp/compare_settings.py before out
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports-reference
+          path: out

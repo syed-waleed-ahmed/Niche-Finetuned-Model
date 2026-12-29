@@ -17,8 +17,10 @@ from fastapi_assistant.docs_corpus import (
     DocPage,
     chunk_pages,
     clean_markdown,
+    is_code,
     load_doc_pages,
     page_url,
+    split_blocks,
 )
 from fastapi_assistant.retrieval import (
     LocalIndexRetriever,
@@ -70,7 +72,7 @@ def _fake_repo(tmp_path: Path) -> Path:
 
 def test_clean_markdown_resolves_includes(tmp_path):
     repo = _fake_repo(tmp_path)
-    page = load_doc_pages(repo)[1]
+    (page,) = load_doc_pages(repo)
     assert page.url == "https://fastapi.tiangolo.com/tutorial/cors/"
     assert "```python\nfrom fastapi.middleware.cors import CORSMiddleware" in page.markdown
     assert "<!--" not in page.markdown and "{*" not in page.markdown and "///" not in page.markdown
@@ -169,29 +171,38 @@ def test_format_context_budget():
     assert used == {1: passages[0], 2: passages[1]}
 
 
-def test_format_context_returns_the_passages_it_used():
-    line = "x" * 49
-    full, cut, dropped = (
-        Passage("u", heading, "\n".join([line] * n), 0.9)
-        for heading, n in [("Full", 10), ("Cut", 10), ("Dropped", 1)]
+def test_a_passage_that_does_not_fit_is_shortened_by_whole_paragraphs():
+    line = "x" * 98
+    full, long, dropped = (
+        Passage("u", heading, "\n\n".join([line] * n), 0.9)
+        for heading, n in [("Full", 5), ("Long", 5), ("Dropped", 2)]
     )
-    text, used = format_context([full, cut, dropped], max_chars=800)
-    # The second passage is cut at the end of a line and still counts.
-    assert text == f"[1] Full\n{full.text}\n\n[2] Cut\n" + "\n".join([line] * 5)
-    assert used == {1: full, 2: cut}
+    text, used = format_context([full, long, dropped], max_chars=800)
+    assert text == f"[1] Full\n{full.text}\n\n[2] Long\n{line}\n\n{line}"
+    assert used == {1: full, 2: long}
 
-    assert format_context([full, cut, dropped], max_chars=100) == ("", {})
+    assert format_context([full, long, dropped], max_chars=100) == ("", {})
     assert format_context([], max_chars=800) == ("", {})
 
 
-def test_a_passage_with_only_its_heading_in_the_context_is_not_used():
+def test_a_code_block_is_in_the_context_whole_or_not_at_all():
+    code = "```python\n" + "\n\n".join(f"value_{i} = {i}" for i in range(40)) + "\n```"
+    intro = "This example shows how the values are set, one after another. " * 3
+    passage = Passage("u", "Values", f"{intro}\n\n{code}\n\nAfterwards.", 0.9)
+    whole, _ = format_context([passage], max_chars=2000)
+    assert whole == f"[1] Values\n{passage.text}"
+    text, used = format_context([passage], max_chars=600)
+    assert text == f"[1] Values\n{intro}"
+    assert used == {1: passage}
+
+
+def test_a_passage_without_room_is_left_out_and_the_next_one_moves_up():
     first = Passage("u", "First", "a" * 500, 0.9)
-    one_line = Passage("u", "One line", "b" * 900, 0.8)
+    one_block = Passage("u", "One block", "b" * 900, 0.8)
     short = Passage("u", "Short", "c" * 80, 0.7)
-    # No line of the second passage fits, but the third passage does.
-    text, used = format_context([first, one_line, short], max_chars=800)
-    assert text == f"[1] First\n{first.text}\n\n[2] One line\n\n[3] Short\n{short.text}"
-    assert used == {1: first, 3: short}
+    text, used = format_context([first, one_block, short], max_chars=800)
+    assert text == f"[1] First\n{first.text}\n\n[2] Short\n{short.text}"
+    assert used == {1: first, 2: short}
 
 
 def test_a_source_has_its_number_from_the_prompt(make_settings):
@@ -199,15 +210,18 @@ def test_a_source_has_its_number_from_the_prompt(make_settings):
         def retrieve(self, query, k):
             return [
                 Passage("https://d/1/", "First", "a" * 500, 0.9),
-                Passage("https://d/2/", "One line", "b" * 900, 0.8),
+                Passage("https://d/2/", "One block", "b" * 900, 0.8),
                 Passage("https://d/3/", "Short", "c" * 80, 0.7),
             ]
 
     settings = make_settings(rag_enabled=True, rag_max_context_chars=800)
-    app = create_app(settings=settings, engine=FakeEngine(), retriever=Fixed())
+    engine = FakeEngine()
+    app = create_app(settings=settings, engine=engine, retriever=Fixed())
     with TestClient(app) as client:
         body = client.post("/generate", json={"question": "How?"}).json()
-    assert [(s["number"], s["heading"]) for s in body["sources"]] == [(1, "First"), (3, "Short")]
+    prompt = engine.calls[0]["messages"][-1]["content"]
+    assert re.findall(r"^\[(\d)\] (.+)$", prompt, flags=re.M) == [("1", "First"), ("2", "Short")]
+    assert [(s["number"], s["heading"]) for s in body["sources"]] == [(1, "First"), (2, "Short")]
 
 
 def test_generate_with_retrieval(make_settings, tmp_path):
@@ -334,3 +348,92 @@ def test_a_page_title_is_not_taken_from_code(tmp_path: Path):
         encoding="utf-8",
     )
     assert [p.title for p in load_doc_pages(tmp_path)] == ["Run a Server"]
+
+
+def _open_fences(text: str) -> list[str]:
+    return [b for b in split_blocks(text) if is_code(b) and not b.rstrip().endswith("```")]
+
+
+def test_no_passage_is_too_long_or_has_a_cut_code_block():
+    functions = "\n\n\n".join(
+        f"@app.get('/{i}')\nasync def route_{i}():\n    first = {i}\n\n    return first"
+        for i in range(30)
+    )
+    body = "\n\n".join(f"    step_{i} = {i}" for i in range(60))
+    markdown = (
+        "# T\n\n## Long example\n\nThe file:\n\n```python\nimport fastapi\n\n"
+        f"{functions}\n```\n\nExplained.\n\n## Long function\n\n```python\ndef one():\n{body}\n```\n\n"
+        "## Data\n\n```python\n"
+        + f'IMAGE = "{"A" * 900}"\n\nprint(IMAGE, "is an image in base64, shortened")\n'
+        "print('one more line that is shown to the reader')\n```\n\n## Table\n\n"
+        + "\n".join(f"| row {i} | {'cell ' * 10}|" for i in range(30))
+        + "\n\n## One paragraph\n\n"
+        + "word " * 400
+    )
+    chunks = chunk_pages([DocPage("u", "T", markdown)], max_chars=500, overlap=100)
+    assert max(len(c.text) for c in chunks) <= 500
+    assert not [c for c in chunks if _open_fences(c.text)]
+    # An example is cut between two functions, and every part starts with a fence of its own.
+    parts = [c.text for c in chunks if c.heading == "T > Long example"]
+    assert len(parts) > 3
+    assert parts[0].startswith("The file:\n\n```python\nimport fastapi")
+    assert all(p.startswith("```python\n@app.get(") for p in parts[1:])
+    assert "".join(parts).count("async def route_") == 30
+    assert "".join(c.text for c in chunks).count("step_") == 60
+    # The image data is left out, the code around it is not.
+    data = "".join(c.text for c in chunks if c.heading == "T > Data")
+    assert "AAAA" not in data and "is an image in base64" in data
+
+
+def test_the_paragraph_before_a_code_block_is_repeated_but_code_is_not():
+    code = "```python\n" + "\n".join(f"x{i} = {i}" for i in range(40)) + "\n```"
+    text = "Some background. " * 12 + f"\n\nSet the values:\n\n{code}\n\nMore background. " * 2
+    chunks = chunk_pages([DocPage("u", "T", text)], max_chars=520, overlap=100)
+    assert [c.text.split("\n")[0] for c in chunks if "x0 = 0" in c.text] == ["Set the values:"] * 2
+    assert sum(c.text.count("x39 = 39") for c in chunks) == 2
+
+
+def test_a_long_example_is_reduced_to_the_lines_that_the_page_shows(tmp_path):
+    source = tmp_path / "docs_src" / "big"
+    source.mkdir(parents=True)
+    lines = [f"line_{i} = {i}  # {'explained ' * 3}" for i in range(1, 61)]
+    (source / "app.py").write_text("\n".join(lines) + "\n", encoding="utf-8")
+    (source / "small.py").write_text("a = 1\nb = 2\nc = 3\n", encoding="utf-8")
+    big = clean_markdown("{* ../../docs_src/big/app.py ln[2:3,10] hl[2] *}", tmp_path)
+    assert big == f"```python\n{lines[1]}\n{lines[2]}\n\n# ...\n\n{lines[9]}\n```"
+    # A short one is shown complete, as a reader can run it.
+    small = clean_markdown("{* ../../docs_src/big/small.py ln[2] *}", tmp_path)
+    assert small == "```python\na = 1\nb = 2\nc = 3\n```"
+    assert clean_markdown("{* ../../docs_src/big/app.py hl[2] *}", tmp_path).count("line_") == 60
+
+
+@pytest.mark.parametrize(
+    "page",
+    ["_llm-test.md", "fastapi-people.md", "newsletter.md", "index.md", "reference/fastapi.md"],
+)
+def test_pages_that_are_not_documentation_are_left_out(tmp_path, page):
+    docs = tmp_path / "docs" / "en" / "docs"
+    (docs / "reference").mkdir(parents=True)
+    (docs / "tutorial").mkdir()
+    (docs / page).write_text("# Page\n\n" + "Some text. " * 30, encoding="utf-8")
+    (docs / "tutorial" / "index.md").write_text("# T\n\n" + "Some text. " * 30, encoding="utf-8")
+    assert [p.url for p in load_doc_pages(tmp_path)] == ["https://fastapi.tiangolo.com/tutorial/"]
+
+
+def test_the_index_documents_the_installed_fastapi(make_settings, monkeypatch, tmp_path):
+    import fastapi
+
+    from fastapi_assistant import docs_corpus, retrieval
+    from fastapi_assistant.__main__ import _rag, build_parser
+
+    refs = []
+    repo = _fake_repo(tmp_path)
+    monkeypatch.setattr(
+        docs_corpus, "download_fastapi_repo", lambda ref, _: refs.append(ref) or repo
+    )
+    monkeypatch.setattr(retrieval, "FastEmbedEmbedder", lambda *_: HashEmbedder())
+    settings = make_settings(rag_index_dir=tmp_path / "index")
+    assert _rag(build_parser().parse_args(["rag", "build", "--target", "local"]), settings) == 0
+    assert refs == [fastapi.__version__]
+    meta = json.loads((tmp_path / "index" / "meta.json").read_text(encoding="utf-8"))
+    assert meta["fastapi_ref"] == fastapi.__version__

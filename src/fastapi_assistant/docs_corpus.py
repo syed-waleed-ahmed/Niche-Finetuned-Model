@@ -9,21 +9,52 @@ synthetic dataset generator, so both see the same source of truth.
 
 from __future__ import annotations
 
+import importlib.metadata
 import io
 import logging
 import re
 import tarfile
+import textwrap
 import urllib.request
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 log = logging.getLogger(__name__)
 
 DOCS_BASE_URL = "https://fastapi.tiangolo.com/"
+# The release that new training rows are drafted from (datagen.py). The index follows the
+# installed version instead, see installed_fastapi_ref().
 DEFAULT_FASTAPI_REF = "0.162.5"
 
-# {* ../../docs_src/first_steps/tutorial001.py hl[3] *}  and  {!../../docs_src/x.py!}
-_INCLUDE_NEW = re.compile(r"\{\*\s*(?P<path>[^\s*]+)[^*]*\*\}")
+# Longest passage. The prompt has room for one of this size, so none has to be cut there.
+MAX_CHUNK_CHARS = 1200
+
+# Pages about the project, its community and the documentation itself. They answer no
+# question about using FastAPI, but would be found for one: the front page and the page of
+# contributors name everything. The reference pages are generated on the website, so in
+# the repository they say no more than where to import from; api_cards.py covers them.
+_LEFT_OUT = {
+    "_llm-test.md",
+    "contributing.md",
+    "editor-support.md",
+    "external-links.md",
+    "fastapi-people.md",
+    "help-fastapi.md",
+    "index.md",
+    "management-tasks.md",
+    "management.md",
+    "newsletter.md",
+    "project-generation.md",
+    "reference",
+    "release-notes.md",
+    "translation-banner.md",
+    "translations.md",
+}
+
+# {* ../../docs_src/first_steps/tutorial001.py ln[1:9,20] hl[3] *}  and  {!../../docs_src/x.py!}
+_INCLUDE_NEW = re.compile(r"\{\*\s*(?P<path>[^\s*]+)(?P<options>[^*]*)\*\}")
+_INCLUDE_LINES = re.compile(r"\bln\[([\d:,\s]+)\]")
 _INCLUDE_OLD = re.compile(r"\{!\s*(?P<path>[^\s!]+)\s*!\}")
 _ADMONITION = re.compile(r"^///\s*(\w+)?\s*(?:\|\s*(.*))?$", re.MULTILINE)
 _HTML_TAG = re.compile(r"</?(?:abbr|span|div|img|a|br|details|summary)\b[^>]*>", re.IGNORECASE)
@@ -48,6 +79,14 @@ class DocChunk:
     url: str
     heading: str
     text: str
+
+
+def installed_fastapi_ref() -> str:
+    """The release whose documentation fits the FastAPI of this environment.
+
+    In the production image that is the version of the serving lock.
+    """
+    return importlib.metadata.version("fastapi")
 
 
 def download_fastapi_repo(ref: str, dest: Path) -> Path:
@@ -90,12 +129,31 @@ def _resolve_include(raw_path: str, repo_root: Path) -> str | None:
         return None
 
 
+def _shown_lines(code: str, options: str) -> str:
+    """The lines of an example that the page shows (``ln[1:9,20]``), or all of them."""
+    match = _INCLUDE_LINES.search(options)
+    if not match:
+        return code
+    lines = code.split("\n")
+    parts = []
+    for item in match.group(1).split(","):
+        first, _, last = item.strip().partition(":")
+        if first:
+            parts.append("\n".join(lines[int(first) - 1 : int(last or first)]).strip("\n"))
+    return "\n\n# ...\n\n".join(part for part in parts if part) or code
+
+
 def clean_markdown(markdown: str, repo_root: Path | None = None) -> str:
     """Resolve code includes and strip site-only markup."""
 
     def _sub(match: re.Match[str]) -> str:
         code = _resolve_include(match.group("path"), repo_root) if repo_root else None
-        return f"```python\n{code}\n```" if code else ""
+        if not code:
+            return ""
+        # A complete example is worth more than the lines the page points at, if it fits.
+        if len(code) > MAX_CHUNK_CHARS - 100:
+            code = _shown_lines(code, match.group("options"))
+        return f"```python\n{code}\n```"
 
     text = _HTML_COMMENT.sub("", markdown)
     text = _MKDOCSTRINGS.sub("", text)
@@ -121,8 +179,8 @@ def page_url(rel_path: PurePosixPath) -> str:
     return DOCS_BASE_URL + path
 
 
-def _headings(text: str) -> list[re.Match[str]]:
-    """The headings of a page. A comment in a code block (``# Create it``) is not one."""
+def _code_spans(text: str) -> list[tuple[int, int]]:
+    """Where the code blocks of a page start and end, fences included."""
     code: list[tuple[int, int]] = []
     fence = ""
     start = 0
@@ -134,6 +192,12 @@ def _headings(text: str) -> list[re.Match[str]]:
             fence = ""
     if fence:
         code.append((start, len(text)))
+    return code
+
+
+def _headings(text: str) -> list[re.Match[str]]:
+    """The headings of a page. A comment in a code block (``# Create it``) is not one."""
+    code = _code_spans(text)
     return [
         heading
         for heading in _HEADING.finditer(text)
@@ -146,11 +210,7 @@ def load_doc_pages(repo_root: Path) -> list[DocPage]:
     pages: list[DocPage] = []
     for md in sorted(docs_dir.rglob("*.md")):
         rel = PurePosixPath(md.relative_to(docs_dir).as_posix())
-        if rel.parts and rel.parts[0] in {
-            "release-notes.md",
-            "management.md",
-            "management-tasks.md",
-        }:
+        if rel.parts[0] in _LEFT_OUT:
             continue
         text = clean_markdown(md.read_text(encoding="utf-8"), repo_root)
         if len(text) < 200:
@@ -181,36 +241,109 @@ def _split_sections(page: DocPage) -> list[tuple[str, str]]:
     return sections
 
 
-def _window(text: str, max_chars: int, overlap: int) -> list[str]:
-    """Split text at paragraph boundaries into windows of at most ``max_chars``.
-
-    Code fences are kept intact even if that exceeds the budget.
-    """
+def split_blocks(text: str) -> list[str]:
+    """The paragraphs and the code blocks of ``text``. A code block is always whole."""
     blocks: list[str] = []
-    in_fence = False
-    for para in text.split("\n\n"):
-        if in_fence:
-            blocks[-1] += "\n\n" + para
+    end = 0
+    for start, stop in [*_code_spans(text), (len(text), len(text))]:
+        paragraphs = (p.strip("\n") for p in re.split(r"\n\s*\n", text[end:start]))
+        blocks += [p for p in paragraphs if p.strip()]
+        if text[start:stop].strip():
+            blocks.append(text[start:stop])
+        end = stop
+    return blocks
+
+
+def is_code(block: str) -> bool:
+    return _FENCE.match(block) is not None
+
+
+_CutRule = Callable[[list[str], int], bool]  # may a piece end before line i?
+
+
+def _between_statements(lines: list[str], i: int) -> bool:
+    return not lines[i - 1].strip() and not lines[i][:1].isspace()
+
+
+def _after_empty_line(lines: list[str], i: int) -> bool:
+    return not lines[i - 1].strip()
+
+
+def _anywhere(lines: list[str], i: int) -> bool:
+    return True
+
+
+def _cut(text: str, max_chars: int, rules: list[_CutRule]) -> list[str]:
+    """Pieces of at most ``max_chars``, cut by the first rule that makes them short enough."""
+    if len(text) <= max_chars or not rules:
+        return [text]
+    lines = text.split("\n")
+    groups = [lines[0]]
+    for i in range(1, len(lines)):
+        if rules[0](lines, i):
+            groups.append(lines[i])
         else:
-            blocks.append(para)
-        if para.count("```") % 2 == 1:
-            in_fence = not in_fence
+            groups[-1] += "\n" + lines[i]
+    pieces: list[str] = []
+    for group in groups:
+        if pieces and len(pieces[-1]) + 1 + len(group) <= max_chars:
+            pieces[-1] += "\n" + group
+        else:
+            pieces.append(group)
+    return [part for piece in pieces for part in _cut(piece, max_chars, rules[1:])]
+
+
+def _split_block(block: str, max_chars: int) -> list[str]:
+    """Cut a block that is too long. Every piece of a code block is a code block again."""
+    if len(block) <= max_chars:
+        return [block]
+    if not is_code(block):
+        wrapped = [textwrap.fill(line, max_chars) for line in block.split("\n")]
+        return _cut("\n".join(wrapped), max_chars, [_anywhere])
+    opening, _, body = block.partition("\n")
+    marks = _FENCE.match(opening)
+    closing = marks.group(1) if marks else "```"
+    body = body.rstrip().removesuffix(closing)
+    room = max_chars - len(opening) - len(closing) - 2
+    pieces = _cut(body.strip("\n"), room, [_between_statements, _after_empty_line, _anywhere])
+    # A single line that is too long is data, such as an image in base64.
+    return [
+        f"{opening}\n{piece.strip(chr(10))}\n{closing}"
+        for piece in pieces
+        if piece.strip() and len(piece) <= room
+    ]
+
+
+def _window(text: str, max_chars: int, overlap: int) -> list[str]:
+    """Split text between paragraphs into windows of at most ``max_chars``.
+
+    A code block is never cut open. One that is too long becomes several, cut between two
+    statements. The last paragraph of a window starts the next one if it is short: it often
+    introduces the code that follows.
+    """
+    blocks = [piece for block in split_blocks(text) for piece in _split_block(block, max_chars)]
     windows: list[str] = []
-    current = ""
+    current: list[str] = []
     for block in blocks:
-        candidate = f"{current}\n\n{block}" if current else block
-        if len(candidate) <= max_chars or not current:
-            current = candidate
-            continue
-        windows.append(current)
-        tail = current[-overlap:] if overlap else ""
-        current = f"{tail}\n\n{block}" if tail and len(tail) + len(block) <= max_chars else block
+        if current and len("\n\n".join([*current, block])) > max_chars:
+            windows.append("\n\n".join(current))
+            last = current[-1]
+            repeat = (
+                len(current) > 1
+                and not is_code(last)
+                and len(last) <= overlap
+                and len(last) + 2 + len(block) <= max_chars
+            )
+            current = [last] if repeat else []
+        current.append(block)
     if current:
-        windows.append(current)
+        windows.append("\n\n".join(current))
     return windows
 
 
-def chunk_pages(pages: list[DocPage], max_chars: int = 1200, overlap: int = 150) -> list[DocChunk]:
+def chunk_pages(
+    pages: list[DocPage], max_chars: int = MAX_CHUNK_CHARS, overlap: int = 150
+) -> list[DocChunk]:
     chunks: list[DocChunk] = []
     for page in pages:
         for heading, body in _split_sections(page):

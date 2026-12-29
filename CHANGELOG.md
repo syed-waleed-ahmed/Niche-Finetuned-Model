@@ -35,6 +35,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- The documentation index covers the FastAPI version that is installed (in the image the
+  one of the serving lock) instead of 0.162.5. It no longer contains pages about the project
+  and its community, such as the lists of contributors and sponsors, nor the reference pages,
+  which are empty outside the website.
+- No code block is cut in half any more, neither in the index nor in the prompt. A passage
+  that does not fit into the prompt loses whole paragraphs and code blocks from its end, and
+  one of which too little would remain is left out.
 - Answers have up to 384 tokens by default instead of 256 (`MODEL_MAX_NEW_TOKENS`), in the
   service, the web UI and the evaluation. With 256, 24 of 274 evaluated answers were cut
   off; with 384 none is. Whoever kept the old default in the web UI gets the new one.

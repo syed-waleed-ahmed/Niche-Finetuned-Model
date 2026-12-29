@@ -299,7 +299,7 @@ These are not in the initial audit. Each one cites the code that shows it.
 - the user's question or conversation (client `system` messages are dropped; at most
   `MAX_CHAT_TURNS`, 6 by default, are kept);
 - optionally, documentation passages retrieved from the index baked at build time
-  from FastAPI `0.162.5`.
+  from the FastAPI release that `requirements/serve.txt` pins.
 
 No third-party or user-controlled document is retrieved, so indirect prompt injection
 through retrieval needs a change to the FastAPI docs at a pinned tag and a rebuild.

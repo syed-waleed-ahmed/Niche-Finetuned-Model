@@ -154,7 +154,7 @@ without a fine-tune.
   deployment and related topics. Answers are meant to be short: a lead sentence, a
   minimal code example, and a short note.
 - Use through the project's HTTP API (`POST /generate`, or the OpenAI-compatible
-  `POST /v1/chat/completions`), optionally with retrieval over the FastAPI 0.162.5
+  `POST /v1/chat/completions`), optionally with retrieval over the FastAPI
   documentation (`use_retrieval: true`), which returns the cited documentation pages.
 - A worked example of fine-tuning, evaluating and serving a small model under a
   release gate.

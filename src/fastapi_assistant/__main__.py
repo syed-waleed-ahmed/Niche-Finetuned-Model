@@ -129,7 +129,9 @@ def build_parser() -> argparse.ArgumentParser:
     rag_sub = rag.add_subparsers(dest="rag_command", required=True)
     build = rag_sub.add_parser("build", help="Build the documentation index.")
     build.add_argument("--target", choices=["local", "pgvector"], default=None)
-    build.add_argument("--ref", default=None, help="FastAPI git tag to index.")
+    build.add_argument(
+        "--ref", default=None, help="FastAPI git tag to index (default: the installed version)."
+    )
     build.add_argument("--workdir", type=Path, default=Path(".cache/fastapi-docs"))
     query = rag_sub.add_parser("query", help="Show retrieval results for a question.")
     query.add_argument("question")
@@ -333,14 +335,14 @@ def _data(args, settings) -> int:
 def _rag(args, settings) -> int:
     if args.rag_command == "build":
         from .docs_corpus import (
-            DEFAULT_FASTAPI_REF,
             chunk_pages,
             download_fastapi_repo,
+            installed_fastapi_ref,
             load_doc_pages,
         )
         from .retrieval import FastEmbedEmbedder, build_local_index, build_pgvector_index
 
-        ref = args.ref or DEFAULT_FASTAPI_REF
+        ref = args.ref or installed_fastapi_ref()
         target = args.target or settings.rag_backend
         repo = download_fastapi_repo(ref, args.workdir)
         chunks = chunk_pages(load_doc_pages(repo))

@@ -38,6 +38,7 @@ from .engines.base import (
 from .metrics import Metrics
 from .prompts import without_oldest_turn
 from .retrieval import Passage, Retriever, format_context
+from .scope import REPLY, is_off_topic
 from .storage import Feedback, Store, StoreUnavailableError, UsageEvent
 
 log = logging.getLogger(__name__)
@@ -183,6 +184,28 @@ class AssistantService:
         if not passages:
             return None, {}
         return format_context(passages, self.settings.rag_max_context_chars)
+
+    # -- questions about something else ---------------------------------------------
+    async def is_off_topic(self, questions: Sequence[str]) -> bool:
+        """Whether to decline instead of asking the model. In doubt a question is answered."""
+        below = self.settings.off_topic_below
+        if self.retriever is None or not below:
+            return False
+        try:
+            found = await run_in_threadpool(
+                is_off_topic, questions, self.retriever.closeness, below
+            )
+        except Exception:
+            log.exception("Could not tell whether the question is about FastAPI; answering it")
+            return False
+        if found:
+            self.metrics.declined.inc()
+        return found
+
+    async def decline(self) -> AsyncIterator[StreamEvent]:
+        """The fixed reply, as a stream like :meth:`stream`. It needs no slot."""
+        yield StreamEvent(delta=REPLY)
+        yield StreamEvent(finish_reason="stop")
 
     # -- context budget ---------------------------------------------------------
     async def fit(self, messages: Sequence[Message], params: GenerationParams) -> GenerationParams:

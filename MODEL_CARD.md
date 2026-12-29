@@ -166,7 +166,8 @@ answer as a draft to verify against the [FastAPI documentation](https://fastapi.
 
 - Questions outside FastAPI and its immediate ecosystem. The system prompt asks the
   model to say briefly when a question is out of scope, but it answered all 16 such
-  questions of the evaluation.
+  questions of the evaluation. The service therefore declines some of them before the model
+  is asked (see the README); that is no property of the model.
 - Generating security-sensitive code (authentication, authorisation, cryptography,
   secret handling) for use without expert review.
 - Running generated code automatically outside a sandbox.

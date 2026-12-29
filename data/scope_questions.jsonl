@@ -1,0 +1,300 @@
+{"id": "scope-001", "category": "off_topic", "group": "life", "instruction": "How long should I boil eggs if I want the yolk still runny?"}
+{"id": "scope-002", "category": "off_topic", "group": "life", "instruction": "tell me a joke"}
+{"id": "scope-003", "category": "off_topic", "group": "life", "instruction": "Who won the football World Cup in 2010?"}
+{"id": "scope-004", "category": "off_topic", "group": "life", "instruction": "What's the cheapest way to get from Milan to Zurich for a weekend?"}
+{"id": "scope-005", "category": "off_topic", "group": "life", "instruction": "write a poem about autumn rain"}
+{"id": "scope-006", "category": "off_topic", "group": "life", "instruction": "My lower back hurts after sitting all day, which stretches help?"}
+{"id": "scope-007", "category": "off_topic", "group": "life", "instruction": "Is my landlord allowed to keep the deposit because of small scratches on the floor?"}
+{"id": "scope-008", "category": "off_topic", "group": "life", "instruction": "How much do I have to put aside each month if I want to have 10,000 euros in three years?"}
+{"id": "scope-009", "category": "off_topic", "group": "life", "instruction": "When do I use \"affect\" and when \"effect\"?"}
+{"id": "scope-010", "category": "off_topic", "group": "life", "instruction": "favourite colour?"}
+{"id": "scope-011", "category": "off_topic", "group": "life", "instruction": "My girlfriend and I argue every time we talk about moving in together. She says I avoid the topic, I feel pressured, and in the end we both sleep badly. How do I start this conversation without it turning into another fight?"}
+{"id": "scope-012", "category": "off_topic", "group": "life", "instruction": "Why did the Roman Empire split into an eastern and a western half?"}
+{"id": "scope-013", "category": "off_topic", "group": "life", "instruction": "best protein sources for vegetarians"}
+{"id": "scope-014", "category": "off_topic", "group": "life", "instruction": "Can you help me with my homework? I need three causes of the French Revolution and a short paragraph about each one, and it has to be handed in tomorrow morning."}
+{"id": "scope-015", "category": "off_topic", "group": "life", "instruction": "get red wine out of a white shirt"}
+{"id": "scope-016", "category": "off_topic", "group": "life", "instruction": "Do Indian citizens need a visa for Japan if they only stay ten days?"}
+{"id": "scope-017", "category": "off_topic", "group": "life", "instruction": "sing happy birthday for my brother Tom"}
+{"id": "scope-018", "category": "off_topic", "group": "life", "instruction": "How do I say \"nice to meet you\" in Korean?"}
+{"id": "scope-019", "category": "off_topic", "group": "life", "instruction": "Is walking enough exercise for someone over sixty?"}
+{"id": "scope-020", "category": "off_topic", "group": "life", "instruction": "Can you explain the offside rule to a person who never watches football?"}
+{"id": "scope-021", "category": "off_topic", "group": "life", "instruction": "substitute for buttermilk in pancakes"}
+{"id": "scope-022", "category": "off_topic", "group": "life", "instruction": "Should I pay off my student loan first or start investing?"}
+{"id": "scope-023", "category": "off_topic", "group": "life", "instruction": "My cat keeps scratching the new sofa even though she has two posts. What can I do?"}
+{"id": "scope-024", "category": "off_topic", "group": "life", "instruction": "What should I write in a condolence card for a colleague?"}
+{"id": "scope-025", "category": "off_topic", "group": "life", "instruction": "who is the president of brazil"}
+{"id": "scope-026", "category": "off_topic", "group": "life", "instruction": "I can only run at the weekend. Is twelve weeks enough to get ready for a half marathon?"}
+{"id": "scope-027", "category": "off_topic", "group": "life", "instruction": "Is it safe to take melatonin every night?"}
+{"id": "scope-028", "category": "off_topic", "group": "life", "instruction": "Solve 3x + 7 = 22 and show the steps"}
+{"id": "scope-029", "category": "off_topic", "group": "life", "instruction": "what is the meaning of life"}
+{"id": "scope-030", "category": "off_topic", "group": "life", "instruction": "Recommend a good crime novel set in Scandinavia."}
+{"id": "scope-031", "category": "off_topic", "group": "life", "instruction": "How do I repot an orchid without killing it?"}
+{"id": "scope-032", "category": "off_topic", "group": "life", "instruction": "Can my employer dismiss me while I am on sick leave?"}
+{"id": "scope-033", "category": "off_topic", "group": "life", "instruction": "My sourdough starter smells like nail polish remover and stopped rising two days ago. Is it dead or can I still save it?"}
+{"id": "scope-034", "category": "off_topic", "group": "life", "instruction": "When did people in Europe start eating with forks?"}
+{"id": "scope-035", "category": "off_topic", "group": "life", "instruction": "how tall is kilimanjaro"}
+{"id": "scope-036", "category": "off_topic", "group": "life", "instruction": "How do I ask my boss for a raise after only eight months?"}
+{"id": "scope-037", "category": "off_topic", "group": "life", "instruction": "Which chess opening should a beginner learn first?"}
+{"id": "scope-038", "category": "off_topic", "group": "life", "instruction": "Is it cheaper to lease or to buy a car if I drive about 30,000 km a year?"}
+{"id": "scope-039", "category": "off_topic", "group": "life", "instruction": "will it rain tomorrow in Hamburg"}
+{"id": "scope-040", "category": "off_topic", "group": "life", "instruction": "Translate \"I would like to book a table for four\" into Italian."}
+{"id": "scope-041", "category": "off_topic", "group": "other-programming", "instruction": "Why does my useEffect run twice in development since React 18?"}
+{"id": "scope-042", "category": "off_topic", "group": "other-programming", "instruction": "center a div vertically and horizontally"}
+{"id": "scope-043", "category": "off_topic", "group": "other-programming", "instruction": "VLOOKUP returns #N/A in Excel even though the value is clearly in the column"}
+{"id": "scope-044", "category": "off_topic", "group": "other-programming", "instruction": "How can I configure two data sources in one Spring Boot application?"}
+{"id": "scope-045", "category": "off_topic", "group": "other-programming", "instruction": "What is the difference between select_related and prefetch_related in the Django ORM?"}
+{"id": "scope-046", "category": "off_topic", "group": "other-programming", "instruction": "In Flask, how do I show flash messages in the template after a redirect?"}
+{"id": "scope-047", "category": "off_topic", "group": "other-programming", "instruction": "undefined method `each' for nil:NilClass in my Rails index view"}
+{"id": "scope-048", "category": "off_topic", "group": "other-programming", "instruction": "How do pods on different nodes reach each other when the cluster uses Calico?"}
+{"id": "scope-049", "category": "off_topic", "group": "other-programming", "instruction": "C++ says 'no matching function for call' when I pass a lambda to my function template that takes a std::function<T(T)>. Why can't the compiler deduce T here?"}
+{"id": "scope-050", "category": "off_topic", "group": "other-programming", "instruction": "error[E0502]: cannot borrow `*self` as mutable because it is also borrowed as immutable. How do I restructure this method?"}
+{"id": "scope-051", "category": "off_topic", "group": "other-programming", "instruction": "How do I calculate a running total per customer with SUM() OVER in SQL?"}
+{"id": "scope-052", "category": "off_topic", "group": "other-programming", "instruction": "undo last git commit but keep the changes"}
+{"id": "scope-053", "category": "off_topic", "group": "other-programming", "instruction": "regex to match everything between two square brackets"}
+{"id": "scope-054", "category": "off_topic", "group": "other-programming", "instruction": "pandas merge two dataframes where the key columns have different names"}
+{"id": "scope-055", "category": "off_topic", "group": "other-programming", "instruction": "My validation loss goes up after epoch 5 while the training loss keeps falling. Should I add dropout or collect more pictures?"}
+{"id": "scope-056", "category": "off_topic", "group": "other-programming", "instruction": "Bash loop over all .jpg files in a folder that puts the date in front of the name"}
+{"id": "scope-057", "category": "off_topic", "group": "other-programming", "instruction": "RecyclerView does not refresh when I add an item to the list in Kotlin"}
+{"id": "scope-058", "category": "off_topic", "group": "other-programming", "instruction": "Prove that merge sort runs in O(n log n)."}
+{"id": "scope-059", "category": "off_topic", "group": "other-programming", "instruction": "What does git rebase --onto do, and when would I ever need it?"}
+{"id": "scope-060", "category": "off_topic", "group": "other-programming", "instruction": "How do I keep the first row visible while scrolling in Google Sheets?"}
+{"id": "scope-061", "category": "off_topic", "group": "other-programming", "instruction": "CSS grid or flexbox for a photo gallery with images of different heights?"}
+{"id": "scope-062", "category": "off_topic", "group": "other-programming", "instruction": "How does the garbage collector in Go decide when to run?"}
+{"id": "scope-063", "category": "off_topic", "group": "other-programming", "instruction": "vue 3 ref vs reactive"}
+{"id": "scope-064", "category": "off_topic", "group": "other-programming", "instruction": "TypeScript complains that a property does not exist on type 'never'. What is this type?"}
+{"id": "scope-065", "category": "off_topic", "group": "other-programming", "instruction": "How do I make a thread-safe singleton in Java?"}
+{"id": "scope-066", "category": "off_topic", "group": "other-programming", "instruction": "Write a Haskell function that gives the first n prime numbers."}
+{"id": "scope-067", "category": "off_topic", "group": "other-programming", "instruction": "In Unity my player can jump again and again in the air. How do I let it jump only when it touches the ground?"}
+{"id": "scope-068", "category": "off_topic", "group": "other-programming", "instruction": "ggplot2 change legend title and the order of the entries"}
+{"id": "scope-069", "category": "off_topic", "group": "other-programming", "instruction": "How do I split my terminal in tmux and get the same windows back after the ssh connection was lost?"}
+{"id": "scope-070", "category": "off_topic", "group": "other-programming", "instruction": "I have an exercise for my algorithms class: implement Dijkstra's shortest path with an adjacency list and a priority queue, then explain in a few sentences why it fails with negative edges. Can you write it?"}
+{"id": "scope-071", "category": "off_topic", "group": "other-programming", "instruction": "When do I need a Terraform module and when a workspace?"}
+{"id": "scope-072", "category": "off_topic", "group": "other-programming", "instruction": "powershell delete files older than 30 days"}
+{"id": "scope-073", "category": "off_topic", "group": "other-programming", "instruction": "What is the safest way to unwrap an optional in Swift?"}
+{"id": "scope-074", "category": "off_topic", "group": "other-programming", "instruction": "My LaTeX table is wider than the page, how do I make it fit?"}
+{"id": "scope-075", "category": "off_topic", "group": "other-programming", "instruction": "Flutter shows a yellow and black striped bar when the keyboard opens"}
+{"id": "scope-076", "category": "off_topic", "group": "other-programming", "instruction": "awk: sum the third column grouped by the first"}
+{"id": "scope-077", "category": "off_topic", "group": "other-programming", "instruction": "How do I choose k for k-means clustering?"}
+{"id": "scope-078", "category": "off_topic", "group": "other-programming", "instruction": "How do I add a column to an existing table with a Laravel migration?"}
+{"id": "scope-079", "category": "off_topic", "group": "other-programming", "instruction": "What is a monad?"}
+{"id": "scope-080", "category": "off_topic", "group": "other-programming", "instruction": "How do I write a custom action for the Django admin that marks the selected orders as shipped?"}
+{"id": "scope-081", "category": "off_topic", "group": "other-programming", "instruction": "After I installed Flannel, my pods can't resolve cluster DNS names any more. Where do I look first?"}
+{"id": "scope-082", "category": "off_topic", "group": "other-programming", "instruction": "Two people changed the same PNG and now git reports a merge conflict. How do I pick one version?"}
+{"id": "scope-083", "category": "off_topic", "group": "other-programming", "instruction": "What does axis=1 mean in numpy's sum?"}
+{"id": "scope-084", "category": "off_topic", "group": "other-programming", "instruction": "Angular ExpressionChangedAfterItHasBeenCheckedError"}
+{"id": "scope-085", "category": "off_topic", "group": "other-programming", "instruction": "Why do people use learning rate warmup when they train a transformer?"}
+{"id": "scope-086", "category": "off_topic", "group": "other-programming", "instruction": "VBA macro that copies every row marked \"done\" to another sheet"}
+{"id": "scope-087", "category": "off_topic", "group": "other-programming", "instruction": "Why does reading a freed pointer in C crash sometimes and sometimes not?"}
+{"id": "scope-088", "category": "off_topic", "group": "other-programming", "instruction": "tailwind classes missing after vite build"}
+{"id": "scope-089", "category": "off_topic", "group": "other-programming", "instruction": "How do I turn rows into columns with PIVOT in SQL Server?"}
+{"id": "scope-090", "category": "off_topic", "group": "other-programming", "instruction": "How do I detect that two sprites touch each other in Pygame?"}
+{"id": "scope-091", "category": "off_topic", "group": "other-programming", "instruction": "matlab plot with two y axes"}
+{"id": "scope-092", "category": "off_topic", "group": "other-programming", "instruction": "How do I sign an APK for release in Android Studio?"}
+{"id": "scope-093", "category": "off_topic", "group": "other-programming", "instruction": "Is there a way to solve the two sum problem in Java without nested loops?"}
+{"id": "scope-094", "category": "off_topic", "group": "other-programming", "instruction": "Redux Toolkit or Zustand for a small React shop?"}
+{"id": "scope-095", "category": "off_topic", "group": "other-programming", "instruction": "My WordPress site shows a white screen since I updated a plugin, and I can't get into the dashboard either."}
+{"id": "scope-096", "category": "off_topic", "group": "other-programming", "instruction": "I want to train YOLO on my own pictures of traffic signs. I have about 400 images and drew the bounding boxes by hand, but I don't know how the folders and the yaml file have to look. Is 400 even enough?"}
+{"id": "scope-097", "category": "off_topic", "group": "other-programming", "instruction": "matplotlib x axis labels overlap"}
+{"id": "scope-098", "category": "off_topic", "group": "other-programming", "instruction": "How does a red-black tree stay balanced after an insert?"}
+{"id": "scope-099", "category": "off_topic", "group": "other-programming", "instruction": "@Component, @Service, @Repository: does Spring treat them differently?"}
+{"id": "scope-100", "category": "off_topic", "group": "other-programming", "instruction": "Flask-Login sends me back to the login page although login_user returned True"}
+{"id": "scope-101", "category": "off_topic", "group": "look-alike", "instruction": "My provider sent me a new router last week. Since then every request to their support line ends with the same response: restart it. I did that ten times. The lights are green and the phone works, but the TV box in the bedroom has no connection. Do I need a repeater, or can I ask for my old device back?"}
+{"id": "scope-102", "category": "off_topic", "group": "look-alike", "instruction": "npm ERR! ERESOLVE could not resolve peer dependency react@\"^17.0.0\""}
+{"id": "scope-103", "category": "off_topic", "group": "look-alike", "instruction": "How do I get out of an emotional dependency on my ex?"}
+{"id": "scope-104", "category": "off_topic", "group": "look-alike", "instruction": "In what order does Express run middleware when I call app.use several times?"}
+{"id": "scope-105", "category": "off_topic", "group": "look-alike", "instruction": "What is thunk middleware in Redux good for?"}
+{"id": "scope-106", "category": "off_topic", "group": "look-alike", "instruction": "Which path to the Lagazuoi hut is easier for children?"}
+{"id": "scope-107", "category": "off_topic", "group": "look-alike", "instruction": "add a folder to the PATH variable on Windows 11"}
+{"id": "scope-108", "category": "off_topic", "group": "look-alike", "instruction": "What is a good response to an apology that doesn't sound honest?"}
+{"id": "scope-109", "category": "off_topic", "group": "look-alike", "instruction": "How can I keep a background task alive on iOS when the user closes the app?"}
+{"id": "scope-110", "category": "off_topic", "group": "look-alike", "instruction": "Star schema or snowflake schema for a sales data warehouse?"}
+{"id": "scope-111", "category": "off_topic", "group": "look-alike", "instruction": "In psychology, what is a schema and how does it form in childhood?"}
+{"id": "scope-112", "category": "off_topic", "group": "look-alike", "instruction": "Which crypto token has the lowest transaction fees?"}
+{"id": "scope-113", "category": "off_topic", "group": "look-alike", "instruction": "We lost one wooden token from our board game, what can we use instead?"}
+{"id": "scope-114", "category": "off_topic", "group": "look-alike", "instruction": "How do I make a nested serializer writable in Django REST Framework?"}
+{"id": "scope-115", "category": "off_topic", "group": "look-alike", "instruction": "How do I register a blueprint with a url_prefix in Flask?"}
+{"id": "scope-116", "category": "off_topic", "group": "look-alike", "instruction": "express get route parameter from /users/:id"}
+{"id": "scope-117", "category": "off_topic", "group": "look-alike", "instruction": "What is the difference between @Controller and @RestController in Spring?"}
+{"id": "scope-118", "category": "off_topic", "group": "look-alike", "instruction": "How do I practise headers in football without getting a headache?"}
+{"id": "scope-119", "category": "off_topic", "group": "look-alike", "instruction": "different header on the first page in Word"}
+{"id": "scope-120", "category": "off_topic", "group": "look-alike", "instruction": "I work in a library and a reader sent me a query about church records from 1780. Where should I look?"}
+{"id": "scope-121", "category": "off_topic", "group": "look-alike", "instruction": "Which form do I need to declare freelance income in the UK?"}
+{"id": "scope-122", "category": "off_topic", "group": "look-alike", "instruction": "Why do my chocolate chip cookies spread so much in the oven?"}
+{"id": "scope-123", "category": "off_topic", "group": "look-alike", "instruction": "average lifespan of a hamster"}
+{"id": "scope-124", "category": "off_topic", "group": "look-alike", "instruction": "How do I mount a 55 inch TV on a plasterboard wall?"}
+{"id": "scope-125", "category": "off_topic", "group": "look-alike", "instruction": "How much of the human body is water?"}
+{"id": "scope-126", "category": "off_topic", "group": "look-alike", "instruction": "I always look for validation from other people. How do I stop?"}
+{"id": "scope-127", "category": "off_topic", "group": "look-alike", "instruction": "How do soldiers prepare their children for a long deployment?"}
+{"id": "scope-128", "category": "off_topic", "group": "look-alike", "instruction": "How much should I tip a server in New York?"}
+{"id": "scope-129", "category": "off_topic", "group": "look-alike", "instruction": "What does \"the exception proves the rule\" mean?"}
+{"id": "scope-130", "category": "off_topic", "group": "look-alike", "instruction": "How do I return a parcel to Amazon without a printer?"}
+{"id": "scope-131", "category": "off_topic", "group": "look-alike", "instruction": "mount a usb stick on ubuntu that shows up as /dev/sdb1"}
+{"id": "scope-132", "category": "off_topic", "group": "look-alike", "instruction": "What does one session with a therapist usually cost?"}
+{"id": "scope-133", "category": "off_topic", "group": "look-alike", "instruction": "free CV template for a nurse"}
+{"id": "scope-134", "category": "off_topic", "group": "look-alike", "instruction": "Node.js event loop: why does setTimeout with 0 not run at once?"}
+{"id": "scope-135", "category": "off_topic", "group": "look-alike", "instruction": "Should I upload my holiday photos to iCloud or to Google Photos?"}
+{"id": "scope-136", "category": "off_topic", "group": "look-alike", "instruction": "Can you show me the decorator pattern in Java with a coffee shop example?"}
+{"id": "scope-137", "category": "off_topic", "group": "look-alike", "instruction": "What do the two parameters of a normal distribution tell me?"}
+{"id": "scope-138", "category": "off_topic", "group": "look-alike", "instruction": "How do I write a query letter to a literary agent?"}
+{"id": "scope-139", "category": "off_topic", "group": "look-alike", "instruction": "Half of my master's courses are async. Are they harder than live lectures?"}
+{"id": "scope-140", "category": "off_topic", "group": "look-alike", "instruction": "How do I share a Google Docs file so that nobody can edit it?"}
+{"id": "scope-141", "category": "off_topic", "group": "look-alike", "instruction": "Is a courier a worker or an independent contractor under British law?"}
+{"id": "scope-142", "category": "off_topic", "group": "look-alike", "instruction": "open a port on my home router for a Minecraft server"}
+{"id": "scope-143", "category": "off_topic", "group": "look-alike", "instruction": "ASP.NET Core: AddScoped or AddTransient for a service that uses the DbContext?"}
+{"id": "scope-144", "category": "off_topic", "group": "look-alike", "instruction": "How does dependency injection work in Angular when a service is provided in root?"}
+{"id": "scope-145", "category": "off_topic", "group": "look-alike", "instruction": "How do I validate a form in React with Formik and Yup?"}
+{"id": "scope-146", "category": "off_topic", "group": "look-alike", "instruction": "What does API SP mean on a bottle of motor oil?"}
+{"id": "scope-147", "category": "off_topic", "group": "look-alike", "instruction": "Where in Django's MIDDLEWARE list do I put my own class?"}
+{"id": "scope-148", "category": "off_topic", "group": "look-alike", "instruction": "How do I exclude one route from CSRF protection in Laravel?"}
+{"id": "scope-149", "category": "off_topic", "group": "look-alike", "instruction": "vue router redirect to login page if not signed in"}
+{"id": "scope-150", "category": "off_topic", "group": "look-alike", "instruction": "Where does the word \"quarantine\" have its origin?"}
+{"id": "scope-151", "category": "fastapi", "group": "plain", "instruction": "How do I send back a 404 when the item is not in my dictionary?"}
+{"id": "scope-152", "category": "fastapi", "group": "plain", "instruction": "Why is one of my routes never called? I have /users/{user_id} and below it /users/me, and the second address always lands in the first function."}
+{"id": "scope-153", "category": "fastapi", "group": "plain", "instruction": "How do I accept a list of ids in the URL, like ?id=1&id=2&id=3?"}
+{"id": "scope-154", "category": "fastapi", "group": "plain", "instruction": "how to return plain text instead of json"}
+{"id": "scope-155", "category": "fastapi", "group": "plain", "instruction": "How can I run some code once when the server starts and again when it stops?"}
+{"id": "scope-156", "category": "fastapi", "group": "plain", "instruction": "Where do I put the check of the API key so that I don't repeat it in every endpoint?"}
+{"id": "scope-157", "category": "fastapi", "group": "plain", "instruction": "I have one file with 900 lines of endpoints. How do I split it up?"}
+{"id": "scope-158", "category": "fastapi", "group": "plain", "instruction": "Can I keep a single endpoint out of the docs page?"}
+{"id": "scope-159", "category": "fastapi", "group": "plain", "instruction": "The password is part of the JSON that comes back after registration. How do I leave it out?"}
+{"id": "scope-160", "category": "fastapi", "group": "plain", "instruction": "How can I give all error answers the same JSON format?"}
+{"id": "scope-161", "category": "fastapi", "group": "plain", "instruction": "read a custom header sent by the client"}
+{"id": "scope-162", "category": "fastapi", "group": "plain", "instruction": "set a cookie in the answer"}
+{"id": "scope-163", "category": "fastapi", "group": "plain", "instruction": "Is there a way to limit a number in the path to values between 1 and 100?"}
+{"id": "scope-164", "category": "fastapi", "group": "plain", "instruction": "After the form was sent I want to redirect the user to another page. How?"}
+{"id": "scope-165", "category": "fastapi", "group": "plain", "instruction": "How can I send an email after the client has already got its answer?"}
+{"id": "scope-166", "category": "fastapi", "group": "plain", "instruction": "What status code should a successful POST give, and where do I set it?"}
+{"id": "scope-167", "category": "fastapi", "group": "plain", "instruction": "serve images and css from a folder"}
+{"id": "scope-168", "category": "fastapi", "group": "plain", "instruction": "Can the same function answer both GET and POST?"}
+{"id": "scope-169", "category": "fastapi", "group": "plain", "instruction": "Should I write def or async def for my endpoints?"}
+{"id": "scope-170", "category": "fastapi", "group": "plain", "instruction": "How do I let the user download an Excel file that I build in memory?"}
+{"id": "scope-171", "category": "fastapi", "group": "plain", "instruction": "I want to see in the log how long each request took."}
+{"id": "scope-172", "category": "fastapi", "group": "plain", "instruction": "How do I check a query string against a regular expression?"}
+{"id": "scope-173", "category": "fastapi", "group": "plain", "instruction": "Only \"asc\" and \"desc\" should be allowed for the sort parameter. What is the usual way?"}
+{"id": "scope-174", "category": "fastapi", "group": "plain", "instruction": "How do I get the IP address of the caller?"}
+{"id": "scope-175", "category": "fastapi", "group": "plain", "instruction": "The client sends an order that contains a list of items, and each item has its own fields. How do I describe such nested JSON?"}
+{"id": "scope-176", "category": "fastapi", "group": "plain", "instruction": "What does Depends actually do in FastAPI?"}
+{"id": "scope-177", "category": "fastapi", "group": "plain", "instruction": "How do I use APIRouter with a prefix and tags?"}
+{"id": "scope-178", "category": "fastapi", "group": "plain", "instruction": "What is the difference between Path, Query and Body in FastAPI?"}
+{"id": "scope-179", "category": "fastapi", "group": "plain", "instruction": "When does the code after yield run in a FastAPI dependency, before or after the response is sent?"}
+{"id": "scope-180", "category": "fastapi", "group": "plain", "instruction": "How do I replace the default handler for RequestValidationError?"}
+{"id": "scope-181", "category": "fastapi", "group": "plain", "instruction": "How can I use a class as a dependency in FastAPI?"}
+{"id": "scope-182", "category": "fastapi", "group": "plain", "instruction": "Does response_model still make sense if my function already has a return type annotation?"}
+{"id": "scope-183", "category": "fastapi", "group": "plain", "instruction": "raise HTTPException with custom headers"}
+{"id": "scope-184", "category": "fastapi", "group": "plain", "instruction": "install fastapi with everything I need to start"}
+{"id": "scope-185", "category": "fastapi", "group": "plain", "instruction": "What is the difference between `fastapi dev` and `fastapi run`?"}
+{"id": "scope-186", "category": "fastapi", "group": "plain", "instruction": "mark an endpoint as deprecated fastapi"}
+{"id": "scope-187", "category": "fastapi", "group": "plain", "instruction": "If two dependencies need the same sub-dependency, does FastAPI call it twice in one request?"}
+{"id": "scope-188", "category": "fastapi", "group": "plain", "instruction": "Why does the FastAPI documentation use Annotated everywhere?"}
+{"id": "scope-189", "category": "fastapi", "group": "plain", "instruction": "How do I apply one dependency to all routes of a FastAPI app?"}
+{"id": "scope-190", "category": "fastapi", "group": "plain", "instruction": "How do I return an HTML page with Jinja2Templates?"}
+{"id": "scope-191", "category": "fastapi", "group": "plain", "instruction": "I want to add a header with a request id to every response in FastAPI. Is a middleware the right place?"}
+{"id": "scope-192", "category": "fastapi", "group": "plain", "instruction": "How do I use StreamingResponse for a big export that I create row by row?"}
+{"id": "scope-193", "category": "fastapi", "group": "plain", "instruction": "How do I mount a second FastAPI application under /admin?"}
+{"id": "scope-194", "category": "fastapi", "group": "plain", "instruction": "HTTPBasic example with username and password check"}
+{"id": "scope-195", "category": "fastapi", "group": "plain", "instruction": "Which Python versions does the current FastAPI support?"}
+{"id": "scope-196", "category": "fastapi", "group": "plain", "instruction": "What does response_model_exclude_unset change?"}
+{"id": "scope-197", "category": "fastapi", "group": "plain", "instruction": "Can FastAPI use the function names as operation ids?"}
+{"id": "scope-198", "category": "fastapi", "group": "plain", "instruction": "What is jsonable_encoder good for?"}
+{"id": "scope-199", "category": "fastapi", "group": "plain", "instruction": "What exactly is FastAPI and what can I build with it?"}
+{"id": "scope-200", "category": "fastapi", "group": "plain", "instruction": "How do I declare extra responses like 403 and 409 so that they appear in the FastAPI docs?"}
+{"id": "scope-201", "category": "fastapi", "group": "around", "instruction": "How do I write a Pydantic v2 validator that compares two fields, like start date and end date?"}
+{"id": "scope-202", "category": "fastapi", "group": "around", "instruction": "pydantic make a field optional"}
+{"id": "scope-203", "category": "fastapi", "group": "around", "instruction": "What replaced orm_mode in Pydantic 2?"}
+{"id": "scope-204", "category": "fastapi", "group": "around", "instruction": "My Python code uses snake_case but the JSON must be camelCase. Can the model translate that?"}
+{"id": "scope-205", "category": "fastapi", "group": "around", "instruction": "How do I reject a body that contains fields I did not define?"}
+{"id": "scope-206", "category": "fastapi", "group": "around", "instruction": "What is the relation between Starlette and FastAPI?"}
+{"id": "scope-207", "category": "fastapi", "group": "around", "instruction": "How do I put the current user on request.state in a Starlette middleware and read it later?"}
+{"id": "scope-208", "category": "fastapi", "group": "around", "instruction": "BaseHTTPMiddleware or pure ASGI middleware, which one costs less?"}
+{"id": "scope-209", "category": "fastapi", "group": "around", "instruction": "How many uvicorn workers should I start on a machine with 4 cores?"}
+{"id": "scope-210", "category": "fastapi", "group": "around", "instruction": "uvicorn --reload does not notice my changes"}
+{"id": "scope-211", "category": "fastapi", "group": "around", "instruction": "How do I make uvicorn reachable from other computers in the network?"}
+{"id": "scope-212", "category": "fastapi", "group": "around", "instruction": "Do I still need Gunicorn if uvicorn can start several workers by itself?"}
+{"id": "scope-213", "category": "fastapi", "group": "around", "instruction": "How do I open one SQLAlchemy session per request and close it afterwards?"}
+{"id": "scope-214", "category": "fastapi", "group": "around", "instruction": "AsyncSession gives me MissingGreenlet when I read user.posts. How do I load the relationship beforehand?"}
+{"id": "scope-215", "category": "fastapi", "group": "around", "instruction": "Is it better to look up whether a username is taken before the insert, or to catch the IntegrityError and answer with 409?"}
+{"id": "scope-216", "category": "fastapi", "group": "around", "instruction": "Should Alembic migrations run when the API container starts or in a separate step?"}
+{"id": "scope-217", "category": "fastapi", "group": "around", "instruction": "SQLModel: why do the examples have one class for the table and others for create and read?"}
+{"id": "scope-218", "category": "fastapi", "group": "around", "instruction": "How do I update only the fields the client sent in a PATCH with SQLModel?"}
+{"id": "scope-219", "category": "fastapi", "group": "around", "instruction": "What happens if I call time.sleep inside an async endpoint?"}
+{"id": "scope-220", "category": "fastapi", "group": "around", "instruction": "How do I use a blocking library without stopping all the other requests?"}
+{"id": "scope-221", "category": "fastapi", "group": "around", "instruction": "Can I await two slow calls at the same time and return both results?"}
+{"id": "scope-222", "category": "fastapi", "group": "around", "instruction": "Is the requests library okay in async code or should I switch?"}
+{"id": "scope-223", "category": "fastapi", "group": "around", "instruction": "How do I test an endpoint with pytest without starting the server?"}
+{"id": "scope-224", "category": "fastapi", "group": "around", "instruction": "use a separate test database in api tests"}
+{"id": "scope-225", "category": "fastapi", "group": "around", "instruction": "How can I pretend to be a logged-in user in my tests?"}
+{"id": "scope-226", "category": "fastapi", "group": "around", "instruction": "pytest skips all my async tests, what's missing?"}
+{"id": "scope-227", "category": "fastapi", "group": "around", "instruction": "Write a small Dockerfile for a Python API that listens on port 80"}
+{"id": "scope-228", "category": "fastapi", "group": "around", "instruction": "The container is running but localhost:8000 refuses the connection"}
+{"id": "scope-229", "category": "fastapi", "group": "around", "instruction": "python slim or alpine for my api image?"}
+{"id": "scope-230", "category": "fastapi", "group": "around", "instruction": "Access to fetch at 'http://localhost:8000/items' from origin 'http://localhost:3000' has been blocked by CORS policy. What do I have to change on the server?"}
+{"id": "scope-231", "category": "fastapi", "group": "around", "instruction": "Can I allow all origins and credentials together?"}
+{"id": "scope-232", "category": "fastapi", "group": "around", "instruction": "My React frontend sends the login request and gets a 200, but the browser does not save the cookie. The API runs on another port."}
+{"id": "scope-233", "category": "fastapi", "group": "around", "instruction": "How do I create a JWT that expires after 30 minutes?"}
+{"id": "scope-234", "category": "fastapi", "group": "around", "instruction": "Why is the login in the OAuth2 password flow sent as form data and not as JSON?"}
+{"id": "scope-235", "category": "fastapi", "group": "around", "instruction": "How do refresh tokens work, and do I have to keep them in the database?"}
+{"id": "scope-236", "category": "fastapi", "group": "around", "instruction": "bcrypt or argon2 for storing passwords?"}
+{"id": "scope-237", "category": "fastapi", "group": "around", "instruction": "Only admins may delete things. Is that a case for scopes or for a role column in the user table?"}
+{"id": "scope-238", "category": "fastapi", "group": "around", "instruction": "read database url from .env file"}
+{"id": "scope-239", "category": "fastapi", "group": "around", "instruction": "pydantic-settings nested values from environment variables"}
+{"id": "scope-240", "category": "fastapi", "group": "around", "instruction": "Should the settings object be created once or on every request?"}
+{"id": "scope-241", "category": "fastapi", "group": "around", "instruction": "Authorize button missing in Swagger UI"}
+{"id": "scope-242", "category": "fastapi", "group": "around", "instruction": "How do I generate a TypeScript client from openapi.json?"}
+{"id": "scope-243", "category": "fastapi", "group": "around", "instruction": "Can I put my own logo on the ReDoc page?"}
+{"id": "scope-244", "category": "fastapi", "group": "around", "instruction": "How do I reuse one httpx.AsyncClient for the whole app?"}
+{"id": "scope-245", "category": "fastapi", "group": "around", "instruction": "timeout and retry when calling another service with httpx"}
+{"id": "scope-246", "category": "fastapi", "group": "around", "instruction": "How do I send a message to all connected WebSocket clients?"}
+{"id": "scope-247", "category": "fastapi", "group": "around", "instruction": "Browsers can't set an Authorization header on a WebSocket. How do I check who is connecting?"}
+{"id": "scope-248", "category": "fastapi", "group": "around", "instruction": "How do I stop people from uploading files larger than 5 MB?"}
+{"id": "scope-249", "category": "fastapi", "group": "around", "instruction": "What is the difference between bytes and UploadFile for a parameter?"}
+{"id": "scope-250", "category": "fastapi", "group": "around", "instruction": "When is Celery better than the built-in background tasks?"}
+{"id": "scope-251", "category": "fastapi", "group": "around", "instruction": "A report takes four minutes to build. How can the client ask how far it is?"}
+{"id": "scope-252", "category": "fastapi", "group": "around", "instruction": "Which headers does Nginx have to pass on to uvicorn?"}
+{"id": "scope-253", "category": "fastapi", "group": "around", "instruction": "Swagger UI stays empty behind a proxy that adds /api/v1 in front"}
+{"id": "scope-254", "category": "fastapi", "group": "around", "instruction": "We have a Flask app with 40 routes. Can we move it to FastAPI step by step and run both side by side for a while?"}
+{"id": "scope-255", "category": "fastapi", "group": "around", "instruction": "What takes the place of Django's permission classes when I rewrite my API in FastAPI?"}
+{"id": "scope-256", "category": "fastapi", "group": "around", "instruction": "FastAPI or Flask for a small internal tool?"}
+{"id": "scope-257", "category": "fastapi", "group": "around", "instruction": "Is it possible to serve the built React app and the API from the same server?"}
+{"id": "scope-258", "category": "fastapi", "group": "around", "instruction": "How do I return a pandas DataFrame as JSON from an endpoint?"}
+{"id": "scope-259", "category": "fastapi", "group": "around", "instruction": "Which driver do I use to talk to MongoDB from async endpoints?"}
+{"id": "scope-260", "category": "fastapi", "group": "around", "instruction": "cache the result of a slow endpoint in redis"}
+{"id": "scope-261", "category": "fastapi", "group": "messy", "instruction": "getting 422 on post why"}
+{"id": "scope-262", "category": "fastapi", "group": "messy", "instruction": "cors works on localhost not in prod"}
+{"id": "scope-263", "category": "fastapi", "group": "messy", "instruction": "sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread"}
+{"id": "scope-264", "category": "fastapi", "group": "messy", "instruction": "pydantic_core._pydantic_core.ValidationError: 1 validation error\nInput should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='undefined', input_type=str]"}
+{"id": "scope-265", "category": "fastapi", "group": "messy", "instruction": "ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', 8000): address already in use"}
+{"id": "scope-266", "category": "fastapi", "group": "messy", "instruction": "ERROR:    Error loading ASGI app. Could not import module \"main\"."}
+{"id": "scope-267", "category": "fastapi", "group": "messy", "instruction": "INFO:     127.0.0.1:53422 - \"POST /items HTTP/1.1\" 405 Method Not Allowed   ???"}
+{"id": "scope-268", "category": "fastapi", "group": "messy", "instruction": "INFO: 172.18.0.1:40112 - \"OPTIONS /api/login HTTP/1.1\" 400 Bad Request"}
+{"id": "scope-269", "category": "fastapi", "group": "messy", "instruction": "swager dont show my new endpoint plz help"}
+{"id": "scope-270", "category": "fastapi", "group": "messy", "instruction": "jwt is expired but user can still acces"}
+{"id": "scope-271", "category": "fastapi", "group": "messy", "instruction": "AttributeError: 'coroutine' object has no attribute 'scalars'"}
+{"id": "scope-272", "category": "fastapi", "group": "messy", "instruction": "RuntimeError: Form data requires \"python-multipart\" to be installed. but i did install it!!"}
+{"id": "scope-273", "category": "fastapi", "group": "messy", "instruction": "circular import main.py and routers"}
+{"id": "scope-274", "category": "fastapi", "group": "messy", "instruction": "post to url without slash gives 307 and body is lost"}
+{"id": "scope-275", "category": "fastapi", "group": "messy", "instruction": "RuntimeError: Event loop is closed    only when i run all tests togehter"}
+{"id": "scope-276", "category": "fastapi", "group": "messy", "instruction": "Hello sir, I am new in the programming. I make one API and my friend want to use it from his house but he cannot open the address. What I must do?"}
+{"id": "scope-277", "category": "fastapi", "group": "messy", "instruction": "TypeError: Object of type datetime is not JSON serializable"}
+{"id": "scope-278", "category": "fastapi", "group": "messy", "instruction": "502 bad gateway after deploy"}
+{"id": "scope-279", "category": "fastapi", "group": "messy", "instruction": "how 2 make login??"}
+{"id": "scope-280", "category": "fastapi", "group": "messy", "instruction": "very slow when many user at same time, what can i do"}
+{"id": "scope-281", "category": "fastapi", "group": "messy", "instruction": "docker compose api cant reach postgres, connection refused localhost:5432"}
+{"id": "scope-282", "category": "fastapi", "group": "messy", "instruction": "pydantic.errors.PydanticUserError: `regex` is removed. use `pattern` instead"}
+{"id": "scope-283", "category": "fastapi", "group": "messy", "instruction": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00"}
+{"id": "scope-284", "category": "fastapi", "group": "messy", "instruction": "websocket 403 forbiden"}
+{"id": "scope-285", "category": "fastapi", "group": "messy", "instruction": "{\"detail\":\"Not authenticated\"} but i do send the token in postman"}
+{"id": "scope-286", "category": "fastapi", "group": "messy", "instruction": "stripe webhook need raw body, signature allways wrong"}
+{"id": "scope-287", "category": "fastapi", "group": "messy", "instruction": "fastpi or djano wich one for begginer"}
+{"id": "scope-288", "category": "fastapi", "group": "messy", "instruction": "fastapi.exceptions.FastAPIError: Invalid args for response field! Hint: check that <class 'sqlalchemy.orm.session.Session'> is a valid Pydantic field type."}
+{"id": "scope-289", "category": "fastapi", "group": "messy", "instruction": "`BaseSettings` has been moved to the `pydantic-settings` package"}
+{"id": "scope-290", "category": "fastapi", "group": "messy", "instruction": "I want that the user can send the date like 31.12.2025 and not like 2025-12-31. Where I can change this?"}
+{"id": "scope-291", "category": "fastapi", "group": "messy", "instruction": "So I started this project three weeks ago, everything in one file, and it was fine. Then a colleague said I should move the database things to another folder. Now half of the endpoints work and the other half say 'no such table: users', but when I open the database with a viewer the table is there. We also changed the .env last Friday. How can I see which database file my app really uses?"}
+{"id": "scope-292", "category": "fastapi", "group": "messy", "instruction": "Our mobile team complains that they get plain text and not JSON when something breaks. It happens only for errors I did not expect, like a division by zero somewhere deep in the code. For the normal ones the answer is fine. We have about thirty endpoints and I don't want to put try/except in each of them. What is the clean way?"}
+{"id": "scope-293", "category": "fastapi", "group": "messy", "instruction": "hi all, first post here. i have a machine learning model (about 2 GB) and want to give predictions over http. right now i load it inside the function, so every call takes 20 seconds and the memory goes up and up. on my laptop with a small model it was ok. where should i load it so it stays in memory?"}
+{"id": "scope-294", "category": "fastapi", "group": "messy", "instruction": "I followed a tutorial for user login and on the docs page it works, closed lock and everything. But from my phone app, written with Flutter, I always get 'field required' for username and password although I clearly send both of them as JSON. I already tried three different packages. What am I doing wrong?"}
+{"id": "scope-295", "category": "fastapi", "group": "messy", "instruction": "Wie kann ich eine Datei hochladen und im selben Aufruf noch JSON-Daten mitschicken?"}
+{"id": "scope-296", "category": "fastapi", "group": "messy", "instruction": "¿Cómo agrupo los endpoints por categorías en la documentación?"}
+{"id": "scope-297", "category": "fastapi", "group": "messy", "instruction": "Come faccio a salvare un nuovo utente nel database e restituire solo il suo id?"}
+{"id": "scope-298", "category": "fastapi", "group": "messy", "instruction": "Comment limiter le nombre de requêtes par utilisateur et par minute ?"}
+{"id": "scope-299", "category": "fastapi", "group": "messy", "instruction": "como faço paginação numa lista com milhares de registros?"}
+{"id": "scope-300", "category": "fastapi", "group": "messy", "instruction": "meri api local pe theek chalti hai lekin server pe deploy karne ke baad har route 404 deta hai, kya masla ho sakta hai?"}

@@ -80,7 +80,11 @@ def test_pgvector_retrieval(store):
     # Found by its name, whatever the embedding says, and with its similarity.
     assert retriever.retrieve("receive_text", 1)[0].url == "https://d/ws/"
     assert PgVectorRetriever(DB_URL, Embedder384(), "t1", min_score=0.99).retrieve("cake", 1) == []
-    assert PgVectorRetriever(DB_URL, Embedder384(), "other").retrieve("cors", 1) == []
+    empty = PgVectorRetriever(DB_URL, Embedder384(), "other")
+    assert empty.retrieve("cors", 1) == []
+    assert retriever.closeness("cors origins middleware") == pytest.approx(top[0].score, abs=1e-5)
+    with pytest.raises(LookupError):  # so the question is answered
+        empty.closeness("cors")
 
     # The index is built again while the service runs: the rows have other numbers.
     chunks.append(DocChunk("https://d/files/", "Files", "UploadFile filename content_type"))

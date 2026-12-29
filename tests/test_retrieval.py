@@ -323,6 +323,14 @@ def test_index_loads_for_opt_in_even_when_rag_disabled(make_settings, tmp_path, 
     assert opted["sources"][0]["url"] == "https://d/cors/"
 
 
+def test_closeness_is_the_similarity_of_the_nearest_passage(tmp_path):
+    retriever = LocalIndexRetriever(_index(tmp_path), HashEmbedder())
+    question = "configure CORS middleware origins"
+    best = max(p.score for p in retriever.retrieve(question, 50))
+    assert retriever.closeness(question) == pytest.approx(best)
+    assert retriever.closeness("boil eggs softly") < best
+
+
 def test_comments_in_code_are_not_headings():
     page = DocPage(
         url="u",

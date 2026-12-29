@@ -191,6 +191,14 @@ jobs:
           # Bodies over MAX_REQUEST_BYTES (64 KiB) are refused before parsing or auth.
           python3 -c "import json; print(json.dumps({'question': 'hi', 'pad': 'a' * 70000}))" > big.json
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/generate -H 'Content-Type: application/json' -d @big.json)" = 413
+      # A new index moves every similarity. No question about FastAPI may be declined.
+      - name: Questions outside FastAPI are declined, and no others
+        run: |
+          docker run --rm -v "$PWD/data:/data:ro" -e DATA_DIR=/data fastapi-assistant:ci \
+            fastapi-assistant rag scope
+          curl -fsS -X POST localhost:8080/generate -H 'X-API-Key: ci' -H 'Content-Type: application/json' \
+            -d '{"question":"How long do I boil an egg so that the yolk stays soft?"}' | tee declined.json
+          python3 -c "import json; b=json.load(open('declined.json')); assert b['usage']['total_tokens'] == 0, b"
       - name: Container logs
         if: always()
         run: docker logs app 2>&1 | tail -50

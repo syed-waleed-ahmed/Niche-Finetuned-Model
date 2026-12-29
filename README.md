@@ -198,6 +198,14 @@ stream, if the answer has no Python code. Otherwise `problems` lists what is wro
 An empty list does not mean that the answer is right: of 57 answers in which neither this
 check nor running the code found anything, 9 were fully right.
 
+A question that has nothing to do with FastAPI gets a fixed reply without the model
+(`usage` is then 0): it is far from every passage of the documentation, reads as English and
+does not mention FastAPI. The limit is set so that no real question is lost, which leaves
+many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
+matters, but only 12 of 60 about other programming and 16 of 50 that sound like FastAPI. In the
+evaluation set, which it was not chosen with, it declines 7 of the 16 questions about other
+things and none of the 290 about FastAPI.
+
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
 curl) are in [examples/](examples/).
 
@@ -420,6 +428,7 @@ documents every one. The most important:
 | `MODEL_TEMPERATURE` | `0` | Greedy decoding, as in the evaluation; a request can ask for sampling. |
 | `MODEL_MAX_NEW_TOKENS` / `MAX_NEW_TOKENS_LIMIT` | `384` / `1024` | Answer length by default, and the most a request can ask for (384 on Cloud Run). |
 | `ANSWER_CHECK` | `true` | Look up what the code of every answer uses (`api_check`). |
+| `OFF_TOPIC_BELOW` | `0.59` | A question further from the docs than this is declined; `0` answers everything. |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
 | `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset | Observability. |
 
@@ -432,6 +441,7 @@ src/fastapi_assistant/
   prompts.py                         the one prompt format (train == eval == serve)
   retrieval.py, docs_corpus.py       docs index (local or pgvector) and chunking
   keyword_search.py                  search by words (BM25), next to the embeddings
+  scope.py                           declines questions about something else than FastAPI
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer

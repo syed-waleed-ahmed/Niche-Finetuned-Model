@@ -11,6 +11,7 @@ Usage::
     fastapi-assistant data validate             # check dataset quality/contamination
     fastapi-assistant data generate ...         # draft new Q&A pairs from the docs
     fastapi-assistant rag build                 # build the documentation index
+    fastapi-assistant rag scope                 # measure which questions are declined
     fastapi-assistant db migrate                # apply Postgres migrations
     fastapi-assistant keys create NAME          # issue an API key
 
@@ -135,6 +136,7 @@ def build_parser() -> argparse.ArgumentParser:
     build.add_argument("--workdir", type=Path, default=Path(".cache/fastapi-docs"))
     query = rag_sub.add_parser("query", help="Show retrieval results for a question.")
     query.add_argument("question")
+    rag_sub.add_parser("scope", help="Measure which questions are declined (OFF_TOPIC_BELOW).")
 
     db = sub.add_parser("db", help="Database tooling.")
     db_sub = db.add_subparsers(dest="db_command", required=True)
@@ -371,6 +373,19 @@ def _rag(args, settings) -> int:
         retriever = create_retriever(settings)
         for p in retriever.retrieve(args.question, settings.rag_top_k):
             print(f"{p.score:.3f}  {p.heading}  {p.url}")
+    elif args.rag_command == "scope":
+        from .retrieval import create_retriever
+        from .scope import measure
+
+        files = [settings.eval_path, settings.dev_path, settings.behavior_path, settings.scope_path]
+        lost, groups = measure(
+            files, create_retriever(settings).closeness, settings.off_topic_below
+        )
+        for group, (declined, total) in groups.items():
+            print(f"{declined:4} of {total:3} declined  {group}")
+        if lost:
+            print(f"Questions about FastAPI that would be declined: {', '.join(lost)}")
+            return 1
     return 0
 
 

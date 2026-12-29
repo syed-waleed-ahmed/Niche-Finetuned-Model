@@ -7,7 +7,7 @@
 
 import type { ResponseMeta } from "../api/client";
 import type { AnswerSettings } from "../api/requests";
-import type { ChatMessage, Source, Usage } from "../api/types";
+import type { ApiCheck, ChatMessage, Source, Usage } from "../api/types";
 
 export type AnswerStatus = "pending" | "streaming" | "done" | "error" | "stopped";
 
@@ -29,6 +29,8 @@ export interface Answer {
   finishReason: string | null;
   usage: Usage | null;
   sources: Source[];
+  /** Null when the code of this answer was not checked. */
+  apiCheck: ApiCheck | null;
   requestId: string | null;
   modelVersion: string | null;
   /** The settings as sent. Null for a conversation saved before they were kept. */
@@ -81,6 +83,7 @@ export type ChatAction =
       finishReason: string;
       usage: Usage | null;
       sources: Source[];
+      apiCheck: ApiCheck | null;
       requestId: string | null;
       modelVersion: string | null;
     }
@@ -116,6 +119,7 @@ export function newAnswer(
     finishReason: null,
     usage: null,
     sources: [],
+    apiCheck: null,
     requestId: null,
     modelVersion: null,
     settings,
@@ -230,6 +234,7 @@ export function chatsReducer(state: ChatsState, action: ChatAction): ChatsState 
         finishReason: action.finishReason,
         usage: action.usage,
         sources: action.sources,
+        apiCheck: action.apiCheck,
         requestId: action.requestId ?? a.meta?.requestId ?? null,
         modelVersion: action.modelVersion,
       }));

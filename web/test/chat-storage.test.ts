@@ -14,7 +14,7 @@ import {
   saveActiveChat,
   saveChat,
 } from "../src/state/chatStorage";
-import { answered, chatOf, memoryStorage } from "./helpers";
+import { WRONG_ARGUMENT, answered, chatOf, checkOf, memoryStorage } from "./helpers";
 
 const chat = (id: string, updatedAt = 1000, text = "a") =>
   chatOf(id, [answered(`question ${id}`, text)], { updatedAt });
@@ -38,6 +38,26 @@ describe("saved chats", () => {
       status: "stopped",
       finishReason: "interrupted",
     });
+  });
+
+  it("keep the check of an answer's code", () => {
+    const storage = memoryStorage();
+    const checked = chatOf("c", [
+      answered("q", "a", { apiCheck: checkOf(WRONG_ARGUMENT) }),
+      answered("q", "b", { apiCheck: checkOf() }),
+    ]);
+    saveChat(checked, [checked], storage);
+    expect(loadChats(storage)).toEqual([checked]);
+  });
+
+  it("load without a check when they are older than it, or when it is damaged", () => {
+    const { apiCheck: _, ...old } = answered("q", "a");
+    const saved = (answer: object) =>
+      JSON.stringify({ version: 1, ...chatOf("c", []), exchanges: [{ id: "x", versions: [answer], shown: 0 }] });
+    expect(saved(old)).not.toContain("apiCheck");
+    for (const answer of [old, { ...old, apiCheck: { problems: "many" } }]) {
+      expect(parseChat(saved(answer))?.exchanges[0]?.versions[0]).toStrictEqual({ ...old, apiCheck: null });
+    }
   });
 
   it("make room by count: the oldest goes first", () => {

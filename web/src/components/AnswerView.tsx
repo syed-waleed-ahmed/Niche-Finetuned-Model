@@ -4,6 +4,7 @@ import type { RateResult, RetryState } from "../hooks/useChats";
 import { isRunning, type Answer, type Exchange } from "../state/chat";
 import type { FailureContext, NextStep } from "../state/outcome";
 import { AnswerNotice } from "./AnswerNotice";
+import { CheckNotice } from "./CheckNotice";
 import { CopyButton } from "./CopyButton";
 import { Feedback } from "./Feedback";
 import { ChevronLeftIcon, ChevronRightIcon, InspectorIcon, RefreshIcon } from "./Icons";
@@ -54,6 +55,7 @@ export function AnswerView({
           <LazyMarkdown text={answer.content} />
         </div>
       ) : null}
+      <CheckNotice key={answer.id} answer={answer} />
       {answer.sources.length ? <SourceLinks sources={answer.sources} /> : null}
       <AnswerNotice answer={answer} last={last} context={context} onStep={onStep} />
       <div className="answer__foot">

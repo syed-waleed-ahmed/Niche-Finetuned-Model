@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 
+import { describeCheck } from "../state/apiCheck";
 import { isRunning, type Answer } from "../state/chat";
 
 /** What the polite live region says about an answer: its transitions, not its tokens. */
@@ -11,7 +12,9 @@ function announcementFor(answer: Answer): string {
       return "Writing the answer.";
     case "done": {
       const n = answer.sources.length;
-      return n ? `Answer complete, with ${n} source${n === 1 ? "" : "s"}.` : "Answer complete.";
+      const complete = n ? `Answer complete, with ${n} source${n === 1 ? "" : "s"}.` : "Answer complete.";
+      const check = describeCheck(answer);
+      return check ? `${complete} ${check.title}.` : complete;
     }
     case "stopped":
       return "Answer stopped.";

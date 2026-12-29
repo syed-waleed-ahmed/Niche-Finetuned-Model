@@ -30,7 +30,7 @@ export function describeCheck(answer: Answer): CheckReport | null {
       ? `Add the missing import${problems.length === 1 ? "" : "s"} before you use this code`
       : "Correct this code before you use it",
     problems,
-    scope: `Compared with FastAPI ${check.fastapi_version}. The check finds names that do not exist; it does not tell whether the answer solves the question.`,
+    scope: `Found by comparing the code with FastAPI ${check.fastapi_version}. This does not check whether the answer solves the question.`,
   };
 }
 

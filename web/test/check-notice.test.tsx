@@ -45,7 +45,7 @@ describe("the check of an answer's code", () => {
     expect(within(notice()).getByText("max_body_size").tagName).toBe("CODE");
     expect(within(notice()).queryByRole("button")).toBeNull();
     expect(notice()).toHaveTextContent(
-      "Compared with FastAPI 0.169.2. The check finds names that do not exist; it does not tell whether the answer solves the question.",
+      "Found by comparing the code with FastAPI 0.169.2. This does not check whether the answer solves the question.",
     );
   });
 

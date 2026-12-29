@@ -55,7 +55,7 @@ describe("chat export", () => {
         "- RedirectResponse is used but not imported: `from fastapi.responses import RedirectResponse`",
         "- APIRouter has no attribute '\\_\\_call_all\\_\\_'",
         "",
-        "_Compared with FastAPI 0.169.2. The check finds names that do not exist; it does not tell whether the answer solves the question._",
+        "_Found by comparing the code with FastAPI 0.169.2. This does not check whether the answer solves the question._",
         "",
         "Sources:",
       ].join("\n"),

@@ -14,23 +14,23 @@ Worker from there. The evidence in the table refers to the
 
 | Component | Status | Evidence |
 | --- | --- | --- |
-| Edge Worker `fastapi-assistant-edge` with the web UI, at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev | Live. Deployed by Release (`deploy-edge`) from `main`. | Release run 43460008003; F-10 (resolved) |
+| Edge Worker `fastapi-assistant-edge` with the web UI, at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev | Live. Deployed by Release (`deploy-edge`) from `main`. | `.github/workflows/release.yml`; implementation status |
 | Cloud Run service `fastapi-assistant` | Live, deployed by Release from `main` | Audit header; `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB), live since 2026-11-15 (#53). It replaced `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune | `model-release.json` (`"finetuned": true`); F-04 (resolved in #33) |
+| Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB) | `model-release.json` (`"finetuned": true`) |
 | Authentication | Public demo (`PUBLIC_DEMO=true`): no key needed, limited per IP address. The static owner key (Secret Manager) and the per-user keys (Neon) are accepted too; origin locked to the edge | Implementation status |
 | Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | [Audit](../audit/INITIAL_AUDIT.md#strengths-confirmed); `deploy/gcp/bootstrap.sh` |
-| Upstash Redis (shared rate limit and cache) | Live since 2026-11-14 (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | F-03; implementation status |
-| Neon Postgres (per-user keys, usage, feedback) | Live since 2026-11-14 (database `fastapi_assistant`, free plan) | Implementation status |
-| Grafana Cloud | Live since 2026-11-14: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
+| Upstash Redis (shared rate limit and cache) | Live (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | Implementation status |
+| Neon Postgres (per-user keys, usage, feedback) | Live (database `fastapi_assistant`, free plan) | Implementation status |
+| Grafana Cloud | Live: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
 | Sentry | Not connected (`sentry-dsn` holds the `disabled` placeholder) | Implementation status |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
-| Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. Both jobs succeeded in Release run 43460008003 (the merge of #15). | F-10 (resolved); `release.yml` |
+| Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
-| Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. The first runs exposed Kaggle environment problems, fixed in #15 and #16. Later runs trained `v2026.11.13-2b04940` (deployed in #33) and `v2026.11.14-72d6b37` (Train run 43622001406, deployed in #53). | F-04; `.github/workflows/train.yml` |
+| Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. It trained the deployed model (Train run 43622001406). | `.github/workflows/train.yml`; [MODEL_PIPELINE.md](MODEL_PIPELINE.md#current-state) |
 
 ## Delivery pipeline
 
-All the jobs below run on every Release today. A deploy job is skipped only when its
+All the jobs below run on every Release. A deploy job is skipped only when its
 platform variable is not set ([Release workflow stages](#release-workflow-stages)).
 
 ```mermaid
@@ -71,9 +71,6 @@ flowchart TB
     Smoke -->|"k6 through the edge"| Worker
 ```
 
-Since #15, `deploy-edge` and `smoke-edge` run on every Release (first success: run
-43460008003).
-
 ## Release workflow stages
 
 `.github/workflows/release.yml` runs on every push to `main` (skipped when every
@@ -87,7 +84,7 @@ and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelle
 | `scan` | After `publish` | Trivy scans the published image twice: once to upload SARIF to code scanning, once with `exit-code: 1` on fixable `CRITICAL,HIGH` (`ignore-unfixed: true`). `/models/rag_index` is skipped because the baked documentation contains an example JWT (F-21). | Fails the release on a fixable HIGH or CRITICAL CVE |
 | `mirror-weights` | `vars.GCP_PROJECT_ID` set | Copies the GGUF pinned in `model-release.json` to the GitHub release `weights-<model version>`, with its NOTICE and licence, unless that release already holds a file with the same SHA-256. | A failure is a warning: the service then downloads from the Hub |
 | `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys, grants `allUsers` the invoker role, then polls `/health` and `/ready` on the new URL. | Smoke: `/ready` must answer 200 |
-| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set (#15). Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
+| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set. Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
 | `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
 | `warm-cache` | After `smoke-edge`, under the same conditions | Asks the web UI's example questions through the edge (`web/scripts/warm-cache.ts`), because every deployed commit starts with an empty answer cache. Takes up to a few minutes of the one instance; without Upstash it changes nothing. | None: a failure does not fail the run |
 
@@ -124,7 +121,7 @@ Values from `deploy/cloudrun/service.yaml` after rendering.
 | `cpu-throttling` | `true` | Request-based billing: CPU billed only while serving requests |
 | `startup-cpu-boost` | `true` | Faster cold start (model load) |
 | Execution environment | `gen2` | |
-| CPU, memory | 2 vCPU, 4 GiB | The 1 GB Qwen GGUF ran the instance at 99% of 2 GiB, so memory was raised to 4 GiB; `LLAMACPP_N_THREADS=2` |
+| CPU, memory | 2 vCPU, 4 GiB | With the 1 GB Qwen GGUF, an instance with 2 GiB ran at 99% of its memory; `LLAMACPP_N_THREADS=2` |
 | `containerConcurrency` | 8 | One running generation plus `MAX_QUEUE=3` waiting, and four more places so that the app itself answers further requests (429 with `Retry-After`), `/health` and `/metrics`. Not measured on Cloud Run yet; see [DECISIONS.md](DECISIONS.md), ADR-003 |
 | Container port | `h2c` (8080) | Cloud Run talks cleartext HTTP/2 to the container, which is how it reports a client's disconnect. The image serves it with Hypercorn (`HTTP_SERVER=hypercorn`); see [DECISIONS.md](DECISIONS.md), ADR-009 |
 | `timeoutSeconds` | 300 | Whole request, including a stream |
@@ -167,10 +164,10 @@ directory `../../web/dist`. `ORIGINS` is empty in the file on purpose; an unset 
 fails closed with 502. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set
 with `wrangler secret put`, never in the file.
 
-Release deploys the Worker on every run (F-10, resolved in #15), passing `ORIGINS`,
-`MODEL_VERSION` and `REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live
-Worker and its cache namespace track `main`: each deployed commit starts an empty cache. A manual `wrangler deploy` is an emergency
-fallback only; it must pass the same vars
+Release deploys the Worker on every run, passing `ORIGINS`, `MODEL_VERSION` and
+`REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live Worker and its cache
+namespace track `main`: each deployed commit starts an empty cache. A manual
+`wrangler deploy` is an emergency fallback only; it must pass the same vars
 ([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)),
 and the next Release replaces it.
 
@@ -182,8 +179,7 @@ and the next Release replaces it.
 | Oracle Cloud Always Free VM | `deploy/vm/cloud-init.yaml`, `docker-compose.yml`, `config.alloy`, `.env.example` | `app`, `cloudflared` (outbound-only tunnel, no inbound ports) and Grafana Alloy (metrics and logs). `MAX_QUEUE=4`. |
 
 To activate one, append its URL to `EDGE_ORIGINS` and re-run Release, which redeploys
-the Worker. The
-Worker's failover and circuit breaker are unit-tested
+the Worker. The Worker's failover and circuit breaker are unit-tested
 (`deploy/cloudflare-worker/test/`) but have not run in production (F-11).
 
 ## Other workflows

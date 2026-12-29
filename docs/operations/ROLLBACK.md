@@ -148,17 +148,21 @@ revision still exists on the Hub, or its copy in the GitHub release
 2. **Durable.** Revert the release PR's commit on `main`
    ([how](#revert-on-main-preferred)). It restores `model-release.json` and, for a
    trained release, `eval/baseline.json`, `eval/best.json` and the score tables.
+   The release before the deployed one is `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat
+   fine-tune); to return to it, revert release pull request #53. Keep today's
+   `eval/baseline.json` if it conflicts, because the evaluation set is newer than that
+   release.
 3. The PR triggers the "Model eval gate" workflow. It fails if the PR's model scores
    more than 0.02 below the model on `main` or the best release so far, or is worse beyond
-   chance in its score, invented APIs or code that runs. When rolling back from a model that scored higher but
-   behaves badly in production, the gate can fail. If that check is required by
-   branch protection, the owner must decide whether to override it. Keep step 1 in
-   place meanwhile.
-4. **Worker cache.** Cached answers are
-   namespaced by the Worker's `MODEL_VERSION`, which the revert's Release run sets to
-   the restored model version plus the commit (`deploy-edge`), so the cache starts
-   empty. After a traffic-only rollback (step 1), the Worker keeps serving cached answers
-   of the newer model until that Release; to stop that sooner, redeploy by hand with
+   chance in its score, invented APIs or code that runs. When rolling back from a model
+   that scored higher but behaves badly in production, the gate can fail. If that check is
+   required by branch protection, the owner must decide whether to override it. Keep
+   step 1 in place meanwhile.
+4. **Worker cache.** Cached answers are namespaced by the Worker's `MODEL_VERSION`, which
+   the revert's Release run sets to the restored model version plus the commit
+   (`deploy-edge`), so the cache starts empty. After a traffic-only rollback (step 1), the
+   Worker keeps serving cached answers of the newer model until that Release; to stop that
+   sooner, redeploy by hand with
    `--var MODEL_VERSION:<restored model_version>`
    ([RUNBOOK.md](RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)).
 5. **Verify.** `curl -sS "$EDGE_URL/health"` shows the restored `model_version`, and

@@ -87,9 +87,8 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 
 **Consequences.**
 - The image has no torch and no compiler.
-- Measured decode was about 8 to 10 tokens/s per request on Cloud Run with TinyLlama
-  ([audit](../audit/INITIAL_AUDIT.md#live-deployment-baseline)), and is about 7.6 with the
-  larger Qwen model.
+- Decoding runs at 8 to 15 tokens/s per request on Cloud Run with the Qwen model
+  ([measurements](../audit/PERFORMANCE_BASELINE.md#the-deployed-model)).
 - One generation runs at a time per process (an engine lock), so
   `MAX_CONCURRENCY=1`. Capacity grows only with instances or origins.
 - The context is 2,048 tokens (`LLAMACPP_N_CTX`), which makes prompt budgeting

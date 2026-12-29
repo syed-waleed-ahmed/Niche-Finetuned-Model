@@ -20,11 +20,8 @@ evaluation gates.
 
 ![The web UI: the chat list, an answer with highlighted code, and the details panel with the numbers of the run and the same request as code](docs/assets/web-ui.jpg)
 
-> **Status.** Since 2026-11-15 the live service runs `v2026.11.14-72d6b37`
-> (`model-release.json`: `finetuned: true`), a LoRA fine-tune of
-> Qwen2.5-Coder-1.5B-Instruct. It replaced a fine-tune of TinyLlama-1.1B-Chat, which
-> scored lower on the held-out set with the production backend in the same run (see
-> [Evaluation](#evaluation)). Its weights are on the Hugging Face Hub as a
+> **Status.** The live service runs `v2026.11.14-72d6b37`, a LoRA fine-tune of
+> Qwen2.5-Coder-1.5B-Instruct. Its weights are on the Hugging Face Hub as a
 > [GGUF](https://huggingface.co/syed-waleed-ahmed/fastapi-assistant-gguf) and a
 > [LoRA adapter](https://huggingface.co/syed-waleed-ahmed/fastapi-assistant-lora).
 > At 1.5B parameters it is still often wrong, so check its answers. What is live and
@@ -54,15 +51,15 @@ evaluation gates.
 
 - **Serves a small model cheaply.** A LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct,
   merged and quantized to a 1 GB GGUF and served with llama.cpp on CPU. On the 2-vCPU
-  Cloud Run instance it generates about 7.6 tokens/s (Grafana, mean over an hour);
-  two live answers took 14.2 s (104 tokens) and 26.3 s (192 tokens). The same
-  `Engine` contract also runs torch + LoRA, or forwards to vLLM or TGI for GPU
-  throughput.
+  Cloud Run instance the first word comes after about 1.5 s and the rest at about 15
+  tokens/s (median of ten live questions on 29 December 2026). The same `Engine` contract
+  also runs torch + LoRA, or forwards to vLLM or TGI for GPU throughput.
 - **Speaks two APIs.** A native `POST /generate` and an OpenAI-compatible
   `POST /v1/chat/completions` (streaming included), so the OpenAI SDKs work unchanged.
 - **Grounds answers in the docs, when it helps.** Retrieval over the documentation of
   the FastAPI version it runs on (local NumPy index or pgvector), returned as cited
-  sources. It is opt-in per request because the eval showed a trade-off (below).
+  sources. It is opt-in per request, because the current model gains little from it
+  ([Evaluation](#evaluation)).
 - **Declines what is clearly not about FastAPI.** Such a question gets a fixed reply
   without the model; in doubt it is answered.
 - **Says what is certainly wrong.** The code of every answer is compared with the
@@ -205,8 +202,7 @@ check nor running the code found anything, 9 were fully right.
 A question that has nothing to do with FastAPI gets a fixed reply without the model
 (`usage` is then 0): it is far from every passage of the documentation, reads as English and
 does not mention FastAPI. This needs the documentation index, which the image contains. The
-limit is set so that no real question is lost, which leaves
-many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
+limit is set so that no real question is lost, which lets many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
 matters, but only 12 of 60 about other programming and 16 of 50 that sound like FastAPI. In the
 evaluation set, which it was not chosen with, it declines 7 of the 16 questions about other
 things and none of the 290 about FastAPI.
@@ -235,8 +231,8 @@ be edited or its answer regenerated without losing the earlier version, and answ
 be rated (`POST /v1/feedback`). If the check of an answer's code (`api_check`) found
 something, the page says under the answer what to correct. A details panel shows how an
 answer was made: its documentation sources, model version, token usage, latency, edge
-cache status and the same request as curl, Python and JavaScript. A 429 or 503 is shown with its
-`Retry-After` countdown and retried, and every other failure says what happened and what
+cache status and the same request as curl, Python and JavaScript. A 429 or 503 is shown
+with its `Retry-After` countdown and retried, and every other failure says what happened and what
 to do. The settings hold the API key (browser only), switch between the native
 `/generate` API and the OpenAI-compatible multi-turn `/v1/chat/completions`, and control
 temperature, length, streaming and retrieval. It has light and dark themes, keyboard
@@ -299,51 +295,28 @@ clear.
 
 <!-- scores:end -->
 
-When the release pull request (#53) was opened, the CI eval gate scored this model and
-the previous release, the TinyLlama fine-tune `v2026.11.13-2b04940`, in the same run, on
-the same GitHub-hosted runner and the 108 items the set had then: 0.6663 against 0.5463
-(all metrics are in the [model card](MODEL_CARD.md#results-deployed-model)). The set has
-274 items now, most of the new ones harder, and answers may be longer (384 tokens instead of
-256), so the table above does not compare with that.
-Most of the gain is in keyword recall: the new model names the API a question needs
-far more often than the TinyLlama fine-tune did, which had not improved on its own
-base model there. It is a larger model, so each answer takes longer. Its answers are
-still often wrong: live, it has described a header as a query parameter and
-over-complicated a 201 response, and code that parses can still be wrong (the
-[model card](MODEL_CARD.md#limitations-and-risks) has more). On the Kaggle GPU
-(`transformers`, fp16) the fine-tune scored 0.672 against 0.558 for the base
-Qwen2.5-Coder-1.5B-Instruct (+0.114), with the scorer of the training run. That
-scorer counted some valid code of the base model as broken: it did not always pair
-code fences (fixed in #47) and did not remove the indentation of code inside a list
-(fixed in 2.4.5). The current scorer gives the same base answers 0.576 and leaves the
-fine-tune at 0.672, so the gain is +0.096 (95% interval 0.051 to 0.141). In the CI
-eval gate (llama.cpp), the previous release scored 0.546 against 0.402 for the base
-TinyLlama (#33).
+The fine-tuning is worth +0.096 in the composite score (95% interval 0.051 to 0.141): the
+fine-tune reaches 0.672 and its base model, Qwen2.5-Coder-1.5B-Instruct, 0.576, on the same
+108 questions and the same GPU. It names more of the APIs that an answer needs (0.711 against
+0.622). The [model card](MODEL_CARD.md#evaluation) has every metric, the method, and
+typical mistakes.
 
-Retrieval was first measured on the base TinyLlama, on a laptop CPU
-(`eval/baseline-rag.json`, re-scored with the current scorer): keyword recall rose
-(+0.080) because the docs name the right APIs, but code validity fell (-0.128)
-because that 1.1B model copied code fragments it could not adapt, so the composite
-was flat (-0.007) and latency grew by about 60%. Production therefore keeps retrieval
-opt-in (`use_retrieval: true`).
-
-With the current model, retrieval does not help yet either. It answered 96 development
-questions (`data/fastapi_qa_dev.jsonl`, in neither the training nor the evaluation set) on
-the production backend. An answer is fully right if its code parses, uses no invented API,
-does not fail when it runs, and has every name the answer needs:
+Documentation in the prompt (`use_retrieval: true`) helps this model little, so it is off by
+default. The model answered 96 development questions (`data/fastapi_qa_dev.jsonl`, in neither
+the training nor the evaluation set) on the production backend. An answer is fully right if
+its code parses, uses no invented API, does not fail when it runs, and has every name the
+answer needs:
 
 | Context | Fully right | Against no documentation |
 | --- | --- | --- |
 | No documentation (the default) | 9 of 96 | |
-| Documentation, search and index until December 2026 | 3 of 96 | -0.062 (-0.125 to 0.000) |
-| Documentation, current search and index | 12 of 96 | +0.031 (-0.052 to +0.115) |
+| Documentation | 12 of 96 | +0.031 (-0.052 to +0.115) |
 | The right names, taken from the reference answer | 33 of 96 | +0.250 (+0.156 to +0.354) |
 
-The current search is better than the old one (+0.094, 0.031 to 0.167), but not proven to be
-better than none, and the live service needs 5 to 14 seconds longer to read such a prompt
-(five questions, 165 to 345 more tokens each).
-The last row is no result of the service. It shows what is to be gained: with the right
-names in the prompt the model gets far more answers right, though still only a third of them.
+A gain from documentation is not proven, and the live service needs 5 to 14 seconds longer to
+read such a prompt (five questions, 165 to 345 more tokens each). The last row is no result of
+the service. It shows what is to be gained: with the right names in the prompt the model gets
+far more answers right, though still only a third of them.
 
 Two ways to get there were tried and did not work. When an answer that used an invented API
 was written again with documentation, the invented API was usually gone, but only 2 of 19
@@ -396,17 +369,11 @@ drafts more pairs from the official docs with Claude, for human review.
 
 ### Capacity
 
-What has been measured is in
-[docs/audit/PERFORMANCE_BASELINE.md](docs/audit/PERFORMANCE_BASELINE.md), on the
-earlier TinyLlama model (the deployed Qwen model generates about 7.6 tokens/s on
-Cloud Run):
-
-- each instance runs one generation at a time;
-- a 32-token answer took about 3 s with TinyLlama;
-- with `maxScale: 2`, a burst that forces a cold scale-out can see some requests
-  refused with 429 and a retry hint (the live demo is capped at one instance).
-
-No supported-user figure is claimed without a load test. Capacity grows by:
+On Cloud Run each instance runs one generation at a time and lets three more requests wait.
+Further ones get a 429 with a retry hint. The live demo is capped at one instance. No
+supported-user figure is claimed without a load test;
+what has been measured is in
+[docs/audit/PERFORMANCE_BASELINE.md](docs/audit/PERFORMANCE_BASELINE.md). Capacity grows by:
 
 - raising `maxScale` (a cost decision);
 - adding the backup origins;

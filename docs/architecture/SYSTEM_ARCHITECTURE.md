@@ -15,7 +15,7 @@ the repository. Measured latency and throughput come from
 | [MODEL_PIPELINE.md](MODEL_PIPELINE.md) | Data, training, export, eval gates, release and rollback of weights |
 | [DECISIONS.md](DECISIONS.md) | Architecture decision records |
 
-Related: [docs/ARCHITECTURE.md](../ARCHITECTURE.md) (the original high-level design and
+Related: [docs/ARCHITECTURE.md](../ARCHITECTURE.md) (the high-level design and
 its scaling path), [docs/DEPLOYMENT.md](../DEPLOYMENT.md) (the setup runbook),
 [docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md) (what is live today),
 [README.md](../../README.md) (quickstart and API).
@@ -28,18 +28,16 @@ Run and the edge Worker from there.
 A FastAPI-specialised small language model served as an HTTP service with a native
 API (`POST /generate`) and an OpenAI-compatible API (`/v1/chat/completions`,
 `/v1/models`, `/v1/feedback`). The model is Qwen2.5-Coder-1.5B-Instruct with a
-LoRA fine-tune merged in, served as a quantized GGUF by llama.cpp on CPU.
-
-The deployed model is `v2026.11.14-72d6b37` (`"finetuned": true` in
-`model-release.json`), live since 2026-11-15 (#53). It replaced the first fine-tuned
-release, `v2026.11.13-2b04940`, a TinyLlama-1.1B-Chat fine-tune that resolved audit
-finding F-04 in #33. See [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
+LoRA fine-tune merged in, served as a quantized GGUF by llama.cpp on CPU. The deployed
+release is `v2026.11.14-72d6b37`, pinned in `model-release.json`; how a release is made
+is in [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
 
 ## Context diagram
 
-Dashed nodes and links are optional and not deployed. Solid nodes and links are live
-or in use, according to the implementation status (Upstash and Neon since
-2026-11-14; fine-tuned releases published to the Hub since #33).
+Dashed nodes and links are not in normal use: the backup origins are optional and not
+deployed, and the Hub is asked for the weights only if their copy in the GitHub release
+cannot be used. Everything else is live or in use, according to the
+[implementation status](../IMPLEMENTATION_STATUS.md).
 
 ```mermaid
 flowchart LR
@@ -159,9 +157,9 @@ flowchart LR
 | --- | --- | --- | --- |
 | Static UI | Cloudflare Workers Static Assets | None | Cloudflare |
 | Edge Worker | Cloudflare isolates | Per isolate: `LocalRateLimiter` counters and `CircuitBreaker` state. Lost when the isolate is recycled. | Cloudflare |
-| Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | One database, live since 2026-11-14 |
+| Shared edge state | Upstash Redis (optional) | Rate counters `rl:*`, cached answers `c:*`, verified-key markers `kv:*` | One database |
 | Origin | Cloud Run instance, 2 vCPU, 4 GiB | Read-only model weights and documentation index, auth TTL cache, admission counters, ids of the last 1,000 answers, metrics registry | Instances: `minScale 0`, `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) |
-| Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | One database, live since 2026-11-14; compute scales to zero |
+| Persistence | Neon Postgres (optional) | `api_keys`, `usage_events`, `feedback`, `doc_chunks` | One database; compute scales to zero |
 | Weights | Hugging Face Hub, copy in a GitHub release | GGUF at a pinned revision | Downloaded on cold start |
 
 The origin is stateless apart from caches, so capacity grows by adding instances or
@@ -186,18 +184,18 @@ generation.
 
 ## Measured performance and capacity
 
-From the audit's live baseline (single requests, Cloud Run, 2 vCPU, Q4_K_M, measured
-on TinyLlama; only the decode rate has a figure for the deployed Qwen model):
+Single requests to a warm Cloud Run instance (2 vCPU, Q4_K_M):
 
-| Measurement | Value |
-| --- | --- |
-| Decode throughput, one request | about 8 to 10 tokens/s on TinyLlama; about 7.6 tokens/s on the deployed Qwen model |
-| Streaming time to first token | 0.3 s (native SSE) to 1.1 s (OpenAI SDK) |
-| `POST /generate`, 64 tokens | 8.6 s first call, 6.3 s repeat |
+| Measurement | Value | Measured with |
+| --- | --- | --- |
+| Streaming time to first token | 1.5 s (1.0 to 5.6 s) | Median of ten live questions, 2026-12-29 |
+| Decode throughput, one request | 15 tokens/s (11 to 19) | The same questions |
+| One uncached answer | 7.7 s for 102 tokens (5.3 to 17.6 s) | The same questions |
+| Decode throughput, slower case | 7.6 tokens/s | Grafana, mean over an hour in November 2026 |
 
-No load test has been run. The audit's capacity statement applies: one generation
-per instance, at most `CLOUD_RUN_MAX_INSTANCES` instances (two when the audit was
-written, one on the live public demo), further requests queued up to `MAX_QUEUE` and
-then rejected with 429. No figure for supported users is claimed. Two one-off burst
-probes and what they showed about scale-out are recorded in
+Capacity follows from the configuration: one generation per instance, at most
+`CLOUD_RUN_MAX_INSTANCES` instances (one on the live public demo), further requests
+queued up to `MAX_QUEUE` and then rejected with 429. No load test has been run, so no
+figure for supported users is claimed. Two one-off burst probes and what they showed
+about scale-out are recorded in
 [docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).

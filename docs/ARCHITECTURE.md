@@ -32,8 +32,7 @@ designed, is in [IMPLEMENTATION_STATUS.md](IMPLEMENTATION_STATUS.md).
 **Non-goals**
 
 - High-throughput multi-tenant inference on free hardware. One CPU replica produces
-  roughly 7-15 tokens/s (about 7.6 measured for the deployed Qwen model on a 2-vCPU
-  Cloud Run instance; see
+  8 to 15 tokens/s (the deployed Qwen model on a 2-vCPU Cloud Run instance; see
   [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)); capacity grows with
   replicas or a GPU server ([Scaling path](#scaling-path)), not inside this process.
 - General-purpose chat. The service answers FastAPI questions with one system
@@ -156,9 +155,10 @@ sequenceDiagram
 ```
 
 Streaming responses (`stream: true`) are passed through unbuffered, and a complete one
-is copied into the cache on the way. If the client disconnects, a cancellation event stops the engine at the
-next token and the slot is released, for streamed and non-streaming requests alike.
-On Cloud Run that needs HTTP/2 to the container
+is copied into the cache on the way. If the client disconnects, a cancellation event
+stops the engine at the next token and the slot is released, for streamed and
+non-streaming requests alike. This is why Cloud Run talks HTTP/2 to the container: over
+HTTP/1.1 it does not report a disconnect
 ([architecture/DECISIONS.md](architecture/DECISIONS.md), ADR-009).
 
 ## Back-pressure and concurrency

@@ -94,8 +94,8 @@ sequenceDiagram
 An origin response of 429, 502, 503 or 504 is retried on the next origin when one
 exists. The last origin's response, whatever its status, is returned to the client,
 rewritten into the edge's JSON error shape only if it is a non-JSON platform error.
-Today `ORIGINS` lists only Cloud Run (audit F-11), so origin 429 and 503 responses
-reach the client directly.
+`ORIGINS` lists only Cloud Run (audit F-11), so origin 429 and 503 responses reach the
+client directly.
 
 ## Edge steps
 
@@ -117,16 +117,15 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 12. Platform errors | If the response that survives failover is a 429, 502, 503 or 504 without a JSON content type, it came from the platform in front of the origin (for example Cloud Run's front end while a new instance starts), not from the app. The Worker discards the body and answers the same status in its JSON shape: type `overloaded` for 429, `upstream_unavailable` otherwise, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized: true`. The app's own 429 and 503 are JSON and pass through unchanged. | `index.ts` (`PLATFORM_RETRY_AFTER_SECONDS`) |
 | 13. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
 
-Upstash is configured on the deployed Worker (since 2026-11-14), so limits are shared
-and deterministic requests can be cache hits. If Upstash fails, a request is
-`X-Cache: BYPASS` and rate limiting runs in the per-isolate fallback; see
+Upstash is configured on the deployed Worker, so limits are shared and deterministic
+requests can be cache hits. If Upstash fails, a request is `X-Cache: BYPASS` and rate
+limiting runs in the per-isolate fallback; see
 [DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md#live-versus-configured).
 
 ## Origin steps
 
-Middleware order was confirmed by building the app and reading
-`app.user_middleware`: the `request_context` HTTP middleware is outermost, then
-`BodySizeLimitMiddleware`, then `CORSMiddleware`.
+The middleware runs in this order, outermost first: the `request_context` HTTP
+middleware, `BodySizeLimitMiddleware`, `CORSMiddleware` (`api.py` `_add_middleware`).
 
 | Step | Behaviour | Code |
 | --- | --- | --- |
@@ -235,17 +234,17 @@ edge, clients receive those as the normalised edge errors in the table above.
 
 These budgets interact. For a non-streaming request the origin sends headers only
 after generation finishes, so queue wait plus generation must fit inside the edge's
-timeout. The deployed values keep that invariant: 60 s of queue plus 60 s of
-generation is 120 s, under the edge's 150 s, so the origin always answers first. A
-long answer ends at `MAX_NEW_TOKENS_LIMIT` (384 tokens, about 50 s at the measured 7.6
-tokens/s), and a slower one at 60 s of generation. Both are returned with `finish_reason`
+timeout: `QUEUE_TIMEOUT_S + GENERATION_TIMEOUT_S < ORIGIN_TIMEOUT_MS`. Whoever changes
+one of the three must keep that true. With the deployed values, 60 s of queue plus 60 s
+of generation is 120 s, under the edge's 150 s, so the origin always answers first. A
+long answer ends at `MAX_NEW_TOKENS_LIMIT` (384 tokens, about 50 s at 7.6
+tokens/s, the slowest hour measured), and a slower one at 60 s of generation. Both are returned with `finish_reason`
 `length`, rather than lost behind a 504.
 
 A disconnect that reaches the app stops the generation, streaming or not.
 `service.complete` and `service.stream` both watch the connection
 (`api._client_gone`) and set the engine's cancel event; the answer is recorded with
-`finish_reason` `cancelled` (#26, #38). Three things had to be true for that to work
-on the live path, and after #37 none was:
+`finish_reason` `cancelled`. On the live path the disconnect gets there in three steps:
 
 - **The edge passes the disconnect on.** The Worker aborts its origin request when
   the incoming request's `signal` aborts, and logs `client_gone` with status 499.
@@ -259,8 +258,8 @@ on the live path, and after #37 none was:
   engine's generator and releases the slot if the stream has not ended one second
   after the disconnect.
 
-Measured after #37, a request sent behind an abandoned one waited 59.8 s
-(non-streaming) and 58.4 s (streamed); after #38 it was answered in 1.3 s and
-2.2 s. Changing
-any of the three values must preserve
-`QUEUE_TIMEOUT_S + GENERATION_TIMEOUT_S < ORIGIN_TIMEOUT_MS`.
+A request sent right behind an abandoned one is then answered in 1.3 s (non-streaming)
+or 2.2 s (streamed), measured on the live service on 2026-11-14 with a TinyLlama model.
+Without these steps it waits until the abandoned generation has ended: 59.8 s and 58.4 s,
+measured the same day. `scripts/check_abandoned_request.sh` repeats the non-streaming
+measurement.

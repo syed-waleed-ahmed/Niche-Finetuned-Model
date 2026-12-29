@@ -76,6 +76,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
 - The documents, their diagrams and the picture of the web UI show the service as it is now: the
   scope check, the API check, the stricter release gate, and the states of the audit's findings.
+  Each reads as one flow; what former versions did is in this file, the audits and the model
+  card's section on previous releases. The performance baseline has the speed of the deployed
+  model.
 - The README gives the time that documentation adds to a live answer as 5 to 14 seconds, measured
   again after the fix of the late start below.
 - The scores of the deployed model in the README and the model card are generated from

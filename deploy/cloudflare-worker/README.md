@@ -1,8 +1,8 @@
 # fastapi-assistant-edge (Cloudflare Worker)
 
 Edge layer in front of the FastAPI inference service. Each origin replica runs a
-1.5B model on CPU, so an uncached answer takes many seconds: two live answers took
-14.2 s (104 tokens) and 26.3 s (192 tokens). The Worker:
+1.5B model on CPU, so an uncached answer takes many seconds: 5 to 18 s for ten live
+questions. The Worker:
 
 - **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute
   window;

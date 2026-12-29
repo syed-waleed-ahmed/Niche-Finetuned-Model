@@ -17,6 +17,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Added
 
+- Every answer with Python code comes with `api_check`, on both APIs: names, arguments and
+  attributes that do not exist in the installed libraries, with similar ones that do,
+  forgotten imports, and code that does not parse. The code is not run, and nothing is said
+  about an answer without a finding, because it can still be wrong. `ANSWER_CHECK=false`
+  turns it off. New metrics: `assistant_answer_checks_total`, `assistant_answer_problems_total`.
 - 96 development questions (`data/fastapi_qa_dev.jsonl`) to choose settings with, so that the
   evaluation set is only used to judge. `data validate` checks that they overlap with neither
   the training nor the evaluation set. Retrieval was measured on them with the current model

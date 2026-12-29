@@ -297,5 +297,12 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
   variants they made the answers worse (6 to 11 of 96 fully right; code that parses, exists
   and does not fail in 35% to 47% of the answers, against 59% without any): the model copies
   every line it is shown, also the ones that do not belong to the question.
+- **Tell the reader what is wrong; do not rewrite the answer.** The API check found
+  something in 19 of the 96 answers to the development questions. Written again with
+  documentation, 12 of the 19 had nothing left that the checks could find, but only 2 had
+  every name the question needs and 7 had none: the model copies valid code that does not fit
+  the question, and the mistake can no longer be seen. So the response names the problem and
+  the similar names that exist (`api_check`). A clean check is not shown as a success either:
+  of 57 answers without a finding, 9 were fully right.
 - **App factory with injected engine/store/retriever.** The full HTTP surface is
   tested without a model, database, or network.

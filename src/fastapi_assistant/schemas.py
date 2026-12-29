@@ -81,6 +81,32 @@ class Source(_Model):
     score: float
 
 
+class ApiProblem(_Model):
+    kind: str = Field(
+        description=(
+            "unknown_name, unknown_argument, unknown_attribute, wrong_call, missing_import or "
+            "invalid_code. More may be added."
+        )
+    )
+    message: str = Field(examples=["FastAPI() has no argument 'max_request_size'"])
+    similar: list[str] = Field(
+        default_factory=list, description="Names that do exist, the most alike first."
+    )
+    fix: str | None = Field(
+        default=None, description="The right import, where only one can be meant."
+    )
+
+
+class ApiCheck(_Model):
+    """What a check of the code against the installed libraries found, without running it.
+
+    An empty list does not mean that the answer is right.
+    """
+
+    fastapi_version: str = Field(description="The version the code was compared with.")
+    problems: list[ApiProblem]
+
+
 class GenerateResponse(_Model):
     """Response payload for POST /generate."""
 
@@ -95,6 +121,9 @@ class GenerateResponse(_Model):
     usage: Usage
     sources: list[Source] = Field(
         default_factory=list, description="The documentation passages in the prompt."
+    )
+    api_check: ApiCheck | None = Field(
+        default=None, description="Null if the answer has no Python code or was not checked."
     )
     request_id: str
 
@@ -257,6 +286,9 @@ class ChatCompletionResponse(_Model):
     model: str
     choices: list[ChatChoice]
     usage: Usage
+    api_check: ApiCheck | None = Field(
+        default=None, description="As in /generate; not part of the OpenAI API."
+    )
 
 
 class ModelCard(_Model):

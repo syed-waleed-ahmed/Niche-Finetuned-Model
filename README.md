@@ -225,7 +225,7 @@ Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 
 `web/` is the assistant in the browser: a React + TypeScript app served by the edge
 Worker as static assets on the same hostname as the API (so no CORS, no extra host,
-no cost). Several chats are kept in the browser only, and can be searched, renamed,
+no cost). Several chats are kept in the browser, and can be searched, renamed,
 exported as Markdown and deleted. Answers stream token by token; the last question can
 be edited or its answer regenerated without losing the earlier version, and answers can
 be rated (`POST /v1/feedback`). If the check of an answer's code (`api_check`) found

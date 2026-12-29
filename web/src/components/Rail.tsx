@@ -178,7 +178,7 @@ export function Rail({
       <div className="rail__foot">
         <p className={`rail__note ${saving ? "" : "rail__note--warn"}`}>
           {saving
-            ? "Chats are stored only in this browser."
+            ? "Your chats are saved in this browser, not in an account."
             : "This browser does not store chats. They are lost when the page closes."}
         </p>
         <nav className="rail__links" aria-label="Project links">

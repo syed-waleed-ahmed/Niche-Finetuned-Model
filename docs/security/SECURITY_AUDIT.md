@@ -76,7 +76,7 @@ personal data.
 | Deploy authority: GitHub `main`, the Release workflow, and the deployer service account | Changes code, the model and secrets in production |
 | Model integrity | The weights decide every answer; a substituted GGUF is code running inside llama.cpp's parser |
 | Availability and the billing account | Compute is shared by all users and costs money beyond free tiers |
-| User inputs and outputs | Questions, answers and feedback comments. No transcripts are kept by default (`STORE_TRANSCRIPTS=false`), but the answer to a cacheable request stays in the edge cache for up to 24 hours, and a `/generate` answer repeats its question. Feedback comments are stored in Postgres and never logged. |
+| User inputs and outputs | Questions, answers and feedback comments. No transcripts are kept by default (`STORE_TRANSCRIPTS=false`), but the answer to a cacheable request stays in the edge cache for up to 24 hours, and a `/generate` answer that is not streamed repeats its question. Feedback comments are stored in Postgres and never logged. |
 
 ## Trust boundaries
 
@@ -192,7 +192,7 @@ marked "edge" are enforced by the Worker.
 | I3 | Probe responses reveal backend and model version | Accepted (F-16): low sensitivity, useful for monitoring | **Low** |
 | I4 | Infrastructure headers | The edge strips `x-cloud-trace-context`, `server`, `via` and `alt-svc` (F-07, edge) | **Low** |
 | I5 | Theft of the API key from the browser | The key is held in `localStorage`. CSP is `script-src 'self'` with no inline scripts. `react-markdown` renders no raw HTML. `frame-ancestors 'none'` and `X-Frame-Options: DENY`. | **Low.** Any script execution in the page (an XSS bug, a malicious browser extension) can read the key. `connect-src https:` is deliberately broad, so the Settings page can target other deployments, which means the CSP would not stop exfiltration once a script runs. |
-| I6 | Exposure of user content | Transcripts are not stored by default. Sentry is not connected; the code sets `send_default_pii=False` for it. | **Low.** Feedback comments (up to 2,000 characters) are stored in Postgres. Without a database, only the rating and the comment length are logged (O-7, fixed). The answer to a cacheable request stays in Upstash for up to 24 hours (`CACHE_TTL_SECONDS`), for `/generate` together with the question. |
+| I6 | Exposure of user content | Transcripts are not stored by default. Sentry is not connected; the code sets `send_default_pii=False` for it. | **Low.** Feedback comments (up to 2,000 characters) are stored in Postgres. Without a database, only the rating and the comment length are logged (O-7, fixed). The answer to a cacheable request stays in Upstash for up to 24 hours (`CACHE_TTL_SECONDS`), for `/generate` without streaming together with the question. |
 | I7 | Metrics leakage | `/metrics` is 404 at the edge and needs a bearer token, compared in constant time, at the origin | **Low** |
 
 ### Denial of service (including cost)

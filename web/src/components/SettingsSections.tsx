@@ -208,8 +208,9 @@ export function ChatSettings({
           </p>
         ) : null}
         <p className="field__help">
-          The server receives each question to answer it. It keeps the texts only if its operator has turned
-          transcripts on.
+          The server receives each question to answer it. It can keep the answer in a cache, for a day by default,
+          to give it again at once; without streaming, the question is kept with it. It keeps texts longer only
+          if its operator has turned transcripts on.
         </p>
       </div>
       <div className="field">

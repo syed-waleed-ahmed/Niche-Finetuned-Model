@@ -8,13 +8,9 @@ concurrency:
   group: retrieval-experiment
   cancel-in-progress: true
 jobs:
-  during:
+  first-token:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
-    strategy:
-      fail-fast: false
-      matrix:
-        ref: [d8b2fdb, 193c8b1]
     env:
       RAG_INDEX_DIR: /tmp/rag/index
       EMBEDDING_CACHE_DIR: /tmp/rag/model
@@ -33,19 +29,33 @@ jobs:
           key: hf-${{ hashFiles('model-release.json') }}
           restore-keys: hf-
       - run: |
-          cp exp/during_client.py /tmp/client.py
-          git checkout -q ${{ matrix.ref }}
+          cp exp/first_token.py /tmp/client.py
+          git checkout -q 193c8b1
           pins=()
           for name in llama-cpp-python fastembed onnxruntime hypercorn h2 anyio fastapi starlette pydantic pydantic-settings httpx uvicorn; do
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
           done
           pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - name: Serve on two of the four cores, as on Cloud Run, and ask from the others
+      - name: Old and new, with two cores and with a quota of two of four
         run: |
+          nproc; grep -m1 "model name" /proc/cpuinfo
           set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
-          export HTTP_SERVER=hypercorn API_KEY=ci API_PORT=8080 LLAMACPP_N_THREADS=2 MAX_QUEUE=3 QUEUE_TIMEOUT_S=60 GENERATION_TIMEOUT_S=60 WARMUP_ON_STARTUP=true
-          taskset -c 0,1 fastapi-assistant serve > /tmp/server.log 2>&1 &
-          for i in $(seq 1 60); do curl -fsS localhost:8080/ready > /dev/null 2>&1 && break; sleep 3; done
-          curl -fsS localhost:8080/ready; echo
-          taskset -c 2,3 python /tmp/client.py || { tail -30 /tmp/server.log; exit 1; }
+          export HTTP_SERVER=hypercorn API_KEY=ci API_PORT=8080 LLAMACPP_N_THREADS=2 WARMUP_ON_STARTUP=true
+          try() {  # label, prefix of the server
+            sudo -E env "PATH=$PATH" $2 "$(command -v fastapi-assistant)" serve > /tmp/server.log 2>&1 &
+            for i in $(seq 1 60); do curl -fsS localhost:8080/ready > /dev/null 2>&1 && break; sleep 2; done
+            python /tmp/client.py "$1" || tail -20 /tmp/server.log
+            sudo pkill -f "fastapi-assistant serve"; sleep 3
+          }
+          two="taskset -c 0,1"; quota="systemd-run --quiet --scope -p CPUQuota=200% -E HOME=$HOME"
+          for round in 1 2; do
+            OFF_TOPIC_BELOW=0 try "two cores, no embedding" "$two"
+            try "two cores, embedding" "$two"
+            OFF_TOPIC_BELOW=0 try "quota, no embedding" "$quota"
+            try "quota, embedding" "$quota"
+            sed -i 's/TextEmbedding(model_name=model_name, /TextEmbedding(model_name=model_name, threads=1, /' src/fastapi_assistant/retrieval.py; git diff --stat
+            try "two cores, embedding on one thread" "$two"
+            try "quota, embedding on one thread" "$quota"
+            git checkout -q src
+          done

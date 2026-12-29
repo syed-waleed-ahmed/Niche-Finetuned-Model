@@ -54,4 +54,4 @@ jobs:
           done
           pip install -q -e . "${pins[@]}"
       - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
-      - run: python exp/run_rows.py exp/rows/new.jsonl
+      - run: python exp/run_rows.py exp/rows/new.jsonl exp/rows/checks.jsonl

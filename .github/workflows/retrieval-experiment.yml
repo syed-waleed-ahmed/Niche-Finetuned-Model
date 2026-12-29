@@ -11,6 +11,10 @@ jobs:
   first-token:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
     env:
       RAG_INDEX_DIR: /tmp/rag/index
       EMBEDDING_CACHE_DIR: /tmp/rag/model
@@ -30,29 +34,11 @@ jobs:
           restore-keys: hf-
       - run: |
           mkdir /tmp/exp; cp exp/*.py /tmp/exp/
-          git checkout -q 193c8b1
+          git checkout -q origin/fix/embedding-threads
           pins=()
           for name in llama-cpp-python fastembed onnxruntime hypercorn h2 anyio fastapi starlette pydantic pydantic-settings httpx uvicorn; do
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
           done
           pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - name: Threads that stay busy after an embedding, and the first token
-        run: |
-          nproc; grep -m1 "model name" /proc/cpuinfo
-          set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
-          export HTTP_SERVER=hypercorn API_KEY=ci API_PORT=8080 LLAMACPP_N_THREADS=2 WARMUP_ON_STARTUP=true
-          two="taskset -c 0,1"; py="$(command -v python)"
-          try() {  # label, script
-            $two $2 > /tmp/server.log 2>&1 & pid=$!
-            for i in $(seq 1 60); do curl -fsS localhost:8080/ready > /dev/null 2>&1 && break; sleep 2; done
-            python /tmp/exp/first_token.py "$1" || tail -20 /tmp/server.log
-            kill $pid; wait $pid || true
-          }
-          for ref in 193c8b1 origin/fix/embedding-threads 193c8b1 origin/fix/embedding-threads; do
-            git checkout -q $ref
-            name=before; [ $ref = 193c8b1 ] || name=after
-            LABEL="$name" $two $py /tmp/exp/busy.py
-            try "$name" "$(command -v fastapi-assistant) serve"
-            try "$name, spin of 4.5 s" "$py /tmp/exp/serve_long_spin.py"
-          done
+      - run: python /tmp/exp/threads_scope.py 2>&1 | grep -v onnxruntime:Default

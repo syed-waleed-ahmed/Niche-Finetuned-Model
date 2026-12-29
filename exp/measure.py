@@ -32,14 +32,19 @@ def report(name, ctx):
     d = cov - base; rng = np.random.default_rng(0); b = [d[rng.integers(0, len(d), len(d))].mean() for _ in range(2000)]
     print(f"{name:46} cover {cov.mean():.3f} (halves {h[0]:.3f} {h[1]:.3f}) change {d.mean():+.3f} ({np.quantile(b,.025):+.3f} to {np.quantile(b,.975):+.3f})  chars {np.mean([len(c) for c in ctx]):5.0f}", flush=True)
 def go(entries, k, chars): r._api_entries = entries; return [format_context(r.retrieve(x["q"], k), chars)[0] for x in items]
-merge = R._merge
-R._merge = lambda a, b: a + [x for x in b if x not in a]; report("meaning only, 3 passages, 1500", go(0, 3, 1500))
-R._merge = lambda a, b: b + [x for x in a if x not in b]; report("words only, 3 passages, 1500", go(0, 3, 1500))
-R._merge = merge
-for e, k, c in [(0,3,1500),(0,3,2400),(6,0,1500),(8,0,1500),(10,0,1500),(14,0,1500),(8,1,1000),(8,1,1500),(8,1,2000),(8,2,2000),(8,3,3000),(10,1,1500)]:
-    report(f"{e} entries, {k} passages, {c} chars", go(e, k, c))
-for depth in (10, 20, 50):
-    type(r._corpus.api).DEPTH = depth; report(f"8 entries from the best {depth}", go(8, 0, 1500))
+train = items
+dev = [json.loads(l) for l in open("exp/fastapi_qa_dev.jsonl")]
+dev = [dict(q=d["instruction"], need={n.strip("(=.:}") for n in d["must_include"]}, half=i % 2) for i, d in enumerate(dev)]
+for label, items in (("TRAINING", train), ("DEVELOPMENT", dev)):
+    base = None; print(label, len(items))
+    for e, k, c in [(0,3,1500),(6,0,1500),(8,0,1500),(10,0,1500),(14,0,1500),(8,1,1000),(8,1,1500),(8,2,2000)]:
+        report(f"{e} entries, {k} passages, {c} chars", go(e, k, c))
+    ctx = go(8, 1, 1500)
+    if label == "DEVELOPMENT":
+        for x, c in zip(items, ctx): print("  ", {n: has(n, c) for n in x["need"]}, x["q"][:90])
+items = train
+low = sorted((float((r._embeddings @ emb.embed_query(x["q"])).max()), x["q"]) for x in load(Path("."))[0] + dev)[:14]
+for v, q in low: print(f"  low {v:.3f} {q[:140]}")
 # the threshold: questions about FastAPI (training rows) against questions from elsewhere
 OFF = [l.strip() for l in open("exp/off_topic.txt") if l.strip()]
 sim = lambda q: float((r._embeddings @ emb.embed_query(q)).max())

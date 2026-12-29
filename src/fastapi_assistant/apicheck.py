@@ -58,12 +58,7 @@ def check_code(blocks: Sequence[str]) -> ApiCheck:
     Blocks that do not parse are skipped. Not for use in several threads at once, because
     it silences the deprecation warnings that looking up old names can cause.
     """
-    trees = []
-    for block in blocks:
-        try:
-            trees.append(ast.parse(block))
-        except (SyntaxError, ValueError, RecursionError):
-            continue
+    trees = _parse(blocks)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
@@ -87,23 +82,30 @@ class ApiUse:
     code: str = ""
 
 
-def api_uses(blocks: Sequence[str]) -> list[ApiUse]:
+def api_uses(blocks: Sequence[str], setup: Sequence[str] = ()) -> list[ApiUse]:
     """What the Python code blocks of one text use of the checked libraries, in order.
 
-    Names that the installed version does not have are left out.
+    ``setup`` is code that explains the names in ``blocks``, such as the imports at the top
+    of a file. What it uses itself does not count. Names that the installed version does not
+    have are left out.
     """
+    trees = _parse(blocks)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            return _Checker([*_parse(setup), *trees]).uses(trees)
+        except RecursionError:
+            return []
+
+
+def _parse(blocks: Sequence[str]) -> list[ast.Module]:
     trees = []
     for block in blocks:
         try:
             trees.append(ast.parse(block))
         except (SyntaxError, ValueError, RecursionError):
             continue
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            return _Checker(trees).uses()
-        except RecursionError:
-            return []
+    return trees
 
 
 # -- what the libraries contain -------------------------------------------------------
@@ -300,7 +302,7 @@ class _Checker:
                 self._check_call(node)
         return list(self.problems)
 
-    def uses(self) -> list[ApiUse]:
+    def uses(self, trees: Sequence[ast.Module]) -> list[ApiUse]:
         paths: dict[int, str] = {}  # what the code imports -> from where
         for node in self.nodes:
             self._bind(node)
@@ -317,7 +319,7 @@ class _Checker:
             for decorator in node.decorator_list
         }
         found: dict[ApiUse, None] = {}
-        for node in self.nodes:
+        for node in (node for tree in trees for node in ast.walk(tree)):
             if isinstance(node, ast.Call):
                 callee = self._resolve(node.func)
                 code = ("@" if id(node) in decorators else "") + ast.unparse(node)

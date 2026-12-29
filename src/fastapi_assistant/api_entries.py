@@ -15,10 +15,13 @@ import ast
 import importlib
 import math
 from collections import Counter, defaultdict
-from collections.abc import Iterable, Sequence
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import replace
+from typing import Any
 
 from .apicheck import ApiUse, api_uses
 from .code_blocks import extract_code_blocks
+from .docs_corpus import DocChunk
 
 # A longer call is an example of its own, not a reminder of how the call looks.
 MAX_CALL_CHARS = 200
@@ -26,17 +29,59 @@ MAX_CALL_CHARS = 200
 COMMON = 0.25
 
 
-def uses_in(text: str) -> list[ApiUse]:
-    """What the code in a passage uses, without what is deprecated."""
-    return [use for use in api_uses(extract_code_blocks(text)) if not _deprecated(use)]
+def uses_in(chunks: Mapping[int, DocChunk]) -> dict[int, list[ApiUse]]:
+    """What the code in every passage uses, without what is deprecated.
+
+    A long example is spread over several passages and only the first has the imports, so
+    those of the whole page explain the names in each of them.
+    """
+    code = {key: extract_code_blocks(chunk.text) for key, chunk in chunks.items()}
+    setup: dict[str, dict[str, None]] = {}
+    for key, chunk in chunks.items():
+        for block in code[key]:
+            setup.setdefault(chunk.url, {}).update(dict.fromkeys(_setup(block)))
+    uses = {key: api_uses(code[key], [*setup.get(chunk.url, ())]) for key, chunk in chunks.items()}
+    # One thing can be imported from several places, and the docs do: WebSocket is in fastapi
+    # and in fastapi.websockets. The place used most stands for all.
+    places: dict[int, Counter[str]] = defaultdict(Counter)
+    for found in uses.values():
+        for use in found:
+            places[id(_target(use.name))][use.name] += 1
+    return {
+        key: [
+            replace(use, name=places[id(_target(use.name))].most_common(1)[0][0])
+            for use in found
+            if not _left_out(use)
+        ]
+        for key, found in uses.items()
+    }
 
 
-def _deprecated(use: ApiUse) -> bool:
-    module, _, name = use.name.rpartition(".")
-    target = getattr(importlib.import_module(module), name)
+def _setup(block: str) -> list[str]:
+    """The imports of an example and lines such as ``app = FastAPI()``."""
+    try:
+        tree = ast.parse(block)
+    except SyntaxError:
+        return []
+    return [
+        ast.unparse(node)
+        for node in tree.body
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+        or (isinstance(node, ast.Assign) and isinstance(node.value, ast.Call))
+    ]
+
+
+def _target(path: str) -> Any:
+    module, _, name = path.rpartition(".")
+    return getattr(importlib.import_module(module), name)
+
+
+def _left_out(use: ApiUse) -> bool:
+    """What is deprecated, and the old API that the migration guide shows."""
+    target = _target(use.name)
     if use.method:
         target = getattr(target, use.method)
-    return hasattr(target, "__deprecated__")
+    return hasattr(target, "__deprecated__") or use.name.startswith("pydantic.v1.")
 
 
 def _keywords(call: str) -> int:

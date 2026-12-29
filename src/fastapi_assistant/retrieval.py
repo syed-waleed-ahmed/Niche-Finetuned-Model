@@ -232,7 +232,7 @@ class PgVectorRetriever(HybridRetriever):
                 (self._version,),
             ).fetchall()
         chunks = {r[0]: DocChunk(url=r[1], heading=r[2], text=r[3]) for r in rows}
-        self._corpus = _Corpus(chunks, {key: uses_in(c.text) for key, c in chunks.items()})
+        self._corpus = _Corpus(chunks, uses_in(chunks))
 
     def retrieve(self, query: str, k: int) -> list[Passage]:
         if not self._opened:
@@ -310,9 +310,8 @@ def build_local_index(
         for chunk in chunks:
             fh.write(json.dumps(asdict(chunk), ensure_ascii=False) + "\n")
     with (out_dir / "api_uses.jsonl").open("w", encoding="utf-8") as fh:
-        for chunk in chunks:
-            uses = [astuple(use) for use in uses_in(chunk.text)]
-            fh.write(json.dumps(uses, ensure_ascii=False) + "\n")
+        for uses in uses_in(dict(enumerate(chunks))).values():
+            fh.write(json.dumps([astuple(use) for use in uses], ensure_ascii=False) + "\n")
     (out_dir / "meta.json").write_text(
         json.dumps({**meta, "dim": embedder.dim, "count": len(chunks)}, indent=2), encoding="utf-8"
     )

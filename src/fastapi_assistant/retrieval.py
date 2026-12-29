@@ -14,21 +14,18 @@ merged. Two interchangeable index backends:
 
 from __future__ import annotations
 
-import importlib.metadata
 import json
 import logging
 from abc import ABC, abstractmethod
 from collections import Counter
-from dataclasses import asdict, astuple, dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Protocol
 
 import numpy as np
 
-from .api_entries import ApiEntries, uses_in
-from .apicheck import ApiUse
 from .config import Settings
-from .docs_corpus import DOCS_BASE_URL, DocChunk, is_code, split_blocks
+from .docs_corpus import DocChunk, is_code, split_blocks
 from .keyword_search import KeywordIndex
 
 log = logging.getLogger(__name__)
@@ -104,11 +101,10 @@ def _merge(*rankings: list[int]) -> list[int]:
 
 
 class _Corpus:
-    """The passages of an index by their key, an integer, and what is made of their texts."""
+    """The passages of an index by their key, an integer, and the search by words in them."""
 
-    def __init__(self, chunks: dict[int, DocChunk], uses: dict[int, list[ApiUse]]) -> None:
+    def __init__(self, chunks: dict[int, DocChunk]) -> None:
         self.chunks = chunks
-        self.api = ApiEntries(uses)
         self._keys = list(chunks)
         self._keywords = KeywordIndex([_text(chunk) for chunk in chunks.values()])
 
@@ -129,11 +125,10 @@ class HybridRetriever(ABC):
     # How many passages of each ranking are merged.
     DEPTH = 50
 
-    def __init__(self, embedder: Embedder, min_score: float, api_entries: int) -> None:
+    def __init__(self, embedder: Embedder, min_score: float) -> None:
         self._embedder = embedder
         self._min_score = min_score
-        self._api_entries = api_entries
-        self._corpus = _Corpus({}, {})
+        self._corpus = _Corpus({})
 
     @abstractmethod
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
@@ -146,25 +141,13 @@ class HybridRetriever(ABC):
         if not similarity.keys() <= corpus.chunks.keys():
             raise _IndexChangedError
         by_meaning = sorted(similarity, key=lambda key: -similarity[key])[: self.DEPTH]
-        # Words alone do not make a question one about FastAPI: "What is a good response to
-        # an apology?" has "response" in it.
+        # Only the meaning tells whether the question is about FastAPI at all: "What is a good
+        # response to an apology?" has a word of it.
         if not by_meaning or similarity[by_meaning[0]] < self._min_score:
             return []
-        ranking = _merge(by_meaning, by_words)
         passages: list[Passage] = []
-        if api := corpus.api.render(ranking, self._api_entries):
-            version = importlib.metadata.version("fastapi")
-            passages.append(
-                Passage(
-                    url=f"{DOCS_BASE_URL}reference/",
-                    heading=f"Imports and calls in FastAPI {version}",
-                    text=f"```python\n{api}\n```",
-                    score=similarity[by_meaning[0]],
-                )
-            )
-            k += 1
         code: set[str] = set()
-        for key in ranking:
+        for key in _merge(by_meaning, by_words):
             if len(passages) == k:
                 break
             chunk = corpus.chunks[key]
@@ -182,10 +165,8 @@ class HybridRetriever(ABC):
 class LocalIndexRetriever(HybridRetriever):
     """An index in files, held in memory (fine to ~100k chunks)."""
 
-    def __init__(
-        self, index_dir: Path, embedder: Embedder, min_score: float = 0.0, api_entries: int = 0
-    ) -> None:
-        super().__init__(embedder, min_score, api_entries)
+    def __init__(self, index_dir: Path, embedder: Embedder, min_score: float = 0.0) -> None:
+        super().__init__(embedder, min_score)
         meta = json.loads((index_dir / "meta.json").read_text(encoding="utf-8"))
         self._embeddings = np.load(index_dir / "embeddings.npy")
         with (index_dir / "chunks.jsonl").open(encoding="utf-8") as fh:
@@ -197,9 +178,7 @@ class LocalIndexRetriever(HybridRetriever):
                 f"RAG index dim {meta.get('dim')} does not match embedder dim {embedder.dim}"
             )
         self.meta = meta
-        with (index_dir / "api_uses.jsonl").open(encoding="utf-8") as fh:
-            uses = [[ApiUse(*use) for use in json.loads(line)] for line in fh]
-        self._corpus = _Corpus(dict(enumerate(chunks)), dict(enumerate(uses)))
+        self._corpus = _Corpus(dict(enumerate(chunks)))
 
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
         return dict(enumerate((self._embeddings @ vector).tolist()))
@@ -210,16 +189,11 @@ class PgVectorRetriever(HybridRetriever):
     the words are searched here, over a copy of the texts from the first question on."""
 
     def __init__(
-        self,
-        database_url: str,
-        embedder: Embedder,
-        index_version: str,
-        min_score: float = 0.0,
-        api_entries: int = 0,
+        self, database_url: str, embedder: Embedder, index_version: str, min_score: float = 0.0
     ) -> None:
         from psycopg_pool import ConnectionPool
 
-        super().__init__(embedder, min_score, api_entries)
+        super().__init__(embedder, min_score)
         self._pool = ConnectionPool(database_url, min_size=0, max_size=2, open=False)
         self._opened = False
         self._version = index_version
@@ -231,8 +205,7 @@ class PgVectorRetriever(HybridRetriever):
                 " WHERE index_version = %s ORDER BY id",
                 (self._version,),
             ).fetchall()
-        chunks = {r[0]: DocChunk(url=r[1], heading=r[2], text=r[3]) for r in rows}
-        self._corpus = _Corpus(chunks, uses_in(chunks))
+        self._corpus = _Corpus({r[0]: DocChunk(url=r[1], heading=r[2], text=r[3]) for r in rows})
 
     def retrieve(self, query: str, k: int) -> list[Passage]:
         if not self._opened:
@@ -309,9 +282,6 @@ def build_local_index(
     with (out_dir / "chunks.jsonl").open("w", encoding="utf-8") as fh:
         for chunk in chunks:
             fh.write(json.dumps(asdict(chunk), ensure_ascii=False) + "\n")
-    with (out_dir / "api_uses.jsonl").open("w", encoding="utf-8") as fh:
-        for uses in uses_in(dict(enumerate(chunks))).values():
-            fh.write(json.dumps([astuple(use) for use in uses], ensure_ascii=False) + "\n")
     (out_dir / "meta.json").write_text(
         json.dumps({**meta, "dim": embedder.dim, "count": len(chunks)}, indent=2), encoding="utf-8"
     )
@@ -355,12 +325,6 @@ def create_retriever(settings: Settings, embedder: Embedder | None = None) -> Re
         if not settings.database_url:
             raise ValueError("RAG_BACKEND=pgvector requires DATABASE_URL")
         return PgVectorRetriever(
-            settings.database_url,
-            embedder,
-            settings.rag_index_version,
-            settings.rag_min_score,
-            settings.rag_api_entries,
+            settings.database_url, embedder, settings.rag_index_version, settings.rag_min_score
         )
-    return LocalIndexRetriever(
-        settings.rag_index_dir, embedder, settings.rag_min_score, settings.rag_api_entries
-    )
+    return LocalIndexRetriever(settings.rag_index_dir, embedder, settings.rag_min_score)

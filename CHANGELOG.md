@@ -17,6 +17,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Added
 
+- 96 development questions (`data/fastapi_qa_dev.jsonl`) to choose settings with, so that the
+  evaluation set is only used to judge. `data validate` checks that they overlap with neither
+  the training nor the evaluation set. Retrieval was measured on them with the current model
+  and stays opt-in (see the README).
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. The composite score
@@ -35,6 +39,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- Documentation is searched by words (BM25) as well as by meaning, for exact names such as
+  `root_path`, and a prompt no longer gets the same example twice. Works with the local index
+  and with pgvector, without a new dependency.
+- `RAG_MIN_SCORE` is 0.625 instead of 0.35, which let everything pass. A question that is not
+  about FastAPI or a neighbouring technology gets no documentation any more.
 - The documentation index covers the FastAPI version that is installed (in the image the
   one of the serving lock) instead of 0.162.5. It no longer contains pages about the project
   and its community, such as the lists of contributors and sponsors, nor the reference pages,
@@ -47,6 +56,7 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   off; with 384 none is. Whoever kept the old default in the web UI gets the new one.
 - `fastapi-assistant eval` takes its answer length from `MODEL_MAX_NEW_TOKENS`, and the
   evaluation workflow has the input `max-new-tokens` to try another one.
+- The usage examples in the published model cards allow 384 tokens too, instead of 256.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
 - The scores of the deployed model in the README and the model card are generated from
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the

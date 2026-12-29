@@ -197,7 +197,8 @@ negotiable:
    match. The training workflow does this for its release pull request.
 3. **Never train or tune on the eval set.** Do not add eval items, or paraphrases of
    them, to the training data, and do not choose prompts, hyperparameters, or data by
-   repeatedly scoring against the eval set. The leakage check in
+   repeatedly scoring against the eval set. Use the development questions for that:
+   `fastapi-assistant eval --data data/fastapi_qa_dev.jsonl`. The leakage check in
    `fastapi-assistant data validate` catches near-duplicates, not paraphrases, so this
    depends on you. Training itself never reads the eval file: checkpoint selection
    uses a seeded validation slice of the *training* file (`VALIDATION_FRACTION`,

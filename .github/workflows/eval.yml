@@ -28,6 +28,7 @@ on:
       - src/fastapi_assistant/engines/**
       - src/fastapi_assistant/service.py
       - src/fastapi_assistant/retrieval.py
+      - src/fastapi_assistant/keyword_search.py
       - src/fastapi_assistant/docs_corpus.py
       - src/fastapi_assistant/config.py
       - src/fastapi_assistant/evaluation.py

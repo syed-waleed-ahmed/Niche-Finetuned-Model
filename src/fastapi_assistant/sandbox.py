@@ -21,8 +21,7 @@ from collections.abc import Callable, Iterable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
-from .code_blocks import extract_code_blocks
-from .evaluation import EvalItem, mean
+from .evaluation import EvalItem, extract_code_blocks, mean
 
 IMAGE = "fastapi-assistant-sandbox"
 #: Reference answers are right, so nearly all of them have to run. If they do not, the

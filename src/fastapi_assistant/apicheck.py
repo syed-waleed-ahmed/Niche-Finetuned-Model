@@ -58,7 +58,12 @@ def check_code(blocks: Sequence[str]) -> ApiCheck:
     Blocks that do not parse are skipped. Not for use in several threads at once, because
     it silences the deprecation warnings that looking up old names can cause.
     """
-    trees = _parse(blocks)
+    trees = []
+    for block in blocks:
+        try:
+            trees.append(ast.parse(block))
+        except (SyntaxError, ValueError, RecursionError):
+            continue
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         try:
@@ -66,46 +71,6 @@ def check_code(blocks: Sequence[str]) -> ApiCheck:
         except RecursionError:  # a()()()... for hundreds of calls
             problems = []
     return ApiCheck(blocks=len(trees), problems=problems)
-
-
-@dataclass(frozen=True)
-class ApiUse:
-    """One place where code uses a checked library.
-
-    ``name`` is the import path of the class or function, as the code imports it, and
-    ``method`` the method that is called on an object of it. ``code`` is the call, and empty
-    where the name is only mentioned, as in an annotation.
-    """
-
-    name: str
-    method: str = ""
-    code: str = ""
-
-
-def api_uses(blocks: Sequence[str], setup: Sequence[str] = ()) -> list[ApiUse]:
-    """What the Python code blocks of one text use of the checked libraries, in order.
-
-    ``setup`` is code that explains the names in ``blocks``, such as the imports at the top
-    of a file. What it uses itself does not count. Names that the installed version does not
-    have are left out.
-    """
-    trees = _parse(blocks)
-    with warnings.catch_warnings():
-        warnings.simplefilter("ignore")
-        try:
-            return _Checker([*_parse(setup), *trees]).uses(trees)
-        except RecursionError:
-            return []
-
-
-def _parse(blocks: Sequence[str]) -> list[ast.Module]:
-    trees = []
-    for block in blocks:
-        try:
-            trees.append(ast.parse(block))
-        except (SyntaxError, ValueError, RecursionError):
-            continue
-    return trees
 
 
 # -- what the libraries contain -------------------------------------------------------
@@ -301,40 +266,6 @@ class _Checker:
             elif isinstance(node, ast.Call):
                 self._check_call(node)
         return list(self.problems)
-
-    def uses(self, trees: Sequence[ast.Module]) -> list[ApiUse]:
-        paths: dict[int, str] = {}  # what the code imports -> from where
-        for node in self.nodes:
-            self._bind(node)
-            if isinstance(node, ast.ImportFrom):
-                for alias in node.names:
-                    value = self._lookup(alias.asname or alias.name)
-                    if isinstance(value, _Known) and not isinstance(value.value, ModuleType):
-                        paths[id(value.value)] = f"{node.module}.{alias.name}"
-        self.values.clear()  # looked up before everything was bound
-        decorators = {
-            id(decorator)
-            for node in self.nodes
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
-            for decorator in node.decorator_list
-        }
-        found: dict[ApiUse, None] = {}
-        for node in (node for tree in trees for node in ast.walk(tree)):
-            if isinstance(node, ast.Call):
-                callee = self._resolve(node.func)
-                code = ("@" if id(node) in decorators else "") + ast.unparse(node)
-                if isinstance(callee, _Known) and id(callee.value) in paths:
-                    found[ApiUse(paths[id(callee.value)], "", code)] = None
-                elif isinstance(callee, _Method):
-                    for cls in callee.cls.__mro__:
-                        if id(cls) in paths:
-                            found[ApiUse(paths[id(cls)], callee.name, code)] = None
-                            break
-            elif isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load):
-                value = self._lookup(node.id)
-                if isinstance(value, _Known) and id(value.value) in paths:
-                    found[ApiUse(paths[id(value.value)])] = None
-        return list(found)
 
     def _report(self, message: str) -> None:
         self.problems.setdefault(message)

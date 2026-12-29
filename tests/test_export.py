@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from fastapi_assistant.config import Settings
 from fastapi_assistant.export import manifest_env, release_manifest, write_model_card
 from fastapi_assistant.prompts import STOP_SEQUENCES, SYSTEM_PROMPT
 
@@ -78,6 +79,9 @@ def test_published_model_card_shows_usage_comparison_and_limits(tmp_path, make_s
     assert ("PeftModel.from_pretrained" in card) == (kind == "adapter")
     assert SYSTEM_PROMPT in card
     assert all(marker in card for marker in STOP_SEQUENCES)
+    # It allows answers as long as the service does by default, so that none is cut off early.
+    limit = Settings.model_fields["model_max_new_tokens"].default
+    assert ("max_tokens" if kind == "gguf" else "max_new_tokens") + f"={limit}," in card
     # Both models, scored on the same set, side by side; unmeasured metrics are left out.
     assert "| Metric | This release | Base model |" in card
     assert "| Composite score | 0.538 | 0.383 |" in card

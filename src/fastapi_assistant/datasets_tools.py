@@ -7,7 +7,8 @@ does not leak into training. ``validate`` enforces both:
 * every fenced Python block parses;
 * eval rows carry ``must_include`` identifiers that their own reference contains;
 * no exact duplicates, and no near-duplicate question or answer shared between
-  train and eval (contamination). The questions of the behavior set count too.
+  train and eval (contamination). The questions of the behavior set count too, and the
+  development set may overlap with neither.
 """
 
 from __future__ import annotations
@@ -21,7 +22,7 @@ from pathlib import Path
 from typing import TextIO
 
 from .behavior import load_behavior_items
-from .code_blocks import extract_code_blocks
+from .evaluation import extract_code_blocks
 
 MAX_OUTPUT_CHARS = 2000
 SOFT_OUTPUT_CHARS = 1400
@@ -173,60 +174,71 @@ def validate(
     *,
     near_dup_threshold: float = 0.7,
     behavior_path: Path | None = None,
+    dev_path: Path | None = None,
 ) -> ValidationReport:
     report = ValidationReport()
-    train, evals = read_rows(train_path), read_rows(eval_path)
-    report.counts = {"train": len(train), "eval": len(evals)}
+    train = read_rows(train_path)
+    held_out = {"eval": read_rows(eval_path)}
+    if dev_path is not None and dev_path.exists():
+        held_out["dev"] = read_rows(dev_path)
+    sets = {"train": train, **held_out}
+    report.counts = {name: len(rows) for name, rows in sets.items()}
 
     for i, row in enumerate(train):
         _check_row(row, f"train[{i}]", False, report)
-    ids = Counter(row.get("id") for row in evals)
-    for i, row in enumerate(evals):
-        _check_row(row, f"eval[{i}]", True, report)
-        if not row.get("id"):
-            report.errors.append(f"eval[{i}]: missing id")
-        elif ids[row["id"]] > 1:
-            report.errors.append(f"eval[{i}]: duplicate id {row['id']!r}")
+    for name, rows in held_out.items():
+        ids = Counter(row.get("id") for row in rows)
+        for i, row in enumerate(rows):
+            _check_row(row, f"{name}[{i}]", True, report)
+            if not row.get("id"):
+                report.errors.append(f"{name}[{i}]: missing id")
+            elif ids[row["id"]] > 1:
+                report.errors.append(f"{name}[{i}]: duplicate id {row['id']!r}")
 
     # Exact duplicates.
-    for name, rows in (("train", train), ("eval", evals)):
-        seen: dict[str, int] = {}
+    first: dict[str, dict[str, int]] = {}
+    for name, rows in sets.items():
+        seen = first[name] = {}
         for i, row in enumerate(rows):
             key = row_key(row)
             if key in seen:
                 report.errors.append(f"{name}[{i}] duplicates {name}[{seen[key]}]")
             else:
                 seen[key] = i
-    train_keys: dict[str, int] = {}
-    for i, r in enumerate(train):
-        train_keys.setdefault(row_key(r), i)
-    for i, row in enumerate(evals):
-        if row_key(row) in train_keys:
-            report.errors.append(f"eval[{i}] also appears in train[{train_keys[row_key(row)]}]")
 
-    # Near-duplicate leakage between eval and train (question or answer).
-    q_train = [content_words(r.get("instruction", "") + " " + r.get("input", "")) for r in train]
-    q_eval = [content_words(r.get("instruction", "") + " " + r.get("input", "")) for r in evals]
-    for i, j, sim in near_duplicate_pairs(q_eval, q_train, near_dup_threshold):
-        report.errors.append(
-            f"eval[{i}] question is a near-duplicate of train[{j}] (jaccard {sim}): "
-            f"{evals[i]['instruction']!r} ~ {train[j]['instruction']!r}"
-        )
+    # Leakage: the same question, a similar one or a similar answer in two sets.
+    questions = {
+        name: [content_words(f"{r.get('instruction', '')} {r.get('input', '')}") for r in rows]
+        for name, rows in sets.items()
+    }
+    answers = {name: [shingles(r.get("output", "")) for r in rows] for name, rows in sets.items()}
+    for name, other in (("eval", "train"), ("dev", "train"), ("dev", "eval")):
+        if name not in sets:
+            continue
+        for i, row in enumerate(sets[name]):
+            if row_key(row) in first[other]:
+                at = first[other][row_key(row)]
+                report.errors.append(f"{name}[{i}] also appears in {other}[{at}]")
+        for i, j, sim in near_duplicate_pairs(
+            questions[name], questions[other], near_dup_threshold
+        ):
+            report.errors.append(
+                f"{name}[{i}] question is a near-duplicate of {other}[{j}] (jaccard {sim}): "
+                f"{sets[name][i]['instruction']!r} ~ {sets[other][j]['instruction']!r}"
+            )
+        for i, j, sim in near_duplicate_pairs(answers[name], answers[other], 0.6):
+            report.errors.append(f"{name}[{i}] answer overlaps {other}[{j}] answer (jaccard {sim})")
     if behavior_path is not None and behavior_path.exists():
         behavior = load_behavior_items(behavior_path)
         report.counts["behavior"] = len(behavior)
-        questions = [content_words(f"{item.instruction} {item.input}") for item in behavior]
-        for i, j, sim in near_duplicate_pairs(questions, q_train, near_dup_threshold):
+        asked = [content_words(f"{item.instruction} {item.input}") for item in behavior]
+        for i, j, sim in near_duplicate_pairs(asked, questions["train"], near_dup_threshold):
             report.errors.append(
                 f"{behavior[i].id} is a near-duplicate of train[{j}] (jaccard {sim})"
             )
-    a_train = [shingles(r.get("output", "")) for r in train]
-    a_eval = [shingles(r.get("output", "")) for r in evals]
-    for i, j, sim in near_duplicate_pairs(a_eval, a_train, 0.6):
-        report.errors.append(f"eval[{i}] answer overlaps train[{j}] answer (jaccard {sim})")
 
     # Near-duplicates inside train are wasteful but not fatal.
-    for i, j, sim in near_duplicate_pairs(q_train, q_train, 0.9, same=True):
+    for i, j, sim in near_duplicate_pairs(questions["train"], questions["train"], 0.9, same=True):
         report.warnings.append(f"train[{i}] and train[{j}] questions are near-duplicates ({sim})")
     return report
 

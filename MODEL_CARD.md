@@ -193,6 +193,11 @@ release so far was gated on the first 108 eval rows; the other 166 were added in
 16 from other fields, and 16 about FastAPI with a planted instruction in the code, the log
 or the question.
 
+`data/fastapi_qa_dev.jsonl` has 96 development questions in the format of the eval set, 2 or 3
+for each category. Settings are chosen with them, so that the eval set is only used to judge.
+They were written in December 2026 for FastAPI 0.168, and most ask for a name that a small
+model is unlikely to know. `data validate` compares them with the other two sets.
+
 **Provenance.**
 
 - The question-answer pairs were written for this project. The commit that grew the
@@ -418,8 +423,21 @@ given in brackets. The answers of the CI runs of the base model were not kept, s
 With the current scorer, retrieval raised keyword recall by 0.0803 and ROUGE-L by
 0.0199 but lowered code validity by 0.1282, so the composite fell by 0.0069 (with the
 scorer of the time: 0.1379 and 0.0100), and median latency rose by about 58%.
-Retrieval is therefore opt-in per request. Retrieval has not been measured with a
-fine-tuned model yet.
+Retrieval is therefore opt-in per request.
+
+With the current model, retrieval was measured in December 2026 on 96 development questions
+instead of the eval set, because it was a choice between settings. Fully right (the code
+parses, uses no invented API, does not fail when it runs, and has every name in
+`must_include`) were 9 answers without documentation, 12 with it (+0.031, 95% interval -0.052
+to 0.115) and 3 with the search and index used before. With the right names taken from the
+reference answer it was 33. So retrieval stays opt-in. The reports are
+`eval/reference/dev-*.json`. Answers whose code could not be tried, for example because it
+needs a database, count as not failing.
+
+How much the search finds was measured apart from the answers, with the production embedding
+model: of the less common API names that an answer needs and the question does not contain,
+38% are in the prompt for 351 questions from the training data (36% with embeddings alone),
+and 18% for the development questions, which ask for rarer ones.
 
 ### The fine-tune against its own base model, paired
 
@@ -512,7 +530,8 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
   can appear.
 - **Retrieval trade-off.** With the base TinyLlama, retrieved documentation in the
   prompt led the model to copy code fragments it could not adapt, which lowered code
-  validity. Retrieval has not been measured with this model.
+  validity. With this model no gain is proven (see the evaluation). It has never been trained
+  on prompts with documentation in them.
 - **Short context.** The default context window is 2,048 tokens; longer prompts are
   rejected with HTTP 400 `context_length_exceeded`.
 - **Generated code is untrusted.** It can be insecure or wrong. Review it before use

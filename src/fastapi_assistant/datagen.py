@@ -23,7 +23,6 @@ from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from .code_blocks import extract_code_blocks
 from .config import get_settings
 from .datasets_tools import open_for_append, read_rows, row_key
 from .docs_corpus import (
@@ -33,6 +32,7 @@ from .docs_corpus import (
     download_fastapi_repo,
     load_doc_pages,
 )
+from .evaluation import extract_code_blocks
 
 log = logging.getLogger(__name__)
 

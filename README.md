@@ -201,8 +201,10 @@ check nor running the code found anything, 9 were fully right.
 A question that has nothing to do with FastAPI gets a fixed reply without the model
 (`usage` is then 0): it is far from every passage of the documentation, reads as English and
 does not mention FastAPI. The limit is set so that no real question is lost, which leaves
-many others through. Of 150 questions written to choose it, it declines 33 of 40 about everyday
-matters, but only 11 of 60 about other programming and 16 of 50 that sound like FastAPI.
+many others through. Of 150 questions written to choose it, it declines 34 of 40 about everyday
+matters, but only 12 of 60 about other programming and 16 of 50 that sound like FastAPI. In the
+evaluation set, which it was not chosen with, it declines 7 of the 16 questions about other
+things and none of the 290 about FastAPI.
 
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
 curl) are in [examples/](examples/).

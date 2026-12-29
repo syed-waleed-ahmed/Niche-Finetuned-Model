@@ -354,8 +354,8 @@ def create_retriever(settings: Settings, embedder: Embedder | None = None) -> Re
 
     ``RAG_ENABLED`` is only the default for requests that do not say ``use_retrieval``.
     """
-    # One thread, so that ONNX Runtime starts no others: they keep a core busy for a while after
-    # each question, just when llama.cpp needs both cores of the instance to read the prompt.
+    # One thread, so that ONNX Runtime starts no others. They keep a core busy after each
+    # question, on Cloud Run for 4 to 5 s, just when llama.cpp needs both to read the prompt.
     embedder = embedder or FastEmbedEmbedder(
         settings.embedding_model, settings.embedding_cache_dir, threads=1
     )

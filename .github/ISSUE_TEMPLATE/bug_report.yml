@@ -22,6 +22,7 @@ body:
         - API service (/generate, /v1, auth, admission, limits)
         - Model answer quality (wrong or unhelpful answer)
         - Retrieval (docs index, sources)
+        - Checks around an answer (declined question, api_check)
         - llama.cpp engine or model loading
         - Transformers engine, training, or export
         - Evaluation harness or release gate
@@ -67,7 +68,7 @@ body:
     attributes:
       label: Version or commit
       description: Package version (`pip show fastapi-assistant`), git commit, or image tag.
-      placeholder: "2.0.0, commit abc1234, or ghcr.io/...:sha-..."
+      placeholder: "2.5.0, commit abc1234, or ghcr.io/...:sha-..."
     validations:
       required: true
   - type: input
@@ -75,7 +76,7 @@ body:
     attributes:
       label: Model version
       description: The `model_version` in the response or in `model-release.json`, if relevant.
-      placeholder: base-tinyllama-q4km
+      placeholder: v2026.11.14-72d6b37
   - type: textarea
     id: environment
     attributes:

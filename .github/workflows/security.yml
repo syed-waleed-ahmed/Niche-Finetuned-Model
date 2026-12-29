@@ -36,7 +36,7 @@ jobs:
       # Audits exactly what ships: the hash-pinned lock the image installs from.
       #
       # Accepted, reviewed exception (see SECURITY.md):
-      #   PYSEC-2026-2447  diskcache 5.6.3, unsafe deserialisation of cached values.
+      #   PYSEC-2026-2447  diskcache 5.6.4, unsafe deserialisation of cached values.
       #   No fixed release. Pulled in by llama-cpp-python for LlamaDiskCache, which the
       #   service never constructs, so the vulnerable code path is unreachable.
       #   GHSA-rr9w-vmjp-9cg9 (CVE-2026-137940)  Pillow 13.0.0, PIL.ImageMath integer

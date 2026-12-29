@@ -434,6 +434,11 @@ reference answer it was 33. So retrieval stays opt-in. The reports are
 `eval/reference/dev-*.json`. Answers whose code could not be tried, for example because it
 needs a database, count as not failing.
 
+How much the search finds was measured apart from the answers, with the production embedding
+model: of the less common API names that an answer needs and the question does not contain,
+38% are in the prompt for 351 questions from the training data (36% with embeddings alone),
+and 18% for the development questions, which ask for rarer ones.
+
 ### The fine-tune against its own base model, paired
 
 The table above compares two fine-tunes of different base models, trained on

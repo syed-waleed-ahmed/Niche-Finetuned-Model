@@ -1255,7 +1255,7 @@ async def info():
     }
 ```
 
-The folder with both files also needs an `__init__.py`, because `from .config import settings` only works inside a package.
+Put an empty `__init__.py` into the folder with both files. The folder is then a package, and `from .config import settings` works.
 
 ---
 
@@ -3056,11 +3056,11 @@ Here the actions are saved first, and the connection is closed after that. This 
 
 ---
 
-## 91. My FastAPI route answers 500 but the server log shows no error. Can a dependency with cleanup code cause that?
+## 91. My FastAPI route answers 500, but the server log does not show my own exception. Can a dependency with cleanup code cause that?
 
 [Dependencies with yield > Dependencies with `yield` and `except`](https://fastapi.tiangolo.com/tutorial/dependencies/dependencies-with-yield/)
 
-Yes, if it catches the exception with `except` around its `yield` and does not raise it again. FastAPI then cannot notice the error, so nothing is logged. End the `except` block with `raise`.
+Yes, if it catches the exception with `except` around its `yield` and does not raise it again. FastAPI then does not see your exception, so the log does not say what went wrong. End the `except` block with `raise`.
 
 ```python
 from typing import Annotated
@@ -3395,7 +3395,7 @@ A field that you add to `DeviceBase` appears in all three models, with its valid
 
 [Extra Models > `Union` or `anyOf`](https://fastapi.tiangolo.com/tutorial/extra-models/)
 
-It can matter, so put the more specific model first: `Truck | Van`, because `Truck` has an extra field. Use the union as `response_model`.
+Usually not, because Pydantic looks for the model that fits best. FastAPI still recommends the more specific model first: `Truck | Van`, because `Truck` has an extra field.
 
 ```python
 from fastapi import FastAPI, HTTPException
@@ -3426,7 +3426,7 @@ def read_vehicle(vehicle_id: str):
     return VEHICLES[vehicle_id]
 ```
 
-A van has no `axles`, so it cannot match `Truck`. A truck would also fit the less specific `Van`, which is why `Truck` comes first. OpenAPI describes the response with `anyOf`.
+A van has no `axles`, so it cannot match `Truck`, but a truck would also fit the less specific `Van`. OpenAPI describes the response with `anyOf`, in the order of the union.
 
 ---
 

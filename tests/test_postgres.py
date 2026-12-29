@@ -76,3 +76,13 @@ def test_pgvector_retrieval(store):
     retriever = PgVectorRetriever(DB_URL, Embedder384(), "t1")
     top = retriever.retrieve("cors origins middleware", 1)
     assert top[0].url == "https://d/cors/"
+    assert 0 < top[0].score <= 1
+    # Found by its name, whatever the embedding says, and with its similarity.
+    assert retriever.retrieve("receive_text", 1)[0].url == "https://d/ws/"
+    assert PgVectorRetriever(DB_URL, Embedder384(), "t1", min_score=0.99).retrieve("cake", 1) == []
+    assert PgVectorRetriever(DB_URL, Embedder384(), "other").retrieve("cors", 1) == []
+
+    # The index is built again while the service runs: the rows have other numbers.
+    chunks.append(DocChunk("https://d/files/", "Files", "UploadFile filename content_type"))
+    assert build_pgvector_index(chunks, Embedder384(), DB_URL, "t1") == 3
+    assert retriever.retrieve("UploadFile content_type", 1)[0].url == "https://d/files/"

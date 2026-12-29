@@ -35,6 +35,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- Documentation is searched by words (BM25) as well as by meaning, for exact names such as
+  `root_path`, and a prompt no longer gets the same example twice. Works with the local index
+  and with pgvector, without a new dependency.
+- `RAG_MIN_SCORE` is 0.625 instead of 0.35, which let everything pass. A question that is not
+  about FastAPI or a neighbouring technology gets no documentation any more.
 - The documentation index covers the FastAPI version that is installed (in the image the
   one of the serving lock) instead of 0.162.5. It no longer contains pages about the project
   and its community, such as the lists of contributors and sponsors, nor the reference pages,

@@ -179,7 +179,17 @@ class Settings(BaseSettings):
         default="default", description="Row namespace in the pgvector doc_chunks table."
     )
     rag_top_k: int = Field(default=3, ge=1, le=20)
-    rag_min_score: float = Field(default=0.35, ge=-1.0, le=1.0)
+    rag_min_score: float = Field(
+        default=0.625,
+        ge=-1.0,
+        le=1.0,
+        description=(
+            "No documentation for a question whose best passage is less similar than this. It "
+            "fits EMBEDDING_MODEL only: with the default model every question about FastAPI in "
+            "the training data is at 0.638 or more, and the ones about cooking or travel at "
+            "0.61 or less."
+        ),
+    )
     rag_max_context_chars: int = Field(default=1500, ge=100, le=20_000)
     embedding_model: str = "BAAI/bge-small-en-v1.5"
     embedding_cache_dir: Path | None = Field(

@@ -22,6 +22,7 @@ from fastapi_assistant.docs_corpus import (
     page_url,
     split_blocks,
 )
+from fastapi_assistant.keyword_search import KeywordIndex, words
 from fastapi_assistant.retrieval import (
     LocalIndexRetriever,
     Passage,
@@ -437,3 +438,69 @@ def test_the_index_documents_the_installed_fastapi(make_settings, monkeypatch, t
     assert refs == [fastapi.__version__]
     meta = json.loads((tmp_path / "index" / "meta.json").read_text(encoding="utf-8"))
     assert meta["fastapi_ref"] == fastapi.__version__
+
+
+def test_a_name_counts_as_its_parts():
+    found = words("GZipMiddleware(allow_origins)")
+    assert found[:3] == ["gzipmiddleware", "g", "zip"]
+    assert {"middleware", "allow_origins", "allow", "origins", "origin"} < set(found)
+    assert "settings" in words("the settings") and "setting" in words("the settings")
+    assert words("class") == ["class"]
+    assert words("How do I use the HTTPException class?") == [
+        "httpexception",
+        "http",
+        "exception",
+        "class",
+    ]
+
+
+def test_keyword_search_prefers_the_rare_word():
+    index = KeywordIndex(
+        ["Set the root_path of the app", "The app, an app, every app", "Nothing about it", ""]
+    )
+    assert index.search("Where does the app get root_path from?", 10) == [0, 1]
+    assert index.search("Where does the app get root_path from?", 1) == [0]
+    assert index.search("weather", 10) == []
+    assert KeywordIndex([]).search("app", 10) == []
+
+
+class OneMeaning(HashEmbedder):
+    """To this embedder a text about FastAPI is like any other, and nothing else is."""
+
+    def _vec(self, text: str) -> np.ndarray:
+        v = np.zeros(self.dim, dtype=np.float32)
+        v[1 if "cake" in text else 0] = 1.0
+        return v
+
+
+def test_a_rare_name_is_found_where_the_meaning_does_not_tell(tmp_path):
+    chunks = [
+        DocChunk(f"https://d/{i}/", f"Page {i}", f"Some settings of page {i}.") for i in range(80)
+    ]
+    chunks[70] = DocChunk("https://d/proxy/", "Proxy", "Pass root_path to the application.")
+    index = build_local_index(chunks, OneMeaning(), tmp_path / "idx", {})
+    top = LocalIndexRetriever(index, OneMeaning()).retrieve("What is root_path for?", 3)
+    assert "https://d/proxy/" in [p.url for p in top[:2]]
+    assert len(top) == 3
+
+
+def test_words_alone_do_not_make_a_question_one_about_fastapi(tmp_path):
+    chunks = [DocChunk("https://d/", "Response", "Return a response with a status code.")]
+    index = build_local_index(chunks, OneMeaning(), tmp_path / "idx", {})
+    retriever = LocalIndexRetriever(index, OneMeaning(), min_score=0.6)
+    assert retriever.retrieve("Which status code has a response?", 3)
+    assert retriever.retrieve("What is the response to a cake?", 3) == []
+
+
+def test_an_example_is_not_repeated(tmp_path):
+    code = "```python\napp.include_router(router)\n```"
+    chunks = [
+        DocChunk("https://d/", "Routers", f"Include the router.\n\n{code}"),
+        DocChunk("https://d/", "Routers > Again", f"Include the router, as said.\n\n{code}"),
+        DocChunk("https://d/", "Routers > Text", "Include the router before the others."),
+        DocChunk("https://d/", "Routers > Text 2", "Include the router after the others."),
+    ]
+    index = build_local_index(chunks, HashEmbedder(), tmp_path / "idx", {})
+    found = LocalIndexRetriever(index, HashEmbedder()).retrieve("Include the router", 4)
+    assert len(found) == 3
+    assert sum(code in p.text for p in found) == 1

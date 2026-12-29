@@ -386,6 +386,7 @@ src/fastapi_assistant/
   engines/                           llama.cpp, torch+LoRA, remote (OpenAI-compatible)
   prompts.py                         the one prompt format (train == eval == serve)
   retrieval.py, docs_corpus.py       docs index (local or pgvector) and chunking
+  keyword_search.py                  search by words (BM25), next to the embeddings
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer

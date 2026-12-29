@@ -102,7 +102,7 @@ flowchart LR
 | `admission.py` | Bounded concurrency plus bounded wait queue; rejects with `Retry-After`. |
 | `engines/` | `Engine` contract with three backends: `transformers` (torch + LoRA), `llamacpp` (GGUF on CPU, production), `remote` (OpenAI-compatible server such as vLLM). |
 | `prompts.py` | The single definition of the prompt format, shared by training, evaluation, and serving. |
-| `retrieval.py`, `docs_corpus.py` | Documentation index (local NumPy or pgvector) and the docs loader/chunker. |
+| `retrieval.py`, `keyword_search.py`, `docs_corpus.py` | Documentation index (local NumPy or pgvector), searched by meaning (embeddings) and by words (BM25), and the docs loader/chunker. |
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
 | `evaluation.py` | Eval harness and release gate. |
 | `apicheck.py` | Compares the FastAPI, Starlette, Pydantic, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |

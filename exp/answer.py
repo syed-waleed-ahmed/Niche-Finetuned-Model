@@ -3,7 +3,7 @@ import os, sys
 NAME = sys.argv[1]
 CONFIG = {  # entries, passages, characters
     "none": None, "old": (0, 3, 1500), "docs3": (0, 3, 1500), "calls8": (8, 0, 1500), "sig8": (8, 0, 1500),
-    "calls8-docs1": (8, 1, 1500), "calls14": (14, 0, 1500), "calls8-docs1-short": (8, 1, 1000),
+    "calls8-docs1": (8, 1, 1500), "calls14": (14, 0, 1500), "oracle": (8, 0, 1500),
 }
 c = CONFIG[NAME]
 if c:
@@ -33,5 +33,36 @@ if NAME == "sig8":  # signatures instead of calls
             if args: L.append((cls + "." if meth else "") + (meth or cls) + "(" + ", ".join(args + (["..."] if more else [])) + ")")
         return "\n".join(L)
     E.ApiEntries.render = render
+if NAME == "oracle":  # what a perfect search would find: the names of the reference answer
+    import ast, collections, json
+    from fastapi_assistant import retrieval as R
+    from fastapi_assistant.api_entries import _imports
+    from fastapi_assistant.api_reference import read_reference
+    from fastapi_assistant.apicheck import api_uses
+    from fastapi_assistant.code_blocks import extract_code_blocks
+    refs = {}
+    for r in read_reference():
+        refs.setdefault((r.name, r.argument), r); refs.setdefault(("", r.argument), r); refs.setdefault((r.name.rpartition(".")[2], ""), r)
+    known = {}
+    for l in open("exp/fastapi_qa_dev.jsonl"):
+        d = json.loads(l); uses = api_uses(extract_code_blocks(d["output"])); L = []
+        common = {("fastapi.FastAPI", ""), ("fastapi.FastAPI", "get"), ("fastapi.FastAPI", "post"), ("pydantic.BaseModel", "")}
+        L += _imports(dict.fromkeys((u.name, u.method) for u in uses))
+        for u in uses:
+            if not u.code: continue
+            node = ast.parse(u.code.lstrip("@"), mode="eval").body; args = [k.arg for k in node.keywords if k.arg]
+            if (u.name, u.method) in common and not args: continue
+            name = u.name.rpartition(".")[2] + (f".{u.method}" if u.method else ""); notes = []; shown = []
+            for a in args:
+                r = refs.get((name, a)) or refs.get(("", a))
+                shown.append(f"{a}={r.default}" if r and r.default else f"{a}=...")
+                if r and r.description and a in " ".join(d["must_include"]): notes.append(r.description[:120])
+            line = f"{name}({', '.join(shown)})" + (f"  # {notes[0]}" if notes else "")
+            if line not in L: L.append(line)
+        known[d["instruction"]] = "```python\n" + "\n".join(L) + "\n```"
+    class Oracle:
+        def retrieve(self, q, k): return [R.Passage("", "Imports and calls in FastAPI", known[q], 1.0)]
+    R.create_retriever = lambda *_: Oracle()
+    print(known[[*known][49]]); print(known[[*known][6]])
 from fastapi_assistant.__main__ import main
 main(["eval", "--data", "exp/fastapi_qa_dev.jsonl", "--report", f"out/{NAME}.json", *(["--rag"] if c else [])])

@@ -29,8 +29,82 @@ jobs:
           done
           pip install -q -e ".[rag]" "${pins[@]}"
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - run: python exp/measure.py
+      - if: ${{ !contains(github.event.head_commit.message, '[skip measure]') }}
+        run: python exp/measure.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rag
           path: /tmp/rag
+
+  answer:
+    needs: index
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        config: [none, old, docs3, calls8, sig8, calls8-docs1, calls14, oracle]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - name: Install
+        run: |
+          pins=()
+          for name in llama-cpp-python fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
+          done
+          pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rag
+          path: /tmp/rag
+      # Today's search, index and prompt, from main.
+      - if: matrix.config == 'old'
+        run: |
+          git fetch -q --depth 1 origin main && git checkout -q FETCH_HEAD -- src
+          rm -f src/fastapi_assistant/api_entries.py src/fastapi_assistant/api_reference.py
+          fastapi-assistant rag build --target local --workdir /tmp/docs-old
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ hashFiles('model-release.json') }}
+      - run: |
+          mkdir -p out
+          set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
+          python exp/answer.py ${{ matrix.config }} 2> eval.log || { tail -40 eval.log; exit 1; }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: out-${{ matrix.config }}
+          path: out
+
+  run-code:
+    needs: answer
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -q -e .
+      - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: out-*
+          merge-multiple: true
+          path: out
+      - run: fastapi-assistant run-code --data exp/fastapi_qa_dev.jsonl out/*.json
+      - run: python exp/compare.py out/*.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: reports
+          path: out

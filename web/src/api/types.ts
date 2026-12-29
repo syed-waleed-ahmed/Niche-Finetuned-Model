@@ -27,6 +27,36 @@ export interface Source {
   score: number;
 }
 
+/**
+ * What is wrong with a name or a call. A newer server may send other kinds, so code that
+ * reads one needs an answer for those too.
+ */
+export type ApiProblemKind =
+  | "unknown_name"
+  | "unknown_argument"
+  | "unknown_attribute"
+  | "wrong_call"
+  | "missing_import"
+  | "invalid_code"
+  | (string & {});
+
+export interface ApiProblem {
+  kind: ApiProblemKind;
+  /** Plain English, as in `FastAPI() has no argument 'max_request_size'`. */
+  message: string;
+  /** Up to three names that do exist, best first. */
+  similar: string[];
+  /** An import line that is certainly right. */
+  fix: string | null;
+}
+
+/** The code of an answer compared with the installed libraries; see `parseApiCheck`. */
+export interface ApiCheck {
+  fastapi_version: string;
+  /** Empty when nothing was found, which does not prove the code right. */
+  problems: ApiProblem[];
+}
+
 export interface GenerateResponse {
   question: string;
   answer: string;
@@ -37,6 +67,8 @@ export interface GenerateResponse {
   usage: Usage;
   sources: Source[];
   request_id: string;
+  /** Null for an answer without Python code. Older servers leave it out. */
+  api_check?: ApiCheck | null;
 }
 
 /** Final SSE event of a streamed `/generate` call (`event: done`). */
@@ -46,6 +78,7 @@ export interface GenerateDoneEvent {
   sources: Source[];
   request_id: string;
   model_version: string;
+  api_check?: ApiCheck | null;
 }
 
 /**
@@ -100,6 +133,7 @@ export interface ChatCompletionResponse {
     finish_reason: string;
   }[];
   usage: Usage;
+  api_check?: ApiCheck | null;
 }
 
 export interface ChatCompletionChunk {
@@ -114,4 +148,6 @@ export interface ChatCompletionChunk {
     finish_reason: string | null;
   }[];
   usage?: Usage | null;
+  /** In the chunk whose choice has a `finish_reason`. */
+  api_check?: ApiCheck | null;
 }

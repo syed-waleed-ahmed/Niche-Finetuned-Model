@@ -13,7 +13,7 @@ import {
   type Answer,
   type ChatsState,
 } from "../src/state/chat";
-import { answered, chatOf } from "./helpers";
+import { MISSING_IMPORT, WRONG_ARGUMENT, answered, chatOf, checkOf } from "./helpers";
 
 const EMPTY: ChatsState = { chats: [], activeId: null };
 
@@ -39,7 +39,14 @@ function latest(state: ChatsState): Answer {
   return shownAnswer(exchange);
 }
 
-const done = { finishReason: "stop", usage: null, sources: [], requestId: null, modelVersion: null };
+const done = {
+  finishReason: "stop",
+  usage: null,
+  sources: [],
+  apiCheck: null,
+  requestId: null,
+  modelVersion: null,
+};
 
 describe("asking", () => {
   it("creates the chat with its first question, named after it", () => {
@@ -129,6 +136,17 @@ describe("versions", () => {
     expect(latest(next).question).toBe("edited");
     next = chatsReducer(next, { type: "show", chatId: "c", exchangeId: "x", index: 0 });
     expect(latest(next)).toMatchObject({ question: "q", content: "one" });
+  });
+
+  it("each keep the check of their own code", () => {
+    const { state, target } = asked();
+    const apiCheck = checkOf(WRONG_ARGUMENT, MISSING_IMPORT);
+    let next = chatsReducer(state, { type: "done", ...target, at: 2000, ...done, apiCheck });
+    expect(latest(next).apiCheck).toEqual(apiCheck);
+    next = again(next, "q");
+    expect(latest(next).apiCheck).toBeNull();
+    next = chatsReducer(next, { type: "show", chatId: "c", exchangeId: "x", index: 0 });
+    expect(latest(next).apiCheck).toEqual(apiCheck);
   });
 
   it("replace a failure that has no text, but not a partial answer", () => {

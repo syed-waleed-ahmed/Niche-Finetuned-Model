@@ -53,6 +53,12 @@ npm run build        # writes dist/
   blocks whose header names the path operations they declare (`POST /items/`, read from
   the `@app.post(...)` decorators), the passages the model was given as numbered links,
   copy, and a rating with an optional comment for answers that ended normally.
+- **The check of the code.** What `api_check` found is listed under the answer once it is
+  complete: what does not exist, up to three similar names that do, and an import line to
+  copy where only one can be meant. If only imports are missing it is a hint, otherwise a
+  warning. An answer without a finding gets no mention, because most of those are still not
+  fully right. The announcement for screen readers and the Markdown export say the same
+  (`src/state/apiCheck.ts`). Older servers do not send the field, and nothing is shown.
 - **Details.** Beside the chat, for the answer it was opened on: the sources with their
   scores, the numbers of the run (model, settings, tokens, time to first token, speed,
   finish reason, edge cache, request id) and the same request as curl, Python or
@@ -120,18 +126,20 @@ src/
   api/sse.ts         dependency-free SSE parser (fetch + ReadableStream; EventSource cannot POST)
   api/client.ts      askNative (/generate), askChat (/v1/chat/completions), feedback, health,
                      ApiError with status/Retry-After/request id; one AnswerEvent stream for both APIs
+  api/check.ts       reads the `api_check` of an answer
   api/snippets.ts    curl / Python / JavaScript snippet builders
   state/             pure functions: chat (model and reducer: chats, exchanges, versions),
                      chatStorage (limits, damaged entries, migration), chatList (groups and
-                     search), outcome (what to say when an answer did not end normally), run
-                     (the rows of the details), export, settings (bounded to the API's
-                     limits), access, theme, layout, storage
+                     search), outcome (what to say when an answer did not end normally),
+                     apiCheck (what to say about its code), run (the rows of the details),
+                     export, settings (bounded to the API's limits), access, theme, layout,
+                     storage
   hooks/             useChats (ask, stop, retry on 429/503, versions, rating), useHealth
                      (30 s poll, paused when hidden), useFollow (scrolling with the text),
                      useShortcuts, useAnnouncement, useRefocus and smaller ones
   components/        Rail and ChatRow (the chat list), TopBar, Transcript with Question and
-                     AnswerView (AnswerNotice, Sources, Feedback, Markdown), Composer,
-                     Inspector (the details), EmptyState, SettingsDialog, and the shared
+                     AnswerView (AnswerNotice, CheckNotice, Sources, Feedback, Markdown),
+                     Composer, Inspector (the details), EmptyState, SettingsDialog, and the shared
                      Dialog, Menu, Tabs, Toast, Keys, CopyButton, ExternalLink, Icons
   styles/            tokens, base and controls, then one file per part of the page
 test/                unit tests for api/ and state/; component tests of the whole App with a

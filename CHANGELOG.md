@@ -26,6 +26,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   evaluation set is only used to judge. `data validate` checks that they overlap with neither
   the training nor the evaluation set. Retrieval was measured on them with the current model
   and stays opt-in (see the README).
+- The web UI says under an answer what to correct in its code: names, arguments and attributes
+  that do not exist, with similar ones that do, and forgotten imports with the line to copy.
+  Chats keep it, and the Markdown export contains it. It says nothing about an answer without
+  a finding.
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. The composite score

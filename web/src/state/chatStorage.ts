@@ -5,6 +5,7 @@
  * API key lives with the settings).
  */
 
+import { parseApiCheck } from "../api/check";
 import type { ResponseMeta } from "../api/client";
 import type { Source, Usage } from "../api/types";
 import {
@@ -64,6 +65,14 @@ function isExchange(value: unknown): value is Exchange {
   );
 }
 
+/** Answers saved by earlier versions have no check of their code. */
+function withCheck(exchange: Exchange): Exchange {
+  return {
+    ...exchange,
+    versions: exchange.versions.map((v) => ({ ...v, apiCheck: parseApiCheck(v.apiCheck) })),
+  };
+}
+
 /** A stored chat, or null when the text is not one that this version can read. */
 export function parseChat(raw: string | null): Chat | null {
   if (!raw) return null;
@@ -83,7 +92,13 @@ export function parseChat(raw: string | null): Chat | null {
       return null;
     }
     // No request outlives its page, so an answer saved half-written has ended.
-    return endUnfinished({ id, title, createdAt, updatedAt, exchanges });
+    return endUnfinished({
+      id,
+      title,
+      createdAt,
+      updatedAt,
+      exchanges: exchanges.map(withCheck),
+    });
   } catch {
     return null;
   }

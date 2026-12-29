@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { canExport, chatToMarkdown, downloadChat, exportFileName } from "../src/state/export";
-import { answered, chatOf } from "./helpers";
+import { MISSING_IMPORT, WRONG_ARGUMENT, answered, chatOf, checkOf } from "./helpers";
 
 const NOW = new Date(2026, 10, 14, 9, 5);
 
@@ -28,6 +28,44 @@ describe("chat export", () => {
     expect(md).toContain(
       `**You:** How do I return 201?\n\n${answer}\n\nSources:\n\n2. [Status](https://fastapi.tiangolo.com/x/)\n\n_Model: v1_`,
     );
+  });
+
+  it("writes what the check of the code found, between the answer and its sources", () => {
+    const init = { kind: "unknown_attribute", message: "APIRouter has no attribute '__call_all__'.", similar: [], fix: null };
+    const md = chatToMarkdown(
+      chatOf("c", [
+        answered("q", "The answer.", {
+          apiCheck: checkOf(
+            { ...WRONG_ARGUMENT, similar: ["max_body_size", "body_size"] },
+            MISSING_IMPORT,
+            init,
+          ),
+          sources: [{ url: "https://fastapi.tiangolo.com/x/", heading: "Status", score: 0.8 }],
+        }),
+      ]),
+      NOW,
+    );
+    expect(md).toContain(
+      [
+        "The answer.",
+        "",
+        "**Correct this code before you use it**",
+        "",
+        "- FastAPI() has no argument 'max_request_size'. Similar names that exist: `max_body_size`, `body_size`",
+        "- RedirectResponse is used but not imported: `from fastapi.responses import RedirectResponse`",
+        "- APIRouter has no attribute '\\_\\_call_all\\_\\_'",
+        "",
+        "_Found by comparing the code with FastAPI 0.169.2. This does not check whether the answer solves the question._",
+        "",
+        "Sources:",
+      ].join("\n"),
+    );
+  });
+
+  it("does not mention a check without findings", () => {
+    const written = (apiCheck: ReturnType<typeof checkOf> | null) =>
+      chatToMarkdown(chatOf("c", [answered("q", "a", { apiCheck })]), NOW);
+    expect(written(checkOf())).toBe(written(null));
   });
 
   it("writes the version that is shown", () => {

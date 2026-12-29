@@ -330,6 +330,48 @@
   font-size: 13px;
 }
 
+/* What the check of the code found. The ground of a name suits both the plain and the
+   amber notice. */
+.problems {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.problem {
+  overflow-wrap: anywhere;
+}
+
+.problem code {
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  font-family: var(--mono);
+  font-size: 0.93em;
+}
+
+.problem__fix {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.problem__fix code {
+  min-width: 0;
+}
+
+/* The label of the button lines up with the text above it. */
+.problems__more {
+  margin: 4px 0 0 -10px;
+}
+
+.notice__scope {
+  margin-top: 9px;
+  color: var(--fg-muted);
+  font-size: 13px;
+}
+
 /* A new chat */
 .empty {
   padding-top: clamp(24px, 9vh, 96px);

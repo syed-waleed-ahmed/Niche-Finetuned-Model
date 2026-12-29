@@ -6,8 +6,10 @@
  * streamed answers, buffered answers, edge cache hits and errors the same way.
  */
 
+import { parseApiCheck } from "./check";
 import { readSse } from "./sse";
 import type {
+  ApiCheck,
   ChatCompletionChunk,
   ChatCompletionRequest,
   ChatCompletionResponse,
@@ -52,6 +54,7 @@ export type AnswerEvent =
       sources: Source[];
       requestId: string | null;
       modelVersion: string | null;
+      apiCheck: ApiCheck | null;
     };
 
 export class ApiError extends Error {
@@ -219,6 +222,7 @@ export async function* askNative(
       sources: body.sources ?? [],
       requestId: body.request_id ?? meta.requestId,
       modelVersion: body.model_version,
+      apiCheck: parseApiCheck(body.api_check),
     };
     return;
   }
@@ -236,6 +240,7 @@ export async function* askNative(
         sources: done.sources ?? [],
         requestId: done.request_id ?? meta.requestId,
         modelVersion: done.model_version,
+        apiCheck: parseApiCheck(done.api_check),
       };
       return;
     } else if (event.event === "error") {
@@ -273,12 +278,14 @@ export async function* askChat(
       sources: [],
       requestId: requestIdFromCompletion(body.id) ?? meta.requestId,
       modelVersion: null,
+      apiCheck: parseApiCheck(body.api_check),
     };
     return;
   }
 
   let finishReason = "stop";
   let usage: Usage | null = null;
+  let apiCheck: ApiCheck | null = null;
   let completionId: string | null = null;
   for await (const event of readSse(response.body, signal)) {
     if (event.data === "[DONE]") {
@@ -289,6 +296,7 @@ export async function* askChat(
         sources: [],
         requestId: requestIdFromCompletion(completionId) ?? meta.requestId,
         modelVersion: null,
+        apiCheck,
       };
       return;
     }
@@ -306,7 +314,10 @@ export async function* askChat(
     if (chunk.usage) usage = chunk.usage;
     const choice = chunk.choices[0];
     if (choice?.delta.content) yield { kind: "delta", text: choice.delta.content };
-    if (choice?.finish_reason) finishReason = choice.finish_reason;
+    if (choice?.finish_reason) {
+      finishReason = choice.finish_reason;
+      apiCheck = parseApiCheck(chunk.api_check);
+    }
   }
   throw incompleteStream(meta.requestId);
 }

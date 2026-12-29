@@ -219,9 +219,10 @@ Worker as static assets on the same hostname as the API (so no CORS, no extra ho
 no cost). Several chats are kept in the browser only, and can be searched, renamed,
 exported as Markdown and deleted. Answers stream token by token; the last question can
 be edited or its answer regenerated without losing the earlier version, and answers can
-be rated (`POST /v1/feedback`). A details panel shows how an answer was made: its
-documentation sources, model version, token usage, latency, edge cache status and the
-same request as curl, Python and JavaScript. A 429 or 503 is shown with its
+be rated (`POST /v1/feedback`). If the check of an answer's code (`api_check`) found
+something, the page says under the answer what to correct. A details panel shows how an
+answer was made: its documentation sources, model version, token usage, latency, edge
+cache status and the same request as curl, Python and JavaScript. A 429 or 503 is shown with its
 `Retry-After` countdown and retried, and every other failure says what happened and what
 to do. The settings hold the API key (browser only), switch between the native
 `/generate` API and the OpenAI-compatible multi-turn `/v1/chat/completions`, and control

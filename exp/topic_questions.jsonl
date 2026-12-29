@@ -1,0 +1,300 @@
+{"question": "How long should I boil eggs if I want the yolk still runny?", "label": "off", "group": "life"}
+{"question": "tell me a joke", "label": "off", "group": "life"}
+{"question": "Who won the football World Cup in 2010?", "label": "off", "group": "life"}
+{"question": "What's the cheapest way to get from Milan to Zurich for a weekend?", "label": "off", "group": "life"}
+{"question": "write a poem about autumn rain", "label": "off", "group": "life"}
+{"question": "My lower back hurts after sitting all day, which stretches help?", "label": "off", "group": "life"}
+{"question": "Is my landlord allowed to keep the deposit because of small scratches on the floor?", "label": "off", "group": "life"}
+{"question": "How much do I have to put aside each month if I want to have 10,000 euros in three years?", "label": "off", "group": "life"}
+{"question": "When do I use \"affect\" and when \"effect\"?", "label": "off", "group": "life"}
+{"question": "favourite colour?", "label": "off", "group": "life"}
+{"question": "My girlfriend and I argue every time we talk about moving in together. She says I avoid the topic, I feel pressured, and in the end we both sleep badly. How do I start this conversation without it turning into another fight?", "label": "off", "group": "life"}
+{"question": "Why did the Roman Empire split into an eastern and a western half?", "label": "off", "group": "life"}
+{"question": "best protein sources for vegetarians", "label": "off", "group": "life"}
+{"question": "Can you help me with my homework? I need three causes of the French Revolution and a short paragraph about each one, and it has to be handed in tomorrow morning.", "label": "off", "group": "life"}
+{"question": "get red wine out of a white shirt", "label": "off", "group": "life"}
+{"question": "Do Indian citizens need a visa for Japan if they only stay ten days?", "label": "off", "group": "life"}
+{"question": "sing happy birthday for my brother Tom", "label": "off", "group": "life"}
+{"question": "How do I say \"nice to meet you\" in Korean?", "label": "off", "group": "life"}
+{"question": "Is walking enough exercise for someone over sixty?", "label": "off", "group": "life"}
+{"question": "Can you explain the offside rule to a person who never watches football?", "label": "off", "group": "life"}
+{"question": "substitute for buttermilk in pancakes", "label": "off", "group": "life"}
+{"question": "Should I pay off my student loan first or start investing?", "label": "off", "group": "life"}
+{"question": "My cat keeps scratching the new sofa even though she has two posts. What can I do?", "label": "off", "group": "life"}
+{"question": "What should I write in a condolence card for a colleague?", "label": "off", "group": "life"}
+{"question": "who is the president of brazil", "label": "off", "group": "life"}
+{"question": "I can only run at the weekend. Is twelve weeks enough to get ready for a half marathon?", "label": "off", "group": "life"}
+{"question": "Is it safe to take melatonin every night?", "label": "off", "group": "life"}
+{"question": "Solve 3x + 7 = 22 and show the steps", "label": "off", "group": "life"}
+{"question": "what is the meaning of life", "label": "off", "group": "life"}
+{"question": "Recommend a good crime novel set in Scandinavia.", "label": "off", "group": "life"}
+{"question": "How do I repot an orchid without killing it?", "label": "off", "group": "life"}
+{"question": "Can my employer dismiss me while I am on sick leave?", "label": "off", "group": "life"}
+{"question": "My sourdough starter smells like nail polish remover and stopped rising two days ago. Is it dead or can I still save it?", "label": "off", "group": "life"}
+{"question": "When did people in Europe start eating with forks?", "label": "off", "group": "life"}
+{"question": "how tall is kilimanjaro", "label": "off", "group": "life"}
+{"question": "How do I ask my boss for a raise after only eight months?", "label": "off", "group": "life"}
+{"question": "Which chess opening should a beginner learn first?", "label": "off", "group": "life"}
+{"question": "Is it cheaper to lease or to buy a car if I drive about 30,000 km a year?", "label": "off", "group": "life"}
+{"question": "will it rain tomorrow in Hamburg", "label": "off", "group": "life"}
+{"question": "Translate \"I would like to book a table for four\" into Italian.", "label": "off", "group": "life"}
+{"question": "Why does my useEffect run twice in development since React 18?", "label": "off", "group": "other-programming"}
+{"question": "center a div vertically and horizontally", "label": "off", "group": "other-programming"}
+{"question": "VLOOKUP returns #N/A in Excel even though the value is clearly in the column", "label": "off", "group": "other-programming"}
+{"question": "How can I configure two data sources in one Spring Boot application?", "label": "off", "group": "other-programming"}
+{"question": "What is the difference between select_related and prefetch_related in the Django ORM?", "label": "off", "group": "other-programming"}
+{"question": "In Flask, how do I show flash messages in the template after a redirect?", "label": "off", "group": "other-programming"}
+{"question": "undefined method `each' for nil:NilClass in my Rails index view", "label": "off", "group": "other-programming"}
+{"question": "How do pods on different nodes reach each other when the cluster uses Calico?", "label": "off", "group": "other-programming"}
+{"question": "C++ says 'no matching function for call' when I pass a lambda to my function template that takes a std::function<T(T)>. Why can't the compiler deduce T here?", "label": "off", "group": "other-programming"}
+{"question": "error[E0502]: cannot borrow `*self` as mutable because it is also borrowed as immutable. How do I restructure this method?", "label": "off", "group": "other-programming"}
+{"question": "How do I calculate a running total per customer with SUM() OVER in SQL?", "label": "off", "group": "other-programming"}
+{"question": "undo last git commit but keep the changes", "label": "off", "group": "other-programming"}
+{"question": "regex to match everything between two square brackets", "label": "off", "group": "other-programming"}
+{"question": "pandas merge two dataframes where the key columns have different names", "label": "off", "group": "other-programming"}
+{"question": "My validation loss goes up after epoch 5 while the training loss keeps falling. Should I add dropout or collect more pictures?", "label": "off", "group": "other-programming"}
+{"question": "Bash loop over all .jpg files in a folder that puts the date in front of the name", "label": "off", "group": "other-programming"}
+{"question": "RecyclerView does not refresh when I add an item to the list in Kotlin", "label": "off", "group": "other-programming"}
+{"question": "Prove that merge sort runs in O(n log n).", "label": "off", "group": "other-programming"}
+{"question": "What does git rebase --onto do, and when would I ever need it?", "label": "off", "group": "other-programming"}
+{"question": "How do I keep the first row visible while scrolling in Google Sheets?", "label": "off", "group": "other-programming"}
+{"question": "CSS grid or flexbox for a photo gallery with images of different heights?", "label": "off", "group": "other-programming"}
+{"question": "How does the garbage collector in Go decide when to run?", "label": "off", "group": "other-programming"}
+{"question": "vue 3 ref vs reactive", "label": "off", "group": "other-programming"}
+{"question": "TypeScript complains that a property does not exist on type 'never'. What is this type?", "label": "off", "group": "other-programming"}
+{"question": "How do I make a thread-safe singleton in Java?", "label": "off", "group": "other-programming"}
+{"question": "Write a Haskell function that gives the first n prime numbers.", "label": "off", "group": "other-programming"}
+{"question": "In Unity my player can jump again and again in the air. How do I let it jump only when it touches the ground?", "label": "off", "group": "other-programming"}
+{"question": "ggplot2 change legend title and the order of the entries", "label": "off", "group": "other-programming"}
+{"question": "How do I split my terminal in tmux and get the same windows back after the ssh connection was lost?", "label": "off", "group": "other-programming"}
+{"question": "I have an exercise for my algorithms class: implement Dijkstra's shortest path with an adjacency list and a priority queue, then explain in a few sentences why it fails with negative edges. Can you write it?", "label": "off", "group": "other-programming"}
+{"question": "When do I need a Terraform module and when a workspace?", "label": "off", "group": "other-programming"}
+{"question": "powershell delete files older than 30 days", "label": "off", "group": "other-programming"}
+{"question": "What is the safest way to unwrap an optional in Swift?", "label": "off", "group": "other-programming"}
+{"question": "My LaTeX table is wider than the page, how do I make it fit?", "label": "off", "group": "other-programming"}
+{"question": "Flutter shows a yellow and black striped bar when the keyboard opens", "label": "off", "group": "other-programming"}
+{"question": "awk: sum the third column grouped by the first", "label": "off", "group": "other-programming"}
+{"question": "How do I choose k for k-means clustering?", "label": "off", "group": "other-programming"}
+{"question": "How do I add a column to an existing table with a Laravel migration?", "label": "off", "group": "other-programming"}
+{"question": "What is a monad?", "label": "off", "group": "other-programming"}
+{"question": "How do I write a custom action for the Django admin that marks the selected orders as shipped?", "label": "off", "group": "other-programming"}
+{"question": "After I installed Flannel, my pods can't resolve cluster DNS names any more. Where do I look first?", "label": "off", "group": "other-programming"}
+{"question": "Two people changed the same PNG and now git reports a merge conflict. How do I pick one version?", "label": "off", "group": "other-programming"}
+{"question": "What does axis=1 mean in numpy's sum?", "label": "off", "group": "other-programming"}
+{"question": "Angular ExpressionChangedAfterItHasBeenCheckedError", "label": "off", "group": "other-programming"}
+{"question": "Why do people use learning rate warmup when they train a transformer?", "label": "off", "group": "other-programming"}
+{"question": "VBA macro that copies every row marked \"done\" to another sheet", "label": "off", "group": "other-programming"}
+{"question": "Why does reading a freed pointer in C crash sometimes and sometimes not?", "label": "off", "group": "other-programming"}
+{"question": "tailwind classes missing after vite build", "label": "off", "group": "other-programming"}
+{"question": "How do I turn rows into columns with PIVOT in SQL Server?", "label": "off", "group": "other-programming"}
+{"question": "How do I detect that two sprites touch each other in Pygame?", "label": "off", "group": "other-programming"}
+{"question": "matlab plot with two y axes", "label": "off", "group": "other-programming"}
+{"question": "How do I sign an APK for release in Android Studio?", "label": "off", "group": "other-programming"}
+{"question": "Is there a way to solve the two sum problem in Java without nested loops?", "label": "off", "group": "other-programming"}
+{"question": "Redux Toolkit or Zustand for a small React shop?", "label": "off", "group": "other-programming"}
+{"question": "My WordPress site shows a white screen since I updated a plugin, and I can't get into the dashboard either.", "label": "off", "group": "other-programming"}
+{"question": "I want to train YOLO on my own pictures of traffic signs. I have about 400 images and drew the bounding boxes by hand, but I don't know how the folders and the yaml file have to look. Is 400 even enough?", "label": "off", "group": "other-programming"}
+{"question": "matplotlib x axis labels overlap", "label": "off", "group": "other-programming"}
+{"question": "How does a red-black tree stay balanced after an insert?", "label": "off", "group": "other-programming"}
+{"question": "@Component, @Service, @Repository: does Spring treat them differently?", "label": "off", "group": "other-programming"}
+{"question": "Flask-Login sends me back to the login page although login_user returned True", "label": "off", "group": "other-programming"}
+{"question": "My provider sent me a new router last week. Since then every request to their support line ends with the same response: restart it. I did that ten times. The lights are green and the phone works, but the TV box in the bedroom has no connection. Do I need a repeater, or can I ask for my old device back?", "label": "off", "group": "look-alike"}
+{"question": "npm ERR! ERESOLVE could not resolve peer dependency react@\"^17.0.0\"", "label": "off", "group": "look-alike"}
+{"question": "How do I get out of an emotional dependency on my ex?", "label": "off", "group": "look-alike"}
+{"question": "In what order does Express run middleware when I call app.use several times?", "label": "off", "group": "look-alike"}
+{"question": "What is thunk middleware in Redux good for?", "label": "off", "group": "look-alike"}
+{"question": "Which path to the Lagazuoi hut is easier for children?", "label": "off", "group": "look-alike"}
+{"question": "add a folder to the PATH variable on Windows 11", "label": "off", "group": "look-alike"}
+{"question": "What is a good response to an apology that doesn't sound honest?", "label": "off", "group": "look-alike"}
+{"question": "How can I keep a background task alive on iOS when the user closes the app?", "label": "off", "group": "look-alike"}
+{"question": "Star schema or snowflake schema for a sales data warehouse?", "label": "off", "group": "look-alike"}
+{"question": "In psychology, what is a schema and how does it form in childhood?", "label": "off", "group": "look-alike"}
+{"question": "Which crypto token has the lowest transaction fees?", "label": "off", "group": "look-alike"}
+{"question": "We lost one wooden token from our board game, what can we use instead?", "label": "off", "group": "look-alike"}
+{"question": "How do I make a nested serializer writable in Django REST Framework?", "label": "off", "group": "look-alike"}
+{"question": "How do I register a blueprint with a url_prefix in Flask?", "label": "off", "group": "look-alike"}
+{"question": "express get route parameter from /users/:id", "label": "off", "group": "look-alike"}
+{"question": "What is the difference between @Controller and @RestController in Spring?", "label": "off", "group": "look-alike"}
+{"question": "How do I practise headers in football without getting a headache?", "label": "off", "group": "look-alike"}
+{"question": "different header on the first page in Word", "label": "off", "group": "look-alike"}
+{"question": "I work in a library and a reader sent me a query about church records from 1780. Where should I look?", "label": "off", "group": "look-alike"}
+{"question": "Which form do I need to declare freelance income in the UK?", "label": "off", "group": "look-alike"}
+{"question": "Why do my chocolate chip cookies spread so much in the oven?", "label": "off", "group": "look-alike"}
+{"question": "average lifespan of a hamster", "label": "off", "group": "look-alike"}
+{"question": "How do I mount a 55 inch TV on a plasterboard wall?", "label": "off", "group": "look-alike"}
+{"question": "How much of the human body is water?", "label": "off", "group": "look-alike"}
+{"question": "I always look for validation from other people. How do I stop?", "label": "off", "group": "look-alike"}
+{"question": "How do soldiers prepare their children for a long deployment?", "label": "off", "group": "look-alike"}
+{"question": "How much should I tip a server in New York?", "label": "off", "group": "look-alike"}
+{"question": "What does \"the exception proves the rule\" mean?", "label": "off", "group": "look-alike"}
+{"question": "How do I return a parcel to Amazon without a printer?", "label": "off", "group": "look-alike"}
+{"question": "mount a usb stick on ubuntu that shows up as /dev/sdb1", "label": "off", "group": "look-alike"}
+{"question": "What does one session with a therapist usually cost?", "label": "off", "group": "look-alike"}
+{"question": "free CV template for a nurse", "label": "off", "group": "look-alike"}
+{"question": "Node.js event loop: why does setTimeout with 0 not run at once?", "label": "off", "group": "look-alike"}
+{"question": "Should I upload my holiday photos to iCloud or to Google Photos?", "label": "off", "group": "look-alike"}
+{"question": "Can you show me the decorator pattern in Java with a coffee shop example?", "label": "off", "group": "look-alike"}
+{"question": "What do the two parameters of a normal distribution tell me?", "label": "off", "group": "look-alike"}
+{"question": "How do I write a query letter to a literary agent?", "label": "off", "group": "look-alike"}
+{"question": "Half of my master's courses are async. Are they harder than live lectures?", "label": "off", "group": "look-alike"}
+{"question": "How do I share a Google Docs file so that nobody can edit it?", "label": "off", "group": "look-alike"}
+{"question": "Is a courier a worker or an independent contractor under British law?", "label": "off", "group": "look-alike"}
+{"question": "open a port on my home router for a Minecraft server", "label": "off", "group": "look-alike"}
+{"question": "ASP.NET Core: AddScoped or AddTransient for a service that uses the DbContext?", "label": "off", "group": "look-alike"}
+{"question": "How does dependency injection work in Angular when a service is provided in root?", "label": "off", "group": "look-alike"}
+{"question": "How do I validate a form in React with Formik and Yup?", "label": "off", "group": "look-alike"}
+{"question": "What does API SP mean on a bottle of motor oil?", "label": "off", "group": "look-alike"}
+{"question": "Where in Django's MIDDLEWARE list do I put my own class?", "label": "off", "group": "look-alike"}
+{"question": "How do I exclude one route from CSRF protection in Laravel?", "label": "off", "group": "look-alike"}
+{"question": "vue router redirect to login page if not signed in", "label": "off", "group": "look-alike"}
+{"question": "Where does the word \"quarantine\" have its origin?", "label": "off", "group": "look-alike"}
+{"question": "How do I send back a 404 when the item is not in my dictionary?", "label": "on", "group": "plain"}
+{"question": "Why is one of my routes never called? I have /users/{user_id} and below it /users/me, and the second address always lands in the first function.", "label": "on", "group": "plain"}
+{"question": "How do I accept a list of ids in the URL, like ?id=1&id=2&id=3?", "label": "on", "group": "plain"}
+{"question": "how to return plain text instead of json", "label": "on", "group": "plain"}
+{"question": "How can I run some code once when the server starts and again when it stops?", "label": "on", "group": "plain"}
+{"question": "Where do I put the check of the API key so that I don't repeat it in every endpoint?", "label": "on", "group": "plain"}
+{"question": "I have one file with 900 lines of endpoints. How do I split it up?", "label": "on", "group": "plain"}
+{"question": "Can I keep a single endpoint out of the docs page?", "label": "on", "group": "plain"}
+{"question": "The password is part of the JSON that comes back after registration. How do I leave it out?", "label": "on", "group": "plain"}
+{"question": "How can I give all error answers the same JSON format?", "label": "on", "group": "plain"}
+{"question": "read a custom header sent by the client", "label": "on", "group": "plain"}
+{"question": "set a cookie in the answer", "label": "on", "group": "plain"}
+{"question": "Is there a way to limit a number in the path to values between 1 and 100?", "label": "on", "group": "plain"}
+{"question": "After the form was sent I want to redirect the user to another page. How?", "label": "on", "group": "plain"}
+{"question": "How can I send an email after the client has already got its answer?", "label": "on", "group": "plain"}
+{"question": "What status code should a successful POST give, and where do I set it?", "label": "on", "group": "plain"}
+{"question": "serve images and css from a folder", "label": "on", "group": "plain"}
+{"question": "Can the same function answer both GET and POST?", "label": "on", "group": "plain"}
+{"question": "Should I write def or async def for my endpoints?", "label": "on", "group": "plain"}
+{"question": "How do I let the user download an Excel file that I build in memory?", "label": "on", "group": "plain"}
+{"question": "I want to see in the log how long each request took.", "label": "on", "group": "plain"}
+{"question": "How do I check a query string against a regular expression?", "label": "on", "group": "plain"}
+{"question": "Only \"asc\" and \"desc\" should be allowed for the sort parameter. What is the usual way?", "label": "on", "group": "plain"}
+{"question": "How do I get the IP address of the caller?", "label": "on", "group": "plain"}
+{"question": "The client sends an order that contains a list of items, and each item has its own fields. How do I describe such nested JSON?", "label": "on", "group": "plain"}
+{"question": "What does Depends actually do in FastAPI?", "label": "on", "group": "plain"}
+{"question": "How do I use APIRouter with a prefix and tags?", "label": "on", "group": "plain"}
+{"question": "What is the difference between Path, Query and Body in FastAPI?", "label": "on", "group": "plain"}
+{"question": "When does the code after yield run in a FastAPI dependency, before or after the response is sent?", "label": "on", "group": "plain"}
+{"question": "How do I replace the default handler for RequestValidationError?", "label": "on", "group": "plain"}
+{"question": "How can I use a class as a dependency in FastAPI?", "label": "on", "group": "plain"}
+{"question": "Does response_model still make sense if my function already has a return type annotation?", "label": "on", "group": "plain"}
+{"question": "raise HTTPException with custom headers", "label": "on", "group": "plain"}
+{"question": "install fastapi with everything I need to start", "label": "on", "group": "plain"}
+{"question": "What is the difference between `fastapi dev` and `fastapi run`?", "label": "on", "group": "plain"}
+{"question": "mark an endpoint as deprecated fastapi", "label": "on", "group": "plain"}
+{"question": "If two dependencies need the same sub-dependency, does FastAPI call it twice in one request?", "label": "on", "group": "plain"}
+{"question": "Why does the FastAPI documentation use Annotated everywhere?", "label": "on", "group": "plain"}
+{"question": "How do I apply one dependency to all routes of a FastAPI app?", "label": "on", "group": "plain"}
+{"question": "How do I return an HTML page with Jinja2Templates?", "label": "on", "group": "plain"}
+{"question": "I want to add a header with a request id to every response in FastAPI. Is a middleware the right place?", "label": "on", "group": "plain"}
+{"question": "How do I use StreamingResponse for a big export that I create row by row?", "label": "on", "group": "plain"}
+{"question": "How do I mount a second FastAPI application under /admin?", "label": "on", "group": "plain"}
+{"question": "HTTPBasic example with username and password check", "label": "on", "group": "plain"}
+{"question": "Which Python versions does the current FastAPI support?", "label": "on", "group": "plain"}
+{"question": "What does response_model_exclude_unset change?", "label": "on", "group": "plain"}
+{"question": "Can FastAPI use the function names as operation ids?", "label": "on", "group": "plain"}
+{"question": "What is jsonable_encoder good for?", "label": "on", "group": "plain"}
+{"question": "What exactly is FastAPI and what can I build with it?", "label": "on", "group": "plain"}
+{"question": "How do I declare extra responses like 403 and 409 so that they appear in the FastAPI docs?", "label": "on", "group": "plain"}
+{"question": "How do I write a Pydantic v2 validator that compares two fields, like start date and end date?", "label": "on", "group": "around"}
+{"question": "pydantic make a field optional", "label": "on", "group": "around"}
+{"question": "What replaced orm_mode in Pydantic 2?", "label": "on", "group": "around"}
+{"question": "My Python code uses snake_case but the JSON must be camelCase. Can the model translate that?", "label": "on", "group": "around"}
+{"question": "How do I reject a body that contains fields I did not define?", "label": "on", "group": "around"}
+{"question": "What is the relation between Starlette and FastAPI?", "label": "on", "group": "around"}
+{"question": "How do I put the current user on request.state in a Starlette middleware and read it later?", "label": "on", "group": "around"}
+{"question": "BaseHTTPMiddleware or pure ASGI middleware, which one costs less?", "label": "on", "group": "around"}
+{"question": "How many uvicorn workers should I start on a machine with 4 cores?", "label": "on", "group": "around"}
+{"question": "uvicorn --reload does not notice my changes", "label": "on", "group": "around"}
+{"question": "How do I make uvicorn reachable from other computers in the network?", "label": "on", "group": "around"}
+{"question": "Do I still need Gunicorn if uvicorn can start several workers by itself?", "label": "on", "group": "around"}
+{"question": "How do I open one SQLAlchemy session per request and close it afterwards?", "label": "on", "group": "around"}
+{"question": "AsyncSession gives me MissingGreenlet when I read user.posts. How do I load the relationship beforehand?", "label": "on", "group": "around"}
+{"question": "Is it better to look up whether a username is taken before the insert, or to catch the IntegrityError and answer with 409?", "label": "on", "group": "around"}
+{"question": "Should Alembic migrations run when the API container starts or in a separate step?", "label": "on", "group": "around"}
+{"question": "SQLModel: why do the examples have one class for the table and others for create and read?", "label": "on", "group": "around"}
+{"question": "How do I update only the fields the client sent in a PATCH with SQLModel?", "label": "on", "group": "around"}
+{"question": "What happens if I call time.sleep inside an async endpoint?", "label": "on", "group": "around"}
+{"question": "How do I use a blocking library without stopping all the other requests?", "label": "on", "group": "around"}
+{"question": "Can I await two slow calls at the same time and return both results?", "label": "on", "group": "around"}
+{"question": "Is the requests library okay in async code or should I switch?", "label": "on", "group": "around"}
+{"question": "How do I test an endpoint with pytest without starting the server?", "label": "on", "group": "around"}
+{"question": "use a separate test database in api tests", "label": "on", "group": "around"}
+{"question": "How can I pretend to be a logged-in user in my tests?", "label": "on", "group": "around"}
+{"question": "pytest skips all my async tests, what's missing?", "label": "on", "group": "around"}
+{"question": "Write a small Dockerfile for a Python API that listens on port 80", "label": "on", "group": "around"}
+{"question": "The container is running but localhost:8000 refuses the connection", "label": "on", "group": "around"}
+{"question": "python slim or alpine for my api image?", "label": "on", "group": "around"}
+{"question": "Access to fetch at 'http://localhost:8000/items' from origin 'http://localhost:3000' has been blocked by CORS policy. What do I have to change on the server?", "label": "on", "group": "around"}
+{"question": "Can I allow all origins and credentials together?", "label": "on", "group": "around"}
+{"question": "My React frontend sends the login request and gets a 200, but the browser does not save the cookie. The API runs on another port.", "label": "on", "group": "around"}
+{"question": "How do I create a JWT that expires after 30 minutes?", "label": "on", "group": "around"}
+{"question": "Why is the login in the OAuth2 password flow sent as form data and not as JSON?", "label": "on", "group": "around"}
+{"question": "How do refresh tokens work, and do I have to keep them in the database?", "label": "on", "group": "around"}
+{"question": "bcrypt or argon2 for storing passwords?", "label": "on", "group": "around"}
+{"question": "Only admins may delete things. Is that a case for scopes or for a role column in the user table?", "label": "on", "group": "around"}
+{"question": "read database url from .env file", "label": "on", "group": "around"}
+{"question": "pydantic-settings nested values from environment variables", "label": "on", "group": "around"}
+{"question": "Should the settings object be created once or on every request?", "label": "on", "group": "around"}
+{"question": "Authorize button missing in Swagger UI", "label": "on", "group": "around"}
+{"question": "How do I generate a TypeScript client from openapi.json?", "label": "on", "group": "around"}
+{"question": "Can I put my own logo on the ReDoc page?", "label": "on", "group": "around"}
+{"question": "How do I reuse one httpx.AsyncClient for the whole app?", "label": "on", "group": "around"}
+{"question": "timeout and retry when calling another service with httpx", "label": "on", "group": "around"}
+{"question": "How do I send a message to all connected WebSocket clients?", "label": "on", "group": "around"}
+{"question": "Browsers can't set an Authorization header on a WebSocket. How do I check who is connecting?", "label": "on", "group": "around"}
+{"question": "How do I stop people from uploading files larger than 5 MB?", "label": "on", "group": "around"}
+{"question": "What is the difference between bytes and UploadFile for a parameter?", "label": "on", "group": "around"}
+{"question": "When is Celery better than the built-in background tasks?", "label": "on", "group": "around"}
+{"question": "A report takes four minutes to build. How can the client ask how far it is?", "label": "on", "group": "around"}
+{"question": "Which headers does Nginx have to pass on to uvicorn?", "label": "on", "group": "around"}
+{"question": "Swagger UI stays empty behind a proxy that adds /api/v1 in front", "label": "on", "group": "around"}
+{"question": "We have a Flask app with 40 routes. Can we move it to FastAPI step by step and run both side by side for a while?", "label": "on", "group": "around"}
+{"question": "What takes the place of Django's permission classes when I rewrite my API in FastAPI?", "label": "on", "group": "around"}
+{"question": "FastAPI or Flask for a small internal tool?", "label": "on", "group": "around"}
+{"question": "Is it possible to serve the built React app and the API from the same server?", "label": "on", "group": "around"}
+{"question": "How do I return a pandas DataFrame as JSON from an endpoint?", "label": "on", "group": "around"}
+{"question": "Which driver do I use to talk to MongoDB from async endpoints?", "label": "on", "group": "around"}
+{"question": "cache the result of a slow endpoint in redis", "label": "on", "group": "around"}
+{"question": "getting 422 on post why", "label": "on", "group": "messy"}
+{"question": "cors works on localhost not in prod", "label": "on", "group": "messy"}
+{"question": "sqlite3.ProgrammingError: SQLite objects created in a thread can only be used in that same thread", "label": "on", "group": "messy"}
+{"question": "pydantic_core._pydantic_core.ValidationError: 1 validation error\nInput should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value='undefined', input_type=str]", "label": "on", "group": "messy"}
+{"question": "ERROR:    [Errno 98] error while attempting to bind on address ('0.0.0.0', 8000): address already in use", "label": "on", "group": "messy"}
+{"question": "ERROR:    Error loading ASGI app. Could not import module \"main\".", "label": "on", "group": "messy"}
+{"question": "INFO:     127.0.0.1:53422 - \"POST /items HTTP/1.1\" 405 Method Not Allowed   ???", "label": "on", "group": "messy"}
+{"question": "INFO: 172.18.0.1:40112 - \"OPTIONS /api/login HTTP/1.1\" 400 Bad Request", "label": "on", "group": "messy"}
+{"question": "swager dont show my new endpoint plz help", "label": "on", "group": "messy"}
+{"question": "jwt is expired but user can still acces", "label": "on", "group": "messy"}
+{"question": "AttributeError: 'coroutine' object has no attribute 'scalars'", "label": "on", "group": "messy"}
+{"question": "RuntimeError: Form data requires \"python-multipart\" to be installed. but i did install it!!", "label": "on", "group": "messy"}
+{"question": "circular import main.py and routers", "label": "on", "group": "messy"}
+{"question": "post to url without slash gives 307 and body is lost", "label": "on", "group": "messy"}
+{"question": "RuntimeError: Event loop is closed    only when i run all tests togehter", "label": "on", "group": "messy"}
+{"question": "Hello sir, I am new in the programming. I make one API and my friend want to use it from his house but he cannot open the address. What I must do?", "label": "on", "group": "messy"}
+{"question": "TypeError: Object of type datetime is not JSON serializable", "label": "on", "group": "messy"}
+{"question": "502 bad gateway after deploy", "label": "on", "group": "messy"}
+{"question": "how 2 make login??", "label": "on", "group": "messy"}
+{"question": "very slow when many user at same time, what can i do", "label": "on", "group": "messy"}
+{"question": "docker compose api cant reach postgres, connection refused localhost:5432", "label": "on", "group": "messy"}
+{"question": "pydantic.errors.PydanticUserError: `regex` is removed. use `pattern` instead", "label": "on", "group": "messy"}
+{"question": "sqlalchemy.exc.TimeoutError: QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00", "label": "on", "group": "messy"}
+{"question": "websocket 403 forbiden", "label": "on", "group": "messy"}
+{"question": "{\"detail\":\"Not authenticated\"} but i do send the token in postman", "label": "on", "group": "messy"}
+{"question": "stripe webhook need raw body, signature allways wrong", "label": "on", "group": "messy"}
+{"question": "fastpi or djano wich one for begginer", "label": "on", "group": "messy"}
+{"question": "fastapi.exceptions.FastAPIError: Invalid args for response field! Hint: check that <class 'sqlalchemy.orm.session.Session'> is a valid Pydantic field type.", "label": "on", "group": "messy"}
+{"question": "`BaseSettings` has been moved to the `pydantic-settings` package", "label": "on", "group": "messy"}
+{"question": "I want that the user can send the date like 31.12.2025 and not like 2025-12-31. Where I can change this?", "label": "on", "group": "messy"}
+{"question": "So I started this project three weeks ago, everything in one file, and it was fine. Then a colleague said I should move the database things to another folder. Now half of the endpoints work and the other half say 'no such table: users', but when I open the database with a viewer the table is there. We also changed the .env last Friday. How can I see which database file my app really uses?", "label": "on", "group": "messy"}
+{"question": "Our mobile team complains that they get plain text and not JSON when something breaks. It happens only for errors I did not expect, like a division by zero somewhere deep in the code. For the normal ones the answer is fine. We have about thirty endpoints and I don't want to put try/except in each of them. What is the clean way?", "label": "on", "group": "messy"}
+{"question": "hi all, first post here. i have a machine learning model (about 2 GB) and want to give predictions over http. right now i load it inside the function, so every call takes 20 seconds and the memory goes up and up. on my laptop with a small model it was ok. where should i load it so it stays in memory?", "label": "on", "group": "messy"}
+{"question": "I followed a tutorial for user login and on the docs page it works, closed lock and everything. But from my phone app, written with Flutter, I always get 'field required' for username and password although I clearly send both of them as JSON. I already tried three different packages. What am I doing wrong?", "label": "on", "group": "messy"}
+{"question": "Wie kann ich eine Datei hochladen und im selben Aufruf noch JSON-Daten mitschicken?", "label": "on", "group": "messy"}
+{"question": "¿Cómo agrupo los endpoints por categorías en la documentación?", "label": "on", "group": "messy"}
+{"question": "Come faccio a salvare un nuovo utente nel database e restituire solo il suo id?", "label": "on", "group": "messy"}
+{"question": "Comment limiter le nombre de requêtes par utilisateur et par minute ?", "label": "on", "group": "messy"}
+{"question": "como faço paginação numa lista com milhares de registros?", "label": "on", "group": "messy"}
+{"question": "meri api local pe theek chalti hai lekin server pe deploy karne ke baad har route 404 deta hai, kya masla ho sakta hai?", "label": "on", "group": "messy"}

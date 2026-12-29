@@ -29,6 +29,11 @@ jobs:
           done
           pip install -q -e ".[rag]" "${pins[@]}"
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
+      - run: python exp/topic.py
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: topic
+          path: out
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rag
@@ -36,6 +41,7 @@ jobs:
 
   rerank:
     needs: index
+    if: ${{ contains(github.event.head_commit.message, '[repair]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
@@ -64,6 +70,7 @@ jobs:
 
   repair:
     needs: index
+    if: ${{ contains(github.event.head_commit.message, '[repair]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     strategy:
@@ -105,7 +112,7 @@ jobs:
 
   run-code:
     needs: repair
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && contains(github.event.head_commit.message, '[repair]') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     steps:

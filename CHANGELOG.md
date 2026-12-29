@@ -84,6 +84,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `fastapi-assistant eval --execute-code`, which ran generated code in a plain subprocess of
   the same machine. No recorded evaluation used it.
 
+### Fixed
+
+- An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to
+  search the documentation or to tell what it is about. ONNX Runtime now embeds a question on
+  one thread; its idle threads kept a core busy that llama.cpp needed.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

@@ -69,12 +69,19 @@ def _vector_literal(vector: np.ndarray) -> str:
 
 
 class FastEmbedEmbedder:
-    """ONNX sentence embeddings via ``fastembed`` (no torch needed)."""
+    """ONNX sentence embeddings via ``fastembed`` (no torch needed).
 
-    def __init__(self, model_name: str, cache_dir: Path | None = None) -> None:
+    ``threads`` is None for as many as there are cores, which suits the building of an index.
+    """
+
+    def __init__(
+        self, model_name: str, cache_dir: Path | None = None, threads: int | None = None
+    ) -> None:
         from fastembed import TextEmbedding
 
         kwargs: dict[str, Any] = {"cache_dir": str(cache_dir)} if cache_dir else {}
+        if threads is not None:
+            kwargs["threads"] = threads
         self._model = TextEmbedding(model_name=model_name, **kwargs)
         self.dim = int(self.embed_query("probe").shape[-1])
 
@@ -347,7 +354,11 @@ def create_retriever(settings: Settings, embedder: Embedder | None = None) -> Re
 
     ``RAG_ENABLED`` is only the default for requests that do not say ``use_retrieval``.
     """
-    embedder = embedder or FastEmbedEmbedder(settings.embedding_model, settings.embedding_cache_dir)
+    # One thread, so that ONNX Runtime starts no others. They keep a core busy after each
+    # question, on Cloud Run for 4 to 5 s, just when llama.cpp needs both to read the prompt.
+    embedder = embedder or FastEmbedEmbedder(
+        settings.embedding_model, settings.embedding_cache_dir, threads=1
+    )
     if settings.rag_backend == "pgvector":
         if not settings.database_url:
             raise ValueError("RAG_BACKEND=pgvector requires DATABASE_URL")

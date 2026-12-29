@@ -307,7 +307,9 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - **The documentation index decides what is not about FastAPI, not the model.** The system
   prompt asks the model to say so, but it answered all 16 such questions of the evaluation.
   The similarity of the nearest passage costs one embedding (about 10 ms) and saves the
-  generation. The limit, `OFF_TOPIC_BELOW`, is below every one of 737 questions about FastAPI
+  generation. The embedding runs on one thread: with more, idle threads of ONNX Runtime kept
+  a core of the Cloud Run instance busy for 4 to 5 s, and the answer started that much later.
+  The limit, `OFF_TOPIC_BELOW`, is below every one of 737 questions about FastAPI
   (the nearest is at 0.618), because turning one away is worse than answering a strange one.
   So most questions about other programming pass. Other languages always pass: the embedding
   model reads only English, and rates a question about FastAPI in Italian at 0.586. Neither the

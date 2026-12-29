@@ -1,4 +1,4 @@
-# The model to answer with: source exp/model_env.sh released|coder|qwen35
+# The model to answer with: source exp/model_env.sh released|coder|qwen35|seed-N
 case "$1" in
   released) eval "$(fastapi-assistant export env model-release.json)" ;;
   coder)
@@ -13,5 +13,6 @@ case "$1" in
     GGUF_REVISION=f6d5376be1edb4d416d56da11e5397a961aca8ae
     GGUF_SHA256=aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223
     FINETUNED_WEIGHTS=false MODEL_VERSION=Qwen3.5-2B ;;
+  seed-*) GGUF_PATH=/tmp/trained/$1.gguf FINETUNED_WEIGHTS=true MODEL_VERSION=$1 ;;
 esac
 ENGINE_BACKEND=llamacpp

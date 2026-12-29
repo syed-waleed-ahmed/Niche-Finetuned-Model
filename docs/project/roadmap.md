@@ -20,14 +20,13 @@ be right.
 
 | Item | Why |
 | --- | --- |
-| Retrieval that finds the right thing | The index is clean and fits the FastAPI version in use, and it is searched by words as well as by meaning. That is better than before, but not proven to be better than no documentation: 12 against 9 of 96 answers are fully right. With exactly the right names in the prompt it is 33. So the next step is to show less, and only what fits the question. It becomes the default only if the answers get better. |
+| Checked answers | Compare the code of every answer with the installed libraries and tell the reader what does not exist, with similar names that do. Decline questions from other fields, which the model does not do by itself: it answered all 16 in the evaluation. |
 
 ## Next
 
 | Item | Why |
 | --- | --- |
-| Checked answers | Run the API check on every answer and show the result: checked against a named FastAPI version, or what is wrong. Decline questions from other fields, which the model does not do by itself: it answered all 16 in the evaluation. |
-| A model comparison | The current base model and a newer one of similar size (Qwen3.5-2B), each with and without retrieval, on the same evaluation. Training data with real documentation, misleading passages and refusals. |
+| A model that uses documentation | The search was rebuilt in December 2026, but the current model gains little from it: 12 of 96 answers are fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards did not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model: the current base and a newer one of similar size (Qwen3.5-2B) on the same evaluation, and training data with real documentation, misleading passages and refusals. Retrieval becomes the default only if the answers get better. |
 | Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |
 
 ## Later

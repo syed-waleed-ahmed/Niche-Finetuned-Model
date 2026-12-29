@@ -439,6 +439,36 @@ model: of the less common API names that an answer needs and the question does n
 38% are in the prompt for 351 questions from the training data (36% with embeddings alone),
 and 18% for the development questions, which ask for rarer ones.
 
+#### Limits of documentation with this model
+
+Two more ways to use the documentation were measured on the development questions in
+December 2026, and neither was adopted.
+
+*Correcting an answer.* The API check found something in 19 of the 96 answers without
+documentation. The model wrote these again, with this in the prompt:
+
+| In the prompt | Nothing left to find | Every needed name | None of the needed names |
+| --- | --- | --- | --- |
+| Documentation, searched with the question and the names in the first answer | 12 of 19 | 2 | 7 |
+| The arguments, attributes or imports that do exist | 9 of 19 | 2 | 6 |
+| Only what was wrong | 6 of 19 | 1 | 5 |
+
+"Nothing left to find" means that the code parses, uses no invented API and does not fail
+when it runs; the other columns count within these. Read one by one, many of the 12 are valid
+code from the documentation that does not fit the question. Automatic correction would mostly
+hide the mistakes, so the service names them instead. The answers of the first row are in
+`eval/reference/dev-corrected.json`.
+
+*Ranking the passages again.* Three cross-encoders (`ms-marco-MiniLM-L-6-v2`,
+`ms-marco-MiniLM-L-12-v2`, `jina-reranker-v1-turbo-en`) ordered the 10, 20 or 30 best
+passages. The share of needed names in the prompt did not rise for 176 questions from the
+training data (0.409 before, 0.352 to 0.408 after). For the development questions only one of
+the models gained (0.177 before, 0.229 to 0.240 after), and it takes 1.5 s per question on two
+CPU threads.
+
+Both point to the same thing: the model uses what it is shown only when it is close to what
+it would have written anyway. It was never trained with documentation in the prompt.
+
 ### The fine-tune against its own base model, paired
 
 The table above compares two fine-tunes of different base models, trained on

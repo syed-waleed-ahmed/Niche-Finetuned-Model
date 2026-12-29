@@ -331,7 +331,12 @@ better than none, and the live service needs 12 to 15 seconds longer to read suc
 (five questions, about 350 more tokens each).
 The last row is no result of the service. It shows what is to be gained: with the right
 names in the prompt the model gets far more answers right, though still only a third of them.
-So the search has to show the right thing, not more.
+
+Two ways to get there were tried and did not work. When an answer that used an invented API
+was written again with documentation, the invented API was usually gone, but only 2 of 19
+such answers became fully right. And three models that rank the passages again did not find
+the needed names reliably more often. So the limit is now the model more than the search
+([details](MODEL_CARD.md#limits-of-documentation-with-this-model)).
 
 ## Model lifecycle
 

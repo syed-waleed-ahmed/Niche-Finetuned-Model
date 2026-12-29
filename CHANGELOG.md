@@ -22,14 +22,16 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   forgotten imports, and code that does not parse. The code is not run, and nothing is said
   about an answer without a finding, because it can still be wrong. `ANSWER_CHECK=false`
   turns it off. New metrics: `assistant_answer_checks_total`, `assistant_answer_problems_total`.
-- 96 development questions (`data/fastapi_qa_dev.jsonl`) to choose settings with, so that the
-  evaluation set is only used to judge. `data validate` checks that they overlap with neither
-  the training nor the evaluation set. Retrieval was measured on them with the current model
-  and stays opt-in (see the README).
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without
   a finding.
+- 96 development questions (`data/fastapi_qa_dev.jsonl`) to choose settings with, so that the
+  evaluation set is only used to judge. `data validate` checks that they overlap with neither
+  the training nor the evaluation set. Retrieval was measured on them with the current model
+  and stays opt-in (see the README).
+- Measured on the same questions and not adopted: writing an answer again after the API check
+  found something in it, and ranking the passages again with a cross-encoder (see MODEL_CARD.md).
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. The composite score

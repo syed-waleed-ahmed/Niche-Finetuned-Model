@@ -462,12 +462,13 @@ hide the mistakes, so the service names them instead. The answers of the first r
 *Ranking the passages again.* Three cross-encoders (`ms-marco-MiniLM-L-6-v2`,
 `ms-marco-MiniLM-L-12-v2`, `jina-reranker-v1-turbo-en`) ordered the 10, 20 or 30 best
 passages. The share of needed names in the prompt did not rise for 176 questions from the
-training data (0.409 before, 0.352 to 0.408 after). For the development questions only one of
-the models gained (0.177 before, 0.229 to 0.240 after), and it takes 1.5 s per question on two
-CPU threads.
+training data (0.409 before, 0.352 to 0.408 after). For the development
+questions only `ms-marco-MiniLM-L-12-v2` gained more than chance explains (0.177 before,
+0.229 to 0.240 after), and it takes 1.5 s for 20 passages on two CPU threads.
 
-Both point to the same thing: the model uses what it is shown only when it is close to what
-it would have written anyway. It was never trained with documentation in the prompt.
+With exactly the right names in the prompt the model gets a third of the answers fully right,
+so a better search alone would not be enough. The model was never trained with documentation
+in the prompt.
 
 ### The fine-tune against its own base model, paired
 

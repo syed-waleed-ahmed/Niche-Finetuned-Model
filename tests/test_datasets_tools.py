@@ -44,8 +44,9 @@ def _eval(i: str, q: str, out: str = CODE, keys=("FastAPI",)) -> dict:
 
 def test_shipped_dataset_is_valid():
     settings = Settings(_env_file=None)
-    report = validate(settings.train_path, settings.eval_path)
+    report = validate(settings.train_path, settings.eval_path, dev_path=settings.dev_path)
     assert report.ok, report.render()
+    assert report.counts["dev"] == 96
 
 
 def test_valid_dataset_passes(tmp_path):
@@ -155,3 +156,25 @@ def test_stats(tmp_path):
         s["train"]["rows"] == 2 and s["train"]["with_context"] == 1 and s["train"]["with_code"] == 1
     )
     assert s["eval"]["categories"] == {"c": 1}
+
+
+def test_the_development_set_overlaps_with_neither_other_set(tmp_path):
+    train = _write(tmp_path / "t.jsonl", [_train("How do I add a startup hook to my app?")])
+    evals = _write(tmp_path / "e.jsonl", [_eval("e1", "How do I read a cookie in a route?")])
+    dev = _write(
+        tmp_path / "d.jsonl",
+        [
+            _eval("d1", "How do I add a startup hook to my app?"),
+            _eval("d2", "How do I read a cookie in a route?"),
+            _eval("d2", "How do I stream a large file?", "No code.", ["StreamingResponse"]),
+        ],
+    )
+    text = "\n".join(validate(train, evals, dev_path=dev).errors)
+    assert "dev[0] also appears in train[0]" in text
+    assert "dev[1] also appears in eval[0]" in text
+    assert "dev[2]: duplicate id 'd2'" in text
+    assert "dev[2]: reference answer lacks must_include 'StreamingResponse'" in text
+    assert validate(train, evals, dev_path=tmp_path / "missing.jsonl").counts == {
+        "train": 1,
+        "eval": 1,
+    }

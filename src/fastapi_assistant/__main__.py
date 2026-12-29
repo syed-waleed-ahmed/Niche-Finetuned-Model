@@ -308,6 +308,7 @@ def _data(args, settings) -> int:
             args.eval or settings.eval_path,
             near_dup_threshold=args.near_dup_threshold,
             behavior_path=settings.behavior_path,
+            dev_path=settings.dev_path,
         )
         print(report.render())
         return 0 if report.ok else 1

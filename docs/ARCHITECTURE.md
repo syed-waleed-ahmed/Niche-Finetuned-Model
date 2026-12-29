@@ -289,7 +289,13 @@ short-lived auth cache), so capacity scales by replication. In order of cost:
 - **Retrieval through the training `context` slot, opt-in by default.** RAG uses the
   exact layout the model saw for context examples, and its effect is measured by
   `eval --rag`, not assumed. On the base model it raised keyword recall (+0.08) but
-  lowered code validity (-0.13) and added about 60% latency, so it ships opt-in per
-  request until a release shows a net gain.
+  lowered code validity (-0.13) and added about 60% latency. On the current model a gain is
+  not proven either (12 against 9 fully right answers of 96 development questions). So it
+  ships opt-in per request until a release shows a net gain.
+- **Passages from the documentation, not short API entries.** Imports and single calls taken
+  from the examples bring the same names into a prompt of a third of the length. In four
+  variants they made the answers worse (6 to 11 of 96 fully right; code that parses, exists
+  and does not fail in 35% to 47% of the answers, against 59% without any): the model copies
+  every line it is shown, also the ones that do not belong to the question.
 - **App factory with injected engine/store/retriever.** The full HTTP surface is
   tested without a model, database, or network.

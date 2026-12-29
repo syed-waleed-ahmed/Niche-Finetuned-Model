@@ -4,7 +4,8 @@ A 1B model cannot memorize an API surface. Retrieval puts the relevant
 documentation into the prompt at answer time, through the same ``context`` slot the
 training format already uses (see :func:`fastapi_assistant.prompts.build_messages`).
 
-Two interchangeable index backends:
+The passages are found by meaning (embeddings) and by words (BM25), and the two orders are
+merged. Two interchangeable index backends:
 
 * ``local`` — a NumPy matrix shipped with the model (no database; good for the
   free tier and for a single replica).
@@ -15,6 +16,8 @@ from __future__ import annotations
 
 import json
 import logging
+from abc import ABC, abstractmethod
+from collections import Counter
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Protocol
@@ -22,7 +25,8 @@ from typing import Any, Protocol
 import numpy as np
 
 from .config import Settings
-from .docs_corpus import DocChunk, split_blocks
+from .docs_corpus import DocChunk, is_code, split_blocks
+from .keyword_search import KeywordIndex
 
 log = logging.getLogger(__name__)
 
@@ -55,6 +59,11 @@ def _normalize(matrix: np.ndarray) -> np.ndarray:
     return matrix / np.clip(norms, 1e-12, None)
 
 
+def _vector_literal(vector: np.ndarray) -> str:
+    """How pgvector reads a vector."""
+    return "[" + ",".join(f"{x:.6f}" for x in vector) + "]"
+
+
 class FastEmbedEmbedder:
     """ONNX sentence embeddings via ``fastembed`` (no torch needed)."""
 
@@ -74,63 +83,159 @@ class FastEmbedEmbedder:
         return _normalize(vector)
 
 
-class LocalIndexRetriever:
-    """Brute-force cosine search over an in-memory matrix (fine to ~100k chunks)."""
+def _text(chunk: DocChunk) -> str:
+    """What is searched of a passage."""
+    return f"{chunk.heading}\n{chunk.text}"
+
+
+def _merge(*rankings: list[int]) -> list[int]:
+    """One order from several, by reciprocal rank fusion (Cormack et al., 2009).
+
+    It needs only the ranks, because a cosine and a BM25 score do not compare.
+    """
+    scores: Counter[int] = Counter()
+    for ranking in rankings:
+        for rank, key in enumerate(ranking, start=1):
+            scores[key] += 1 / (60 + rank)  # type: ignore[assignment]
+    return [key for key, _ in scores.most_common()]
+
+
+class _Corpus:
+    """The passages of an index by their key, an integer, and the search by words in them."""
+
+    def __init__(self, chunks: dict[int, DocChunk]) -> None:
+        self.chunks = chunks
+        self._keys = list(chunks)
+        self._keywords = KeywordIndex([_text(chunk) for chunk in chunks.values()])
+
+    def by_words(self, query: str, limit: int) -> list[int]:
+        return [self._keys[i] for i in self._keywords.search(query, limit)]
+
+
+class _IndexChangedError(Exception):
+    """The index was built again: its passages have other keys than the ones in memory."""
+
+
+class HybridRetriever(ABC):
+    """Search by meaning and by words over the same passages.
+
+    The subclasses say where the passages and their embeddings are.
+    """
+
+    # How many passages of each ranking are merged.
+    DEPTH = 50
+
+    def __init__(self, embedder: Embedder, min_score: float) -> None:
+        self._embedder = embedder
+        self._min_score = min_score
+        self._corpus = _Corpus({})
+
+    @abstractmethod
+    def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
+        """The cosine similarity of the nearest passages, and of those in ``also``."""
+
+    def retrieve(self, query: str, k: int) -> list[Passage]:
+        corpus = self._corpus
+        by_words = corpus.by_words(query, self.DEPTH)
+        similarity = self._similarities(self._embedder.embed_query(query), by_words)
+        if not similarity.keys() <= corpus.chunks.keys():
+            raise _IndexChangedError
+        by_meaning = sorted(similarity, key=lambda key: -similarity[key])[: self.DEPTH]
+        # Only the meaning tells whether the question is about FastAPI at all: "What is a good
+        # response to an apology?" has a word of it.
+        if not by_meaning or similarity[by_meaning[0]] < self._min_score:
+            return []
+        passages: list[Passage] = []
+        code: set[str] = set()
+        for key in _merge(by_meaning, by_words):
+            if len(passages) == k:
+                break
+            chunk = corpus.chunks[key]
+            # A page repeats its example under several headings.
+            blocks = {block for block in split_blocks(chunk.text) if is_code(block)}
+            if blocks and blocks <= code:
+                continue
+            code |= blocks
+            passages.append(
+                Passage(chunk.url, chunk.heading, chunk.text, score=similarity.get(key, 0.0))
+            )
+        return passages
+
+
+class LocalIndexRetriever(HybridRetriever):
+    """An index in files, held in memory (fine to ~100k chunks)."""
 
     def __init__(self, index_dir: Path, embedder: Embedder, min_score: float = 0.0) -> None:
+        super().__init__(embedder, min_score)
         meta = json.loads((index_dir / "meta.json").read_text(encoding="utf-8"))
         self._embeddings = np.load(index_dir / "embeddings.npy")
         with (index_dir / "chunks.jsonl").open(encoding="utf-8") as fh:
-            self._chunks = [DocChunk(**json.loads(line)) for line in fh if line.strip()]
-        if len(self._chunks) != self._embeddings.shape[0]:
+            chunks = [DocChunk(**json.loads(line)) for line in fh if line.strip()]
+        if len(chunks) != self._embeddings.shape[0]:
             raise ValueError("RAG index is corrupt: chunk and embedding counts differ")
         if meta.get("dim") != embedder.dim:
             raise ValueError(
                 f"RAG index dim {meta.get('dim')} does not match embedder dim {embedder.dim}"
             )
-        self._embedder = embedder
-        self._min_score = min_score
         self.meta = meta
+        self._corpus = _Corpus(dict(enumerate(chunks)))
 
-    def retrieve(self, query: str, k: int) -> list[Passage]:
-        scores = self._embeddings @ self._embedder.embed_query(query)
-        top = np.argsort(-scores)[:k]
-        return [
-            Passage(**asdict(self._chunks[i]), score=float(scores[i]))
-            for i in top
-            if scores[i] >= self._min_score
-        ]
+    def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
+        return dict(enumerate((self._embeddings @ vector).tolist()))
 
 
-class PgVectorRetriever:
+class PgVectorRetriever(HybridRetriever):
+    """An index in Postgres, which the replicas share. The database compares the embeddings;
+    the words are searched here, over a copy of the texts from the first question on."""
+
     def __init__(
         self, database_url: str, embedder: Embedder, index_version: str, min_score: float = 0.0
     ) -> None:
         from psycopg_pool import ConnectionPool
 
+        super().__init__(embedder, min_score)
         self._pool = ConnectionPool(database_url, min_size=0, max_size=2, open=False)
         self._opened = False
-        self._embedder = embedder
         self._version = index_version
-        self._min_score = min_score
+
+    def _load(self) -> None:
+        with self._pool.connection(timeout=10.0) as conn:
+            rows = conn.execute(
+                "SELECT id, url, heading, content FROM doc_chunks"
+                " WHERE index_version = %s ORDER BY id",
+                (self._version,),
+            ).fetchall()
+        self._corpus = _Corpus({r[0]: DocChunk(url=r[1], heading=r[2], text=r[3]) for r in rows})
 
     def retrieve(self, query: str, k: int) -> list[Passage]:
         if not self._opened:
             self._pool.open(wait=False)
             self._opened = True
-        vector = "[" + ",".join(f"{x:.6f}" for x in self._embedder.embed_query(query)) + "]"
+        if not self._corpus.chunks:
+            self._load()
+        try:
+            return super().retrieve(query, k)
+        except _IndexChangedError:
+            self._load()
+            return super().retrieve(query, k)
+
+    def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
+        literal = _vector_literal(vector)
         with self._pool.connection(timeout=10.0) as conn:
             rows = conn.execute(
-                "SELECT url, heading, content, 1 - (embedding <=> %s::vector) AS score"
-                " FROM doc_chunks WHERE index_version = %s"
-                " ORDER BY embedding <=> %s::vector LIMIT %s",
-                (vector, self._version, vector, k),
+                "(SELECT id, 1 - (embedding <=> %(vector)s::vector) FROM doc_chunks"
+                " WHERE index_version = %(version)s"
+                " ORDER BY embedding <=> %(vector)s::vector LIMIT %(limit)s)"
+                " UNION SELECT id, 1 - (embedding <=> %(vector)s::vector) FROM doc_chunks"
+                " WHERE index_version = %(version)s AND id = ANY(%(also)s)",
+                {
+                    "vector": literal,
+                    "version": self._version,
+                    "limit": self.DEPTH,
+                    "also": also,
+                },
             ).fetchall()
-        return [
-            Passage(url=r[0], heading=r[1], text=r[2], score=float(r[3]))
-            for r in rows
-            if r[3] >= self._min_score
-        ]
+        return {int(r[0]): float(r[1]) for r in rows}
 
 
 def _shortened(text: str, max_chars: int) -> str:
@@ -172,7 +277,7 @@ def build_local_index(
     chunks: list[DocChunk], embedder: Embedder, out_dir: Path, meta: dict
 ) -> Path:
     out_dir.mkdir(parents=True, exist_ok=True)
-    embeddings = embedder.embed_passages([f"{c.heading}\n{c.text}" for c in chunks])
+    embeddings = embedder.embed_passages([_text(c) for c in chunks])
     np.save(out_dir / "embeddings.npy", embeddings.astype(np.float32))
     with (out_dir / "chunks.jsonl").open("w", encoding="utf-8") as fh:
         for chunk in chunks:
@@ -188,7 +293,7 @@ def build_pgvector_index(
 ) -> int:
     import psycopg
 
-    embeddings = embedder.embed_passages([f"{c.heading}\n{c.text}" for c in chunks])
+    embeddings = embedder.embed_passages([_text(c) for c in chunks])
     with psycopg.connect(database_url, autocommit=False) as conn:
         conn.execute("DELETE FROM doc_chunks WHERE index_version = %s", (index_version,))
         with conn.cursor() as cur:
@@ -201,7 +306,7 @@ def build_pgvector_index(
                         c.url,
                         c.heading,
                         c.text,
-                        "[" + ",".join(f"{x:.6f}" for x in e) + "]",
+                        _vector_literal(e),
                     )
                     for c, e in zip(chunks, embeddings, strict=True)
                 ],

@@ -296,7 +296,7 @@ opt-in (`use_retrieval: true`).
 With the current model, retrieval does not help yet either. It answered 96 development
 questions (`data/fastapi_qa_dev.jsonl`, in neither the training nor the evaluation set) on
 the production backend. An answer is fully right if its code parses, uses no invented API,
-does not fail when it runs, and has every name the question needs:
+does not fail when it runs, and has every name the answer needs:
 
 | Context | Fully right | Against no documentation |
 | --- | --- | --- |
@@ -307,8 +307,9 @@ does not fail when it runs, and has every name the question needs:
 
 The current search is better than the old one (+0.094, 0.031 to 0.167), but not proven to be
 better than none, and the live service needs 12 to 14 seconds longer to read such a prompt.
-The last row is no result of the service. It shows what is to be gained: the model uses the
-right name when it gets it, so what matters is to find less and the right thing.
+The last row is no result of the service. It shows what is to be gained: with the right
+names in the prompt the model gets far more answers right, though still only a third of them.
+So the search has to show the right thing, not more.
 
 ## Model lifecycle
 

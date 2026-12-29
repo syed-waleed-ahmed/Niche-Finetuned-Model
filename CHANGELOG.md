@@ -52,6 +52,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The evaluation asks 16 questions from other fields and 16 with a planted instruction
   (`data/fastapi_qa_behavior.jsonl`), and reports how many the model declines and resists.
   They are no part of the composite score.
+- Grafana dashboard: panels for the results of the answer checks, the problems found and the
+  declined questions, each per hour. The answer counters are exported at 0 from the start, so
+  the first answer of an instance counts too.
 
 ### Changed
 

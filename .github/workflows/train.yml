@@ -7,12 +7,35 @@ on:
       seeds:
         description: Seeds to train
         default: "42 43 44"
+      adapters_from:
+        description: Do not train; use the adapters of this earlier run
+        default: ""
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: train-seeds
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      seeds: ${{ steps.lists.outputs.seeds }}
+      models: ${{ steps.lists.outputs.models }}
+    steps:
+      - id: lists
+        env:
+          SEEDS: ${{ inputs.seeds }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_OUTPUT"
+          import json, os
+          seeds = [int(seed) for seed in os.environ["SEEDS"].split()]
+          print("seeds=" + json.dumps(seeds))
+          print("models=" + json.dumps(["released", *(f"seed-{seed}" for seed in seeds)]))
+          PY
+
   kaggle:
+    if: ${{ !inputs.adapters_from }}
     runs-on: ubuntu-24.04
     timeout-minutes: 350
     env:
@@ -71,6 +94,48 @@ jobs:
           retention-days: 14
           compression-level: 0
 
+  export:
+    needs: [plan, kaggle]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && (inputs.adapters_from || needs.kaggle.result == 'success') }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        seed: ${{ fromJSON(needs.plan.outputs.seeds) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+      - run: |
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -e ".[train]"
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: trained
+          path: trained
+          run-id: ${{ inputs.adapters_from || github.run_id }}
+          github-token: ${{ github.token }}
+      - name: Merge and quantize
+        env:
+          BASE_MODEL_NAME: Qwen/Qwen2.5-Coder-1.5B-Instruct
+          OUTPUT_DIR: trained/adapter-${{ matrix.seed }}
+          SEED: ${{ matrix.seed }}
+        run: |
+          cat "$OUTPUT_DIR/training_metrics.json"
+          fastapi-assistant export merge --out /tmp/merged
+          bash scripts/export_gguf.sh /tmp/merged /tmp/gguf Q4_K_M
+          mv /tmp/gguf/model-Q4_K_M.gguf "seed-$SEED.gguf"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gguf-seed-${{ matrix.seed }}
+          path: seed-${{ matrix.seed }}.gguf
+          retention-days: 14
+          compression-level: 0
+
   index:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -98,7 +163,8 @@ jobs:
           path: /tmp/rag
 
   answer:
-    needs: [kaggle, index]
+    needs: [plan, export, index]
+    if: ${{ !cancelled() && needs.export.result == 'success' && needs.index.result == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
@@ -107,7 +173,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        model: [released, seed-42, seed-43, seed-44]
+        model: ${{ fromJSON(needs.plan.outputs.models) }}
         context: [none, docs]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -130,7 +196,7 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         if: matrix.model != 'released'
         with:
-          name: trained
+          name: gguf-${{ matrix.model }}
           path: /tmp/trained
       - run: |
           mkdir -p out

@@ -1,13 +1,11 @@
-"""Train the same rows with several seeds on a Kaggle GPU and export each as GGUF.
+"""Train the same rows with several seeds on Kaggle GPUs and keep the adapters.
 
-Nothing is evaluated or published here: the workflow downloads the files, and CI scores
-them on the development questions.
+Nothing is exported, evaluated or published here: CI does the rest without a GPU.
 """
 
 import importlib
 import os
 import queue
-import shutil
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -24,10 +22,10 @@ TRAINING = {
     "LEARNING_RATE": "0.0002",
     "LORA_R": "16",
     "LORA_ALPHA": "32",
-    # The rows with documentation are up to twice as long as the others: 2 x 8 keeps the
-    # effective batch at 16 in the same memory.
-    "BATCH_SIZE": "2",
-    "GRADIENT_ACCUMULATION_STEPS": "8",
+    # Two of the longest rows at once do not fit into the 16 GB of a T4. One at a time does,
+    # and 1 x 16 keeps the effective batch at 16.
+    "BATCH_SIZE": "1",
+    "GRADIENT_ACCUMULATION_STEPS": "16",
     "MAX_SEQ_LENGTH": "1024",
     "ENGINE_BACKEND": "transformers",
     "LOG_LEVEL": "INFO",
@@ -69,23 +67,26 @@ for number in range(len(found.strip().splitlines())):
     gpus.put(str(number))
 
 
-def train(seed: str) -> Path:
+def train(seed: str) -> bool:
     gpu = gpus.get()
+    env = {
+        **TRAINING,
+        "SEED": seed,
+        "OUTPUT_DIR": str(WORK / f"adapter-{seed}"),
+        "CUDA_VISIBLE_DEVICES": gpu,
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
+    }
     try:
-        adapter, merged = WORK / f"adapter-{seed}", Path(f"/kaggle/tmp/merged-{seed}")
-        env = {**TRAINING, "SEED": seed, "OUTPUT_DIR": str(adapter), "CUDA_VISIBLE_DEVICES": gpu}
         sh(*cli, "train", env=env)
-        sh(*cli, "export", "merge", "--out", str(merged), env=env)
-        return merged
+        return True
+    except subprocess.CalledProcessError:
+        return False  # the other seeds are still worth having
     finally:
         gpus.put(gpu)
 
 
 seeds = CONFIG["seeds"].split()
 with ThreadPoolExecutor(gpus.qsize()) as pool:
-    merged_dirs = list(pool.map(train, seeds))
-for seed, merged in zip(seeds, merged_dirs, strict=True):
-    out = Path(f"/kaggle/tmp/gguf-{seed}")
-    sh("bash", "scripts/export_gguf.sh", str(merged), str(out), "Q4_K_M")
-    shutil.move(out / "model-Q4_K_M.gguf", WORK / f"seed-{seed}.gguf")
-    shutil.rmtree(merged)
+    failed = [seed for seed, ok in zip(seeds, pool.map(train, seeds), strict=True) if not ok]
+if failed:
+    sys.exit(f"these seeds failed: {' '.join(failed)}")

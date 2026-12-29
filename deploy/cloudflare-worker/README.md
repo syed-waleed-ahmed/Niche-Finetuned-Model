@@ -1,8 +1,8 @@
 # fastapi-assistant-edge (Cloudflare Worker)
 
 Edge layer in front of the FastAPI inference service. Each origin replica runs a
-1.5B model on CPU, so an uncached answer takes many seconds: two live answers took
-14.2 s (104 tokens) and 26.3 s (192 tokens). The Worker:
+1.5B model on CPU, so an uncached answer takes many seconds: 5 to 18 s for ten live
+questions. The Worker:
 
 - **rate limits** per API key (or per client IP when anonymous) in a fixed one-minute
   window;
@@ -108,6 +108,9 @@ The cache is shared across users, but only the origin can validate a key. So:
 | Public path, preflight or non-cacheable call | INCR, EXPIRE | none | 2 |
 | Cacheable, HIT | INCR, EXPIRE, GET entry, GET marker | none | 4 |
 | Cacheable, MISS, origin 200 | same 4 | SET entry (+ SET marker if absent) | 5-6 |
+
+With `REQUIRE_API_KEY=false`, as on the public demo, no key marker is read, and one is written
+only for a request with a key: a HIT then needs 3 commands.
 
 Each row is at most two HTTP subrequests to Upstash; a streamed miss takes a third when
 it writes the marker, because its answer is written later. At ~4 commands per request the

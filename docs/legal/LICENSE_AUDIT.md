@@ -1,13 +1,9 @@
 # Third-party license audit
 
-Date: 2026-11-13. Audited on the hardening branch `feat/production-hardening` at commit
-`caad7bb`; that branch was merged into `main` in PR #13. The inference runtime, the
-Python dependencies and the npm dependencies were checked again on 2026-12-23 against
-the lockfiles on `main`: 39 of the 65 packages in `requirements/serve.txt` had moved to
-another version or were new. No license on record had changed, and `uvloop`, unverified
-until then, is MIT and Apache-2.0. The tags of the [other
-images](#container-base-image-and-infrastructure-images) are current; those images were
-not audited.
+Date: 2026-11-13, at commit `caad7bb`. The inference runtime, the Python dependencies and
+the npm dependencies were last checked on 2026-12-23, against the lockfiles on `main`. The
+[other images](#container-base-image-and-infrastructure-images) are listed with their
+current tags, but were not audited.
 
 This audit lists every third-party component that the project distributes or uses,
 the license each one declares, and how that was checked. It is an engineering
@@ -22,7 +18,7 @@ is marked **UNVERIFIED** rather than guessed.
 | Container image (`ghcr.io`, built by `Dockerfile`) | Python 3.11 on Debian (`python:3.11-slim`), the serving dependencies from `requirements/serve.txt` (including a compiled llama.cpp), the project wheel, and by default (`BAKE_RAG_INDEX=true`) the FastAPI documentation index and the embedding model under `/models`. Model weights are **not** included unless the image is built with `BAKE_MODEL=true` (default `false`). |
 | Web UI bundle (`web/dist`, served by the Cloudflare Worker) | The React application and its production npm dependencies, bundled by Vite. |
 | Cloudflare Worker | Only this project's TypeScript source; it has no runtime npm dependencies. |
-| Model artifacts on the Hugging Face Hub (since #33) | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. Since 2.4.3, Release also keeps a copy of the deployed GGUF, with its NOTICE and the licence text, in a GitHub release. |
+| Model artifacts on the Hugging Face Hub | A LoRA adapter and a merged Q4_K_M GGUF, labelled Apache-2.0 by `src/fastapi_assistant/export.py`. Release also keeps a copy of the deployed GGUF, with its NOTICE and the licence text, in a GitHub release. |
 
 Not distributed, and so not listed below: the image that runs the code of evaluated answers
 (`eval/sandbox`). CI builds it, uses it and throws it away.
@@ -34,7 +30,7 @@ Not distributed, and so not listed below: the image that runs the code of evalua
 | Hugging Face API, unauthenticated: `HfApi().model_info(repo, revision=...).card_data` and `dataset_info(...)` | Model and dataset licenses (card metadata `license` and `license:*` tags). The GGUF repository was checked at the pinned revision. |
 | `fastembed.TextEmbedding.list_supported_models()` (fastembed 0.9.1) | Which Hub repository the embedding model is actually downloaded from. |
 | Installed package metadata, `importlib.metadata` in the project's `.venv` (Python 3.11, Windows) | Python packages: `License-Expression`, `License`, license classifiers, and license files in `*.dist-info`. |
-| PyPI: the JSON API for the exact version (`license_expression`, `license`, classifiers), and `License-File` in the `METADATA` of one of its wheels | On 2026-12-23, the packages of the inference runtime and of the image whose version had changed. Nothing was installed for it. |
+| PyPI: the JSON API for the exact version (`license_expression`, `license`, classifiers), and `License-File` in the `METADATA` of one of its wheels | On 2026-12-23, the packages of the inference runtime and of the image whose version had changed since 2026-11-13. Nothing was installed for it. |
 | `web/package-lock.json` and `deploy/cloudflare-worker/package-lock.json` (`license` field of every locked package), cross-checked against `node_modules/<pkg>/package.json` | npm packages. |
 | GitHub REST API `GET /repos/{owner}/{repo}/license`, and the `LICENSE` file at a specific tag | Upstream repositories (llama.cpp, FastAPI, pre-commit hooks). |
 
@@ -43,13 +39,13 @@ Not distributed, and so not listed below: the image that runs the code of evalua
 | Component | Role in this project | Distributed by this project? | License | How verified |
 | --- | --- | --- | --- | --- |
 | [TinyLlama/TinyLlama-1.1B-Chat-v1.0](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0) | Base model of releases up to 2.2.0 (the `v2026.11.13-2b04940` fine-tune) | No. Downloaded from the Hub at training time. Its fine-tuned derivative is. | Apache-2.0 | HF API: `card_data.license = apache-2.0`, tag `license:apache-2.0`, not gated (commit `fe8a4ea1`). The repository has no `LICENSE` file; the license is declared in the card metadata only. |
-| [TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF), file `tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf` | Deployed weights of the first base release, and the image's fallback up to 2.2.0 | No by default: downloaded at runtime at revision `52e7645b`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `52e7645ba7c309695bec7ac98f4f005b139cf465`: `card_data.license = apache-2.0`, `base_model = TinyLlama/TinyLlama-1.1B-Chat-v1.0`, not gated. The Hub's LFS SHA-256 for the file equals the `sha256` in `model-release.json`. No `LICENSE` file in the repository. |
+| [TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF), file `tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf` | Deployed weights of the first base release, and the image's fallback up to 2.2.0 | No by default: downloaded at runtime at revision `52e7645b`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `52e7645ba7c309695bec7ac98f4f005b139cf465`: `card_data.license = apache-2.0`, `base_model = TinyLlama/TinyLlama-1.1B-Chat-v1.0`, not gated. The Hub's LFS SHA-256 for the file equalled the `sha256` in the `model-release.json` of that release. No `LICENSE` file in the repository. |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) | Base model for fine-tuning from 2.3.0 (`base_model_name` in `config.py`, `kaggle/pipeline.py`) | No. Downloaded from the Hub at training time. The fine-tuned derivative is. | Apache-2.0 | HF API at commit `2e1fd397`: `card_data.license = apache-2.0`, tag `license:apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B`, not gated. The repository has a `LICENSE` file (Apache License 2.0 text). |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF), file `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf` | Fallback weights of the image when no fine-tuned release is configured (`Dockerfile`, `deploy/vm/.env.example`) | No by default: downloaded at runtime at revision `f86cb2c1`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `f86cb2c1fa58255f8052cc32aeede1b7482d4361`: `card_data.license = apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B-Instruct`, not gated, `LICENSE` file present. The Hub's LFS SHA-256 for the file equals `GGUF_SHA256` in the `Dockerfile`. |
 | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | Embedding model for retrieval (`EMBEDDING_MODEL` in `config.py`) | Yes, inside the image when the RAG index is baked (default). | MIT | HF API: `card_data.license = mit`. |
 | [Qdrant/bge-small-en-v1.5-onnx-Q](https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q) | The quantized ONNX export of the model above that fastembed actually downloads | Yes, as above. | MIT | fastembed 0.9.1 registry maps `BAAI/bge-small-en-v1.5` to this repository with `license: mit`; HF API: `card_data.license = mit`. fastembed downloads only the model and tokenizer files, and the repository has no `LICENSE` file, so no license text reaches the image. |
 
-Notes on the base model:
+Notes on the TinyLlama models (releases up to 2.2.0):
 
 - The TinyLlama card states that it "adopted exactly the same architecture and
   tokenizer as Llama 2". This audit relies on the TinyLlama project's Apache-2.0
@@ -63,9 +59,9 @@ Notes on the base model:
   | `HuggingFaceH4/ultrachat_200k` | MIT |
   | `HuggingFaceH4/ultrafeedback_binarized` | MIT |
 
-- The GGUF repository's card lists `OpenAssistant/oasst_top1_2023-08-25` (Apache-2.0)
-  instead of the two HuggingFaceH4 datasets. This is a metadata difference between the
-  two cards; it does not change the license of either model.
+- The card of TheBloke's GGUF repository lists `OpenAssistant/oasst_top1_2023-08-25`
+  (Apache-2.0) instead of the two HuggingFaceH4 datasets. This is a metadata difference
+  between the two cards; it does not change the license of either model.
 
 ## Documentation used for retrieval and data drafting
 
@@ -84,9 +80,9 @@ Notes on the base model:
 
 ## Python dependencies in the container image (`requirements/serve.txt`)
 
-Verified from installed metadata in the project's `.venv`, and since 2026-12-23 from
-PyPI's metadata for the versions that had changed. "Files" means a license file is in
-the package's `dist-info`, so it is carried into the image.
+Verified from installed metadata in the project's `.venv` or, for the versions that were
+newer on 2026-12-23, from PyPI's metadata. "Files" means a license file is in the
+package's `dist-info`, so it is carried into the image.
 
 The version is the one whose license was checked. Dependabot moves the pins in
 `requirements/serve.txt` more often than this table is read again, so a pin can be
@@ -201,7 +197,7 @@ Direct production dependencies:
 
 The full production tree in `web/package-lock.json` has 112 packages: 107 MIT, 2
 BSD-3-Clause (`highlight.js` 11.13.0, and 11.11.2 nested under `lowlight`), 2 OFL-1.1
-(the two Red Hat font packages, added on 2026-12-21) and 1 ISC
+(the two Red Hat font packages) and 1 ISC
 (`@ungap/structured-clone` 1.4.0). No package lacks a license field.
 
 Development dependencies (Vite, Vitest, TypeScript, jsdom, Testing Library) are not
@@ -230,8 +226,9 @@ typescript 7.1.2 (Apache-2.0).
 - Redistribution must include a copy of the Apache-2.0 license, keep copyright,
   patent, trademark and attribution notices, carry any `NOTICE` file, and mark
   modified files as changed.
-- **Deployed weights:** not redistributed in the default image, so nothing is owed for
-  them today. The deployed release, `v2026.11.14-72d6b37`, and the image's fallback
+- **Deployed weights:** not in the default image. Release publishes a copy in the GitHub
+  release `weights-<model version>`, with the `NOTICE` and the Apache-2.0 text. The deployed
+  release, `v2026.11.14-72d6b37`, and the image's fallback
   both derive from Qwen2.5-Coder-1.5B-Instruct. An image built with `BAKE_MODEL=true`
   must add the Apache-2.0 text and the attribution to the Qwen team, Alibaba Cloud (the
   Qwen repositories have a `LICENSE` file to copy, and the fine-tune's NOTICE carries
@@ -240,7 +237,7 @@ typescript 7.1.2 (Apache-2.0).
   file to copy.
 - **Fine-tuned weights: resolved.** The merged GGUF and the adapter are derivatives of
   their base model: Qwen2.5-Coder-1.5B-Instruct for the deployed release, TinyLlama
-  for `v2026.11.13-2b04940`. `export.write_model_card` now adds a license and
+  for `v2026.11.13-2b04940`. `export.write_model_card` adds a license and
   attribution section (Apache-2.0, the base model, and a statement of the
   modification) and writes a `NOTICE` file into the published folder; covered by
   `tests/test_export.py`.
@@ -289,7 +286,7 @@ available from PyPI. No action is needed unless these files are modified.
 - The dataset is already public in this repository under the repository's MIT
   license.
 - **Provenance:** the rows were written for this project with AI assistance. The
-  commit that added most of them (`3092ad9`) is co-authored with Claude, and
+  commit that added most of the training rows (`3092ad9`) is co-authored with Claude, and
   `docs/ARCHITECTURE.md` describes the data as "hand-written and Claude-drafted pairs
   from the pinned docs". The data files do not record which rows were drafted.
 - Rows 352 to 502 of `data/fastapi_qa_train.jsonl` (added 2026-11-14 for the Qwen
@@ -298,6 +295,9 @@ available from PyPI. No action is needed unless these files are modified.
   example was run against FastAPI 0.162.5, and `data validate` removed four rows that
   happened to be near-duplicates of eval questions. The same model-provider question
   below applies to them.
+- 166 evaluation and 32 behavior questions (#156), 96 development questions (#161) and
+  300 scope questions (#166) were added on 28 and 29 December 2026. None is a training row.
+  The two points below apply to them as well.
 - **UNVERIFIED: model-provider terms.** The terms of service that governed the use of
   Claude to draft rows were not reviewed for conditions on using generated output as
   training data for another model. The owner should confirm this before the dataset or
@@ -317,8 +317,8 @@ available from PyPI. No action is needed unless these files are modified.
 | Artifact | Status |
 | --- | --- |
 | Source code (MIT) | Cleared. |
-| Container image | Cleared for the notices in the [obligations](#obligations-and-open-items) (now shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
+| Container image | Cleared for the notices in the [obligations](#obligations-and-open-items) (shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
 | Web UI bundle | Cleared: `THIRD_PARTY_NOTICES.txt` ships with `web/dist`. |
-| Deployed GGUF | Not redistributed by default. Building with `BAKE_MODEL=true` requires the Apache-2.0 text and attribution. |
-| Fine-tuned adapter and GGUF (published on the Hugging Face Hub since #33) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the dataset items below. |
+| Deployed GGUF | Cleared: the copy in the GitHub release has the `NOTICE` and the Apache-2.0 text. An image built with `BAKE_MODEL=true` must add both itself. |
+| Fine-tuned adapter and GGUF (published on the Hugging Face Hub) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the dataset items below. |
 | Dataset as a standalone release (for example on the Hugging Face Hub) | **Not cleared.** Open: model-provider terms for drafted rows (UNVERIFIED), and FastAPI documentation attribution. |

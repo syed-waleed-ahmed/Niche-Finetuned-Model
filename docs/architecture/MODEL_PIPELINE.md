@@ -6,37 +6,33 @@ how a model release rolls out and rolls back.
 ## Current state
 
 **The deployed model is `v2026.11.14-72d6b37`, a LoRA fine-tune of
-Qwen2.5-Coder-1.5B-Instruct**, live since 2026-11-15. This pipeline produced it end to
-end: Train run 43622001406 trained it from commit `72d6b37` (#44) on a free Kaggle T4
-GPU, gated, merged, quantized and published it to the Hub, and it was re-scored in CI
-and deployed by Release run 43696171917 after release pull request #53 was merged.
-`model-release.json` has `"finetuned": true` and points at
-`syed-waleed-ahmed/fastapi-assistant-gguf` at that tag, with its SHA-256.
+Qwen2.5-Coder-1.5B-Instruct.** This pipeline produced it end to end: Train run
+43622001406 trained it from commit `72d6b37` on a free Kaggle T4 GPU, gated, merged,
+quantized and published it to the Hub, CI scored it again on the production backend
+(release pull request #53), and Release deployed it. `model-release.json` has
+`"finetuned": true` and points at `syed-waleed-ahmed/fastapi-assistant-gguf` at that tag,
+with its SHA-256.
 
-Both gates of this release (#53), each scoring both models in the same run:
+Its results in both gates, each scoring both models in the same run, on the 108 questions
+that the evaluation set had at that time (it has 274 now):
 
-| Metric | Gate 2 (CI, llama.cpp): `v2026.11.14-72d6b37` | Gate 2: previous release `v2026.11.13-2b04940` | Gate 1 (Kaggle, fp16): fine-tune | Gate 1: base Qwen2.5-Coder-1.5B-Instruct |
+| Metric | Gate 2 (CI, llama.cpp): `v2026.11.14-72d6b37` | Gate 2: the release before it, `v2026.11.13-2b04940` (TinyLlama-1.1B fine-tune) | Gate 1 (Kaggle, fp16): fine-tune | Gate 1: base Qwen2.5-Coder-1.5B-Instruct |
 | --- | --- | --- | --- | --- |
 | Items | 108 | 108 | 108 | 108 |
-| Composite score | 0.6663 | 0.5463 | 0.6716 | 0.5576 |
+| Composite score | 0.6663 | 0.5463 | 0.6716 | 0.5761 |
 | Keyword recall | 0.6852 | 0.4259 | 0.7114 | 0.6219 |
-| Code validity | 0.8846 | 0.8462 | 0.8558 | 0.7212 |
+| Code validity | 0.8846 | 0.8462 | 0.8558 | 0.7788 |
 | ROUGE-L | 0.4488 | 0.3866 | 0.4548 | 0.3450 |
 
-The Gate 1 columns use the scorer of the training run. The current scorer, which
-pairs code fences since #47 and reads code inside a list as Markdown shows it since
-2.4.5, gives the same figures for both Gate 2 columns and the Gate 1 fine-tune, and
-scores the base Qwen model 0.5761 composite and 0.7788 code validity, so the
-fine-tune's Gate 1 gain is +0.096 rather than +0.114.
+All columns are scored with the current scorer, which gives the fine-tune a Gate 1 gain of
++0.096. The training run itself recorded 0.5576 composite and 0.7212 code validity for the
+base model (`eval/reference/gate1-base-qwen.json`), because its scorer misread some code
+fences and code inside lists. The other three columns are the same with both.
 
-The bar the next release must clear is `eval/baseline.json`. The
-[model card](../../MODEL_CARD.md#results-deployed-model) shows its scores.
-
-The previous release, `v2026.11.13-2b04940`, was the first fine-tuned release: a LoRA
-fine-tune of TinyLlama-1.1B-Chat, deployed by #33, which scored 0.5463 against the
-base TinyLlama's 0.4023 in Gate 2. Before it, `base-tinyllama-q4km` served the base
-TinyLlama (audit finding F-04). The first training runs exposed environment problems
-in the Kaggle image, fixed in #15 and #16.
+`eval/baseline.json` has the scores of this model on the 274 questions, and the
+[model card](../../MODEL_CARD.md#results-deployed-model) shows them. The next release is
+compared with this model, scored again in the same run, and with the best release so far
+(`eval/best.json`).
 
 ## Pipeline
 
@@ -89,7 +85,10 @@ flowchart LR
   words (Jaccard at least 0.7 by default), answers by 5-word shingles (Jaccard at
   least 0.6).
 
-Near-duplicate questions inside the training set are reported as warnings only.
+The development questions follow the rules of the eval rows and must overlap with neither
+the training nor the evaluation set, and the behavior questions must not be near-duplicates
+of training rows. Near-duplicate questions inside the training set are reported as warnings
+only.
 
 More pairs can be drafted from the FastAPI documentation with
 `fastapi-assistant data generate` (`datagen.py`, Claude), then reviewed by hand and
@@ -109,11 +108,11 @@ training and publishes the output of the kernel's latest finished run.
 On the kernel, the pipeline installs the `train` extra with the GPU image's own CUDA
 `torch`, `torchvision` and `torchaudio` pinned as pip constraints, so the install
 cannot replace them, and then uninstalls the image's `torchao`, which is older than
-`peft` accepts (#16).
+`peft` accepts.
 
 | Setting | Value | Source |
 | --- | --- | --- |
-| Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` (until #44: `TinyLlama/TinyLlama-1.1B-Chat-v1.0`) | `kaggle/pipeline.py` `CONFIG` |
+| Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `kaggle/pipeline.py` `CONFIG` |
 | LoRA | r 16, alpha 32, dropout 0.05, on `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj` | `kaggle/pipeline.py`, `config.py` |
 | Optimisation | 3 epochs, learning rate 2e-4, batch 4, gradient accumulation 4 (effective batch 16, fits a T4 in fp16) | `kaggle/pipeline.py` |
 | Sequence length | 512 tokens | `config.py` `max_seq_length` |
@@ -142,8 +141,9 @@ On the GPU, the pipeline scores the base model (`eval --no-adapter`) and the
 fine-tune on the 274-item eval set, then gates the fine-tune against the base
 report with `--max-regression` set to minus `min_improvement` (default 0.005). The
 fine-tune must therefore beat the base model by at least that margin; greedy decoding
-makes the eval deterministic, so a tie is not an improvement. Otherwise the kernel
-exits before merging or publishing.
+makes the eval deterministic, so a tie is not an improvement. It is also refused if its
+`api_valid` is worse than the base model's beyond chance. Then the kernel exits before
+merging or publishing.
 
 Training never reads the eval file. `data.load_raw_dataset` splits a seeded
 validation slice (`VALIDATION_FRACTION`, default 0.1) off the *training* file, and the
@@ -156,9 +156,8 @@ trainer selects its best checkpoint by loss on that slice.
 2. `scripts/export_gguf.sh` clones llama.cpp at a pinned ref (`b11971`), converts
    the merged model to an f16 GGUF with `convert_hf_to_gguf.py`, builds
    `llama-quantize` (`GGML_NATIVE=OFF`), and quantizes to `Q4_K_M` (about 1 GB for the
-   1.5B-parameter Qwen model; 0.7 GB for the earlier 1.1B TinyLlama). The converter
-   embeds the tokenizer's chat template (ChatML for Qwen), so serving uses the
-   training prompt format without extra configuration.
+   1.5B-parameter Qwen model). The converter embeds the tokenizer's chat template (ChatML
+   for Qwen), so serving uses the training prompt format without extra configuration.
 3. The pipeline computes the SHA-256 of `model-Q4_K_M.gguf` (`hub.sha256_file`) and
    writes it into the release manifest.
 
@@ -188,8 +187,8 @@ set. To try another length, start the workflow by hand with `max-new-tokens`.
 
 The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid`
 checks in the versions pinned in `requirements/serve.txt`, those of the production image.
-It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`
-or `docs_corpus.py` starts it, but the score does not measure the effect on served
+It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`,
+`keyword_search.py` or `docs_corpus.py` starts it, but the score does not measure the effect on served
 answers. For retrieval, run `fastapi-assistant eval --rag`.
 
 `evaluation.py` defines the metrics: keyword recall over `must_include`, code
@@ -236,7 +235,7 @@ baseline.
 | `model_version` | `v2026.11.14-72d6b37` | `MODEL_VERSION` (responses, metrics, usage), Cloud Run revision label, first part of the edge cache namespace |
 | `base_model` | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `BASE_MODEL_NAME` |
 | `finetuned` | `true` | `FINETUNED_WEIGHTS`, reported as `uses_adapter` by `/health` |
-| `chat_format` | absent (the base release set `zephyr`) | `LLAMACPP_CHAT_FORMAT`; absent for a fine-tune, which uses the GGUF's embedded template |
+| `chat_format` | absent | `LLAMACPP_CHAT_FORMAT`, which overrides the GGUF's embedded template; a fine-tune uses that template, so it needs none |
 | `gguf.repo_id`, `gguf.filename`, `gguf.revision` | `syed-waleed-ahmed/fastapi-assistant-gguf`, `model-Q4_K_M.gguf`, the release tag | `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVISION` |
 | `gguf.sha256` | 64 hex characters | `GGUF_SHA256`, verified before load |
 | `adapter` | `syed-waleed-ahmed/fastapi-assistant-lora` at the release tag | `ADAPTER_REPO_ID`, `ADAPTER_REVISION` (transformers backend only) |
@@ -262,13 +261,16 @@ The translation is `export.manifest_env`, exposed as
 
 ## Rollback
 
-Revert the release PR. Release redeploys with the previous manifest, and the
-previous weights are still on the Hub under their tag, so nothing is retrained or
-re-exported. The previous release's `eval/baseline.json` returns with the revert,
-so the gate compares future candidates against the restored model.
+Revert the release PR. Release redeploys with the manifest of the release before it, whose
+weights are still on the Hub under their tag, so nothing is retrained or re-exported. The
+revert also brings back that release's `eval/baseline.json`, `eval/best.json` and score
+tables. [ROLLBACK.md](../operations/ROLLBACK.md#model-rollback) has the steps, the release
+to return to, and what to do if the evaluation set is newer than that release.
 
 ## Known gaps
 
-Two fine-tuned releases exist. The first did not improve keyword recall on its base
-model; the Qwen release raised it, but its answers are still often wrong, and
-retrieval has not been measured with either (see the [roadmap](../project/roadmap.md)).
+The deployed fine-tune names the right APIs more often than its base model, but its answers
+are still often wrong ([model card](../../MODEL_CARD.md#results-deployed-model)). Retrieval
+was measured with it on the 96 development questions: 12 answers are fully right with
+documentation and 9 without, which does not prove a gain (see the
+[roadmap](../project/roadmap.md)).

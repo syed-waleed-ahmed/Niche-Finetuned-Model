@@ -109,8 +109,8 @@ The Postgres and pgvector integration tests are skipped without a database. To r
 them, set `TEST_DATABASE_URL=postgresql://...` and run `pytest -m postgres`; CI uses
 `pgvector/pgvector:pg16`.
 
-CI also builds the container image, boots it, answers a real question, scans the
-image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The
+CI also builds the container image, boots it, answers a real question, checks that no
+question about FastAPI is declined (`fastapi-assistant rag scope`), scans the image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The
 Security workflow runs `pip-audit` on `requirements/serve.txt`, `npm audit` for the
 Worker and the web UI, and GitHub dependency review.
 
@@ -180,10 +180,9 @@ negotiable:
    answer) is fixed in a separate pull request that changes nothing else, explains the
    error with evidence, and records the new baseline (see rule 2).
 2. **Never edit the eval baselines by hand.** `eval/baseline.json`, `eval/baseline.md`,
-   `eval/baseline-rag.json` and `eval/baseline-rag.md` are written only by
-   `fastapi-assistant eval`. The training workflow's release pull request replaces
-   `eval/baseline.json` and `eval/baseline.md` with the report produced by the eval
-   workflow. When the eval set changes, the eval workflow fails unless
+   `eval/best.json`, `eval/baseline-rag.json` and `eval/baseline-rag.md` are written only by
+   `fastapi-assistant eval`, `run-code` and `gate`. The training workflow's release pull
+   request replaces the first three with what the eval workflow produced. When the eval set changes, the eval workflow fails unless
    `eval/baseline.json` changes in the same pull request. To make the new baseline, start
    the workflow by hand on your branch (Actions, "Model eval gate", "Run workflow") and
    commit `eval-report.json` from its `eval-report` artifact as `eval/baseline.json`,
@@ -206,9 +205,9 @@ negotiable:
 4. **Report results honestly.** Paste the eval report produced by the tool. Do not
    round in your favour, drop categories, or quote a subset of items.
 
-Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `docs_corpus.py`,
-`config.py`, `evaluation.py`, `apicheck.py`, `sandbox.py` or `behavior.py` in
-`src/fastapi_assistant/`, to `eval/sandbox/`, `requirements/serve.txt`, the evaluation data
+Changes to `prompts.py`, `engines/`, `service.py`, `retrieval.py`, `keyword_search.py`,
+`docs_corpus.py`, `config.py`, `evaluation.py`, `apicheck.py`, `code_blocks.py`, `sandbox.py`
+or `behavior.py` in `src/fastapi_assistant/`, to `model-release.json`, `eval/sandbox/`, `requirements/serve.txt`, the evaluation data
 or the workflow file trigger the eval workflow, which scores the model against
 `eval/baseline.json` and fails when the composite score drops by more than 0.02, when the
 score, the share of answers without invented APIs or the share with code that runs gets worse
@@ -232,7 +231,8 @@ itself, run the workflow once with `push_only: true` to create the kernel, and a
 fine-tune to beat the base model's composite score by at least 0.005
 (`min_improvement`), merges and quantizes it, publishes the adapter and the GGUF to the
 Hugging Face Hub under a new tag, scores the GGUF with the production backend, and
-opens a pull request that updates `model-release.json` and `eval/baseline.json`.
+opens a pull request that updates `model-release.json`, `eval/baseline.json`,
+`eval/baseline.md`, `eval/best.json` and the score tables in the README and the model card.
 Review the eval table in that pull request; merging it deploys the model, and
 reverting it rolls back.
 

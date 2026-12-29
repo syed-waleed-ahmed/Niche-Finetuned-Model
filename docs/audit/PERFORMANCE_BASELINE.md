@@ -1,22 +1,37 @@
 # Performance baseline
 
-Measured on 2026-11-13 against the live deployment:
+Every figure is an observed run from a single client, not a statistical benchmark. No
+sustained load test has been run, and none should be run against the public deployment
+without a plan, a time window and a cost check.
+
+## The deployed model
+
+Measured on 2026-12-29 on the live demo with `v2026.11.14-72d6b37`: ten different questions
+to `POST /generate`, streamed, one after another, with the default settings (temperature 0, no
+documentation), none answered from the cache. Cloud Run, 2 vCPU and 4 GiB, `maxScale: 1`,
+warm instance.
+
+| | Median | Range |
+|---|---|---|
+| First word at the client | 1.5 s | 1.0 to 5.6 s |
+| Tokens per second after that | 15 | 11 to 19 |
+| Length of the answer | 102 tokens | 66 to 196 |
+| Whole answer | 7.7 s | 5.3 to 17.6 s |
+
+The speed varies between days: over an hour in November 2026, Grafana showed a mean of 7.6
+tokens/s for the same model. Limits such as the generation timeout are therefore calculated
+with 7.6. Documentation in the prompt adds 5 to 14 s before the first word (five questions on
+the same day, 165 to 345 more prompt tokens each).
+
+## First measurements, with TinyLlama
+
+The rest of this document is from 2026-11-13, before the present model. It shows how the
+service behaves under a burst, which does not depend on the model. The setup:
 
 - **Edge:** Cloudflare Worker.
 - **Origin:** Cloud Run, 2 vCPU and 2 GiB per instance, `maxScale: 2`,
   `containerConcurrency: 4`, `MAX_CONCURRENCY=1`, `MAX_QUEUE=3`.
 - **Model:** TinyLlama-1.1B-Chat Q4_K_M with llama.cpp, `n_ctx` 2048.
-
-**These figures were measured on the TinyLlama-1.1B model** served at the time. Since
-2026-11-15 the deployed model is `v2026.11.14-72d6b37`, a fine-tune of
-Qwen2.5-Coder-1.5B-Instruct, also Q4_K_M on llama.cpp. The measurements below have not
-been repeated for it; on Cloud Run (2 vCPU) it generates about 7.6 tokens/s (Grafana,
-mean over an hour), and two live answers took 14.2 s (104 tokens) and 26.3 s
-(192 tokens).
-
-Every figure is one observed run from a single client, not a statistical benchmark. No
-sustained load test has been run, and none should be run against the public deployment
-without a plan, a time window and a cost check.
 
 ## Single requests (warm instance)
 

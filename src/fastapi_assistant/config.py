@@ -178,7 +178,12 @@ class Settings(BaseSettings):
     rag_index_version: str = Field(
         default="default", description="Row namespace in the pgvector doc_chunks table."
     )
-    rag_top_k: int = Field(default=3, ge=1, le=20)
+    rag_top_k: int = Field(
+        default=3, ge=0, le=20, description="Documentation passages per question."
+    )
+    rag_api_entries: int = Field(
+        default=8, ge=0, le=30, description="Imports and calls from the docs per question."
+    )
     rag_min_score: float = Field(default=0.35, ge=-1.0, le=1.0)
     rag_max_context_chars: int = Field(default=1500, ge=100, le=20_000)
     embedding_model: str = "BAAI/bge-small-en-v1.5"

@@ -294,6 +294,8 @@ The names come from `src/fastapi_assistant/metrics.py`.
 | `assistant_http_requests_total` | counter, `route`, `method`, `status` | 5xx near 0, apart from `/ready`, which answers 503 while an instance loads the model | 5xx above 5% of requests, without `/health`, `/ready` and `/metrics` (the `AssistantHighErrorRate` rule) |
 | `assistant_http_request_duration_seconds` | histogram, `route` | Time to response headers (for streams, until the stream starts); about queue wait plus generation time for blocking calls | Much larger than queue wait plus generation time: time is lost elsewhere (tokenizing, retrieval, the database) |
 | `assistant_prompt_tokens_total`, `assistant_completion_tokens_total` | counters | | Sudden growth with no matching traffic change |
+| `assistant_answer_checks_total` | counter, `result` = `nothing_found`, `problems`, `no_code` or `failed` | In the evaluation, 55 of 245 answers with code use something that does not exist; forgotten imports come on top | Any `failed`: find the `could not be checked` log line. The answer itself is not affected. |
+| `assistant_answer_problems_total` | counter, `kind` | | A new model or FastAPI version that changes the mix |
 | `assistant_retrieval_duration_seconds` | histogram | Only when a request sets `use_retrieval` | p95 of several seconds |
 
 **Not visible here.** Platform 429s from Cloud Run's front end never reach the

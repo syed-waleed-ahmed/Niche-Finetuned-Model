@@ -63,6 +63,9 @@ evaluation gates.
 - **Grounds answers in the docs, when it helps.** Retrieval over the documentation of
   the FastAPI version it runs on (local NumPy index or pgvector), returned as cited
   sources. It is opt-in per request because the eval showed a trade-off (below).
+- **Says what is certainly wrong.** The code of every answer is compared with the
+  installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, without running it. The
+  response names what does not exist, similar names that do, and forgotten imports.
 - **Fails predictably under load.** Bounded concurrency and a bounded queue answer
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
   out. A Cloudflare Worker in front limits the request rate, answers repeated requests
@@ -153,6 +156,7 @@ curl -s localhost:8000/generate -H 'X-API-Key: <key>' -H 'Content-Type: applicat
   "finish_reason": "stop",
   "usage": {"prompt_tokens": 560, "completion_tokens": 141, "total_tokens": 701},
   "sources": [{"number": 1, "url": "https://fastapi.tiangolo.com/tutorial/response-status-code/", "heading": "Response Status Code", "score": 0.81}],
+  "api_check": {"fastapi_version": "0.168.4", "problems": []},
   "request_id": "5f0c2a9e1b7d4c3a"
 }
 ```
@@ -177,6 +181,22 @@ and `stream_options.include_usage`. The service always uses its own system promp
 repeated request usually gets the same answer, but not always: llama.cpp reuses the start of
 the previous prompt, which changes its numbers slightly. Tool calling, JSON mode and images are not
 supported and get a 400.
+
+Both APIs return `api_check`, which is not part of the OpenAI API. Streams carry it in the
+last event (`done`), or in the chunk with the `finish_reason`. It is null, or left out of a
+stream, if the answer has no Python code. Otherwise `problems` lists what is wrong:
+
+```json
+{
+  "kind": "unknown_argument",
+  "message": "FastAPI() has no argument 'max_request_size'",
+  "similar": ["max_body_size"],
+  "fix": null
+}
+```
+
+An empty list does not mean that the answer is right: of 57 answers in which neither this
+check nor running the code found anything, 9 were fully right.
 
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
 curl) are in [examples/](examples/).
@@ -393,6 +413,7 @@ documents every one. The most important:
 | `GENERATION_TIMEOUT_S` | `120` | Wall-clock budget per generation. |
 | `MODEL_TEMPERATURE` | `0` | Greedy decoding, as in the evaluation; a request can ask for sampling. |
 | `MODEL_MAX_NEW_TOKENS` / `MAX_NEW_TOKENS_LIMIT` | `384` / `1024` | Answer length by default, and the most a request can ask for (384 on Cloud Run). |
+| `ANSWER_CHECK` | `true` | Look up what the code of every answer uses (`api_check`). |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
 | `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset | Observability. |
 
@@ -408,6 +429,7 @@ src/fastapi_assistant/
   auth.py, storage/                  keys, usage, feedback, SQL migrations
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer
+  answer_check.py, code_blocks.py    what the reader of an answer is told about its code
   sandbox.py                         runs the code of evaluated answers in closed containers
   datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution

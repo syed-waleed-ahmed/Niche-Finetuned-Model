@@ -25,6 +25,7 @@ from .admission import (
     Slot,
     WaitTooLongError,
 )
+from .answer_check import AnswerCheck, check_answer
 from .config import Settings
 from .engines.base import (
     Engine,
@@ -375,6 +376,26 @@ class AssistantService:
             if watcher is not None:
                 watcher.cancel()
             stop()
+
+    # -- checking ----------------------------------------------------------------
+    async def check(self, answer: str, finish: str | None) -> AnswerCheck | None:
+        """What is certainly wrong in the code of a complete answer. A failure is only logged."""
+        if not self.settings.answer_check or finish == "cancelled":
+            return None
+        try:
+            found = await run_in_threadpool(check_answer, answer)
+        except Exception:
+            log.exception("The answer could not be checked")
+            self.metrics.answer_checks.labels(result="failed").inc()
+            return None
+        if found is None:
+            result = "no_code"
+        else:
+            result = "problems" if found.problems else "nothing_found"
+            for problem in found.problems:
+                self.metrics.answer_problems.labels(kind=problem.kind).inc()
+        self.metrics.answer_checks.labels(result=result).inc()
+        return found
 
     # -- accounting --------------------------------------------------------------
     def record_usage(self, event: UsageEvent) -> None:

@@ -171,6 +171,12 @@ class Settings(BaseSettings):
     sentry_environment: str = "production"
     sentry_traces_sample_rate: float = Field(default=0.0, ge=0.0, le=1.0)
 
+    # --- Checking the answers --------------------------------------------
+    answer_check: bool = Field(
+        default=True,
+        description="Look up in the installed libraries what the code of every answer uses.",
+    )
+
     # --- Retrieval-augmented generation ----------------------------------
     rag_enabled: bool = False
     rag_backend: RagBackend = "local"

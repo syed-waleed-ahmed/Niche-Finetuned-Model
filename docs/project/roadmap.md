@@ -13,20 +13,19 @@ To propose something new, open a
 
 The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
 in five answers with code uses an API that does not exist. The
-evaluation measures that now and the release gate judges it. Next is what helps the model to
-be right.
+evaluation measures that now, the release gate judges it, and every answer says what the API
+check found in its code. Next is what helps the model to be right.
 
 ## Now
 
 | Item | Why |
 | --- | --- |
-| Checked answers | Compare the code of every answer with the installed libraries and tell the reader what does not exist, with similar names that do. Decline questions from other fields, which the model does not do by itself: it answered all 16 in the evaluation. |
+| A model that uses documentation | The search was rebuilt in December 2026, but the current model gains little from it: 12 of 96 answers are fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards did not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model: the current base and a newer one of similar size (Qwen3.5-2B) on the same evaluation, and training data with real documentation, misleading passages and refusals. Retrieval becomes the default only if the answers get better. |
 
 ## Next
 
 | Item | Why |
 | --- | --- |
-| A model that uses documentation | The search was rebuilt in December 2026, but the current model gains little from it: 12 of 96 answers are fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards did not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model: the current base and a newer one of similar size (Qwen3.5-2B) on the same evaluation, and training data with real documentation, misleading passages and refusals. Retrieval becomes the default only if the answers get better. |
 | Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |
 
 ## Later

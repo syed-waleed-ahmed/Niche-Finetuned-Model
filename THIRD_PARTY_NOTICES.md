@@ -38,7 +38,8 @@ SOFTWARE.
 ## FastAPI documentation
 
 The retrieval index baked into the image (`/models/rag_index`) contains chunks of the
-FastAPI documentation at tag 0.162.5. Source: https://github.com/fastapi/fastapi
+FastAPI documentation, at the tag named in `/models/rag_index/meta.json`.
+Source: https://github.com/fastapi/fastapi
 
 ```text
 The MIT License (MIT)

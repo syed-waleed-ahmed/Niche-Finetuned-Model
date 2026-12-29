@@ -60,8 +60,8 @@ evaluation gates.
   throughput.
 - **Speaks two APIs.** A native `POST /generate` and an OpenAI-compatible
   `POST /v1/chat/completions` (streaming included), so the OpenAI SDKs work unchanged.
-- **Grounds answers in the docs, when it helps.** Retrieval over 1,524 chunks of the
-  FastAPI 0.162.5 documentation (local NumPy index or pgvector), returned as cited
+- **Grounds answers in the docs, when it helps.** Retrieval over the documentation of
+  the FastAPI version it runs on (local NumPy index or pgvector), returned as cited
   sources. It is opt-in per request because the eval showed a trade-off (below).
 - **Fails predictably under load.** Bounded concurrency and a bounded queue answer
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time

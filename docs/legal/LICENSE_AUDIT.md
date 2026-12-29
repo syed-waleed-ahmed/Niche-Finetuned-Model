@@ -71,7 +71,7 @@ Notes on the base model:
 
 | Component | Role | Distributed? | License | How verified |
 | --- | --- | --- | --- | --- |
-| FastAPI documentation (`docs/en/docs` and `docs_src`) at tag `0.162.5`, downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus; grounding for `fastapi-assistant data generate` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tag `0.162.5`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
+| FastAPI documentation (`docs/en/docs` and `docs_src`), downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus, at the tag of the FastAPI version in `requirements/serve.txt`; grounding for `fastapi-assistant data generate`, at tag `0.162.5` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tag `0.162.5`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
 
 ## Inference runtime
 

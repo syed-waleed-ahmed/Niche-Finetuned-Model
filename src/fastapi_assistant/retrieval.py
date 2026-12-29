@@ -22,9 +22,12 @@ from typing import Any, Protocol
 import numpy as np
 
 from .config import Settings
-from .docs_corpus import DocChunk
+from .docs_corpus import DocChunk, split_blocks
 
 log = logging.getLogger(__name__)
+
+# What is left of a passage that does not fit says something only from about this length.
+MIN_SHORTENED_CHARS = 150
 
 
 @dataclass(frozen=True)
@@ -130,27 +133,37 @@ class PgVectorRetriever:
         ]
 
 
+def _shortened(text: str, max_chars: int) -> str:
+    """The first paragraphs and code blocks of ``text`` that fit. None is cut open."""
+    kept = ""
+    for block in split_blocks(text):
+        longer = f"{kept}\n\n{block}" if kept else block
+        if len(longer) > max_chars:
+            break
+        kept = longer
+    return kept if len(kept) >= MIN_SHORTENED_CHARS else ""
+
+
 def format_context(passages: list[Passage], max_chars: int) -> tuple[str, dict[int, Passage]]:
     """Render passages into the prompt's context block within a character budget.
 
-    Also returns the passages that are in the block, by their number there. One that was
-    cut is included, unless nothing but its heading was left.
+    Also returns the passages that are in the block, by their number there. One that does
+    not fit is shortened, or left out if too little of it would remain. Half a code block
+    is never in the prompt, because the model continues what it reads.
     """
     parts: list[str] = []
     included: dict[int, Passage] = {}
     used = 0
-    for i, passage in enumerate(passages, start=1):
-        header = f"[{i}] {passage.heading}\n"
-        block = header + passage.text
-        if used + len(block) > max_chars:
-            remaining = max_chars - used
-            if remaining < 200:
-                break
-            block = block[:remaining].rsplit("\n", 1)[0]
-        parts.append(block)
-        used += len(block) + 2
-        if block[len(header) :].strip():
-            included[i] = passage
+    for passage in passages:
+        number = len(included) + 1
+        header = f"[{number}] {passage.heading}\n"
+        room = max_chars - used - len(header)
+        text = passage.text if len(passage.text) <= room else _shortened(passage.text, room)
+        if not text:
+            continue
+        parts.append(header + text)
+        included[number] = passage
+        used += len(parts[-1]) + 2
     return "\n\n".join(parts), included
 
 

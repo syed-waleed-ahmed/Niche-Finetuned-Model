@@ -207,8 +207,8 @@ limit is set so that no real question is lost, which lets many others through. O
 questions written to choose it, it declines 34 of 40 about everyday matters, but only 12 of 60
 about other programming and 16 of 50 that sound like FastAPI. Each of the first two counts is
 one lower in some CI runs: a question right at the limit falls on either side of it from one
-build to the next. In the evaluation set, which it was not chosen with, it declines 7 of the
-16 questions about other things and none of the 290 about FastAPI.
+run to the next. In the evaluation set, which it was not chosen with, it declines 7 of the 16
+questions about other things and none of the 290 about FastAPI.
 
 Runnable, CI-tested versions of these calls (OpenAI SDK with streaming, native SSE,
 JavaScript, curl) are in [examples/](examples/).

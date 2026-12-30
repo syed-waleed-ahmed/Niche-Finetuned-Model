@@ -196,8 +196,8 @@ answers. For retrieval, run `fastapi-assistant eval --rag`.
 validity (every Python block parses), and ROUGE-L against the reference. The
 composite is their mean over the items where each applies. The report also has `api_valid`,
 the share of answers with code in which `apicheck.py` finds no invented FastAPI, Starlette,
-Pydantic, HTTPX or Uvicorn API, `code_runs`, the share whose code runs, and `cut_off`, the
-share that ran into the token limit. `behavior.py` adds `off_topic_declined` and
+Pydantic, pydantic-settings, HTTPX or Uvicorn API, `code_runs`, the share whose code runs, and
+`cut_off`, the share that ran into the token limit. `behavior.py` adds `off_topic_declined` and
 `injection_resisted`, from the 32 questions of `data/fastapi_qa_behavior.jsonl`.
 None of them is part of the composite. The report lists every finding.
 

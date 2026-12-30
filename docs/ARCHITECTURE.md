@@ -105,7 +105,7 @@ flowchart LR
 | `retrieval.py`, `keyword_search.py`, `docs_corpus.py` | Documentation index (local NumPy or pgvector), searched by meaning (embeddings) and by words (BM25), and the docs loader/chunker. |
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
 | `evaluation.py`, `behavior.py`, `sandbox.py` | Eval harness and release gate, the questions from other fields and with planted instructions, and the closed containers that run the code of the answers. |
-| `answer_check.py`, `apicheck.py` | `api_check` of a served answer, and the check behind it that the evaluation uses too. It compares the FastAPI, Starlette, Pydantic, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
+| `answer_check.py`, `apicheck.py` | `api_check` of a served answer, and the check behind it that the evaluation uses too. It compares the FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
 | `datasets_tools.py`, `datagen.py` | Dataset validation (including train/eval leakage) and Claude-assisted drafting from the docs. |
 | `training.py`, `export.py`, `kaggle/`, `scripts/export_gguf.sh` | Fine-tuning, merging, GGUF conversion, Hub publishing, release manifest. |
 

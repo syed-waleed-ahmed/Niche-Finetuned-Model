@@ -152,6 +152,10 @@ runnable example in a `python` fence, then at most two short sentences; at most 
 characters; current idioms (Pydantic v2, `Annotated[...]` parameters, `lifespan`
 instead of `on_event`).
 
+`input` holds what belongs to the question, such as code, or the documentation that the search
+finds for it, exactly as the service puts it into the prompt (`retrieval.format_context`). A row
+with documentation must be answerable with it or show that it does not help.
+
 To add training data:
 
 1. Write rows by hand, or draft them with Claude from the official docs:

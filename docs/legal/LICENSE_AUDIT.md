@@ -298,12 +298,16 @@ available from PyPI. No action is needed unless these files are modified.
 - 166 evaluation and 32 behavior questions (#156), 96 development questions (#161) and
   300 scope questions (#166) were added on 28 and 29 December 2026. None is a training row.
   The two points below apply to them as well.
+- Rows 503 to 815 of `data/fastapi_qa_train.jsonl` (added on 30 December 2026) contain
+  excerpts of the FastAPI documentation in their `input` field. `THIRD_PARTY_NOTICES.md`
+  carries its MIT notice and names the file. The model-provider question below applies to the
+  163 questions among them that are new.
 - **UNVERIFIED: model-provider terms.** The terms of service that governed the use of
   Claude to draft rows were not reviewed for conditions on using generated output as
   training data for another model. The owner should confirm this before the dataset or
   fine-tuned weights are published as standalone artifacts.
-- **UNVERIFIED: verbatim documentation content.** Drafting is grounded in the
-  MIT-licensed FastAPI documentation, and rows were not checked for verbatim excerpts
+- **UNVERIFIED: verbatim documentation content in the other rows.** Drafting is grounded in
+  the MIT-licensed FastAPI documentation, and answers were not checked for verbatim excerpts
   (for example code examples from `docs_src`). MIT permits this use with attribution,
   so the simplest remedy is to credit the FastAPI documentation and include its MIT
   notice wherever the dataset is published separately.

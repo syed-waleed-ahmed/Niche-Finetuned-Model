@@ -52,9 +52,22 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - The evaluation asks 16 questions from other fields and 16 with a planted instruction
   (`data/fastapi_qa_behavior.jsonl`), and reports how many the model declines and resists.
   They are no part of the composite score.
+- Grafana dashboard: panels for the results of the answer checks, the problems found and the
+  declined questions, each per hour. The answer counters are exported at 0 from the start, so
+  the first answer of an instance counts too.
+- 313 training rows with documentation in the prompt, 815 in total: 163 new questions that one
+  of the passages answers, and 150 earlier ones with what the search finds for them. The
+  deployed model was trained without them.
 
 ### Changed
 
+- New colours for the web UI and the documentation site: pine green for the brand and for
+  code blocks, pink for what is chosen, and a neutral charcoal dark theme. A test checks that
+  every text colour is readable on its background, in both themes.
+- Training reads rows of up to 1,024 tokens instead of 512 (`MAX_SEQ_LENGTH`), one at a time on
+  Kaggle, because rows with documentation have up to 821.
+- `data validate` leaves documentation out when it compares questions. Its many words would hide
+  that a training question is one of the evaluation.
 - Documentation is searched by words (BM25) as well as by meaning, for exact names such as
   `root_path`, and a prompt no longer gets the same example twice. Works with the local index
   and with pgvector, without a new dependency.
@@ -93,9 +106,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
+- Web UI: the counter of a question that is too long turns red, the knob of a switch that is on
+  stands out in the dark theme, and selected text is readable everywhere.
 - An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to
   search the documentation or to tell what it is about. ONNX Runtime now embeds a question on
   one thread; its idle threads kept a core busy that llama.cpp needed.
+- The settings of the web UI say that the service can keep an answer in a cache for a day. They
+  said that it keeps texts only with transcripts turned on.
 
 ## [2.5.0] - 2026-12-28
 

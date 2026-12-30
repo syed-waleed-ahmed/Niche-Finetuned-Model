@@ -146,11 +146,26 @@ def test_dashboard_panels_have_unique_ids_and_do_not_overlap():
         assert len(refs) == len(set(refs))
 
 
-def test_dashboard_shows_the_queue_first_token_and_prompt_metrics():
+def test_dashboard_shows_the_queue_first_token_prompt_and_answer_metrics():
     shown = " ".join(expr for _, expr in _dashboard_queries())
     for series in (
         "assistant_queue_wait_seconds_bucket",
         "assistant_time_to_first_token_seconds_bucket",
         "assistant_prompt_too_long_total",
+        "assistant_answer_checks_total",
+        "assistant_answer_problems_total",
+        "assistant_declined_questions_total",
     ):
         assert series in shown
+
+
+def test_answer_counters_are_exported_before_the_first_answer():
+    # increase() misses the event that creates a series.
+    exported = Metrics().render()[0].decode()
+    for series in (
+        'assistant_answer_checks_total{result="failed"} 0.0',
+        'assistant_answer_problems_total{kind="unknown_argument"} 0.0',
+        'assistant_answer_problems_total{kind="missing_import"} 0.0',
+        "assistant_declined_questions_total 0.0",
+    ):
+        assert series in exported

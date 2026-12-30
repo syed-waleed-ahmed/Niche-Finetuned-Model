@@ -1,39 +1,42 @@
-/* Light touches on top of Material's teal palette, matching the web UI (web/src/styles/tokens.css). */
+/* Material for MkDocs in the web UI's colours, pine and blossom (web/src/styles/tokens.css). */
 
 /* ---- Colours --------------------------------------------------------------------- */
 
-/* Header and primary buttons: the web UI's strong teal, which keeps white text legible. */
-[data-md-color-primary="teal"] {
-  --md-primary-fg-color: #0a6f64;
-  --md-primary-fg-color--light: #0d8f80;
-  --md-primary-fg-color--dark: #085a51;
-  --md-primary-bg-color: #ffffff;
+/* Pine header, links and buttons. Diagrams draw their nodes in the accent. */
+:root > * {
+  --md-primary-fg-color: #12563f;
+  --md-primary-fg-color--light: #1d7254;
+  --md-primary-fg-color--dark: #0c402e;
+  --md-accent-fg-color: #1d7254;
+  --md-accent-fg-color--transparent: #1d72541a;
+  --md-typeset-a-color: var(--md-primary-fg-color);
 }
 
-/* Light scheme: links in the strong teal, hover in the web UI's accent. */
-[data-md-color-scheme="default"][data-md-color-primary="teal"] {
-  --md-typeset-a-color: #0a6f64;
+/* Secondary text dark enough for 4.5:1 on code, search results and menu titles too. */
+[data-md-color-scheme="default"] {
+  --md-default-fg-color--light: #58675f;
 }
 
-[data-md-color-scheme="default"][data-md-color-accent="teal"] {
-  --md-accent-fg-color: #0d8f80;
-  --md-accent-fg-color--transparent: #0d8f801a;
-  --md-accent-bg-color: #ffffff;
-}
+/* Dark scheme: charcoal pages, blossom links and buttons, and the header stays pine.
+   Screen only, because Material prints every page in the light scheme. */
+@media screen {
+  [data-md-color-scheme="slate"] {
+    --md-hue: 150deg;
+    --md-default-fg-color: #eeefee;
+    --md-default-bg-color: #131514;
+    --md-code-bg-color: #212523;
+    --md-footer-bg-color: #191c1a;
+    --md-footer-bg-color--dark: #131514;
+    --md-typeset-a-color: #ff9dbb;
+    --md-accent-fg-color: #ffc2d3;
+    --md-accent-fg-color--transparent: #ff9dbb1a;
+    --md-accent-bg-color: #38091c;
+  }
 
-/* Dark scheme: the web UI's bright teal, with dark text on filled hover states. */
-[data-md-color-scheme="slate"][data-md-color-primary="teal"] {
-  --md-typeset-a-color: #2fc4b2;
-}
-
-[data-md-color-scheme="slate"][data-md-color-accent="teal"] {
-  --md-accent-fg-color: #5fd6c7;
-  --md-accent-fg-color--transparent: #2fc4b21a;
-  --md-accent-bg-color: #06211d;
-}
-
-[data-md-color-scheme="slate"] .md-typeset .md-button:not(.md-button--primary, :hover, :focus) {
-  color: var(--md-typeset-a-color);
+  [data-md-color-scheme="slate"] .md-typeset .md-button {
+    --md-primary-fg-color: #ff9dbb;
+    --md-primary-bg-color: #38091c;
+  }
 }
 
 /* ---- Home page cards ------------------------------------------------------------- */

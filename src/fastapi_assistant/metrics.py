@@ -17,6 +17,9 @@ from prometheus_client import (
     generate_latest,
 )
 
+from .answer_check import INVALID_CODE, MISSING_IMPORT
+from .apicheck import ProblemKind
+
 _LATENCY_BUCKETS = (0.05, 0.1, 0.25, 0.5, 1, 2, 5, 10, 20, 30, 60, 120)
 _TPS_BUCKETS = (1, 2, 5, 10, 15, 20, 30, 50, 75, 100, 200)
 
@@ -112,6 +115,12 @@ class Metrics:
             ["kind"],
             registry=r,
         )
+        # At 0 from the start: Prometheus does not count the event that creates a series, and
+        # an instance often lives for a few answers only.
+        for result in ("nothing_found", "problems", "no_code", "failed"):
+            self.answer_checks.labels(result=result)
+        for kind in (*ProblemKind, MISSING_IMPORT, INVALID_CODE):
+            self.answer_problems.labels(kind=kind)
         self.declined = Counter(
             "assistant_declined_questions_total",
             "Questions about something else than FastAPI, declined without asking the model",

@@ -23,6 +23,7 @@ body {
 
 ::selection {
   background: color-mix(in srgb, var(--accent) 26%, transparent);
+  color: var(--fg);
 }
 
 h1,
@@ -115,7 +116,7 @@ button:disabled {
   font-weight: 600;
 }
 
-/* The one amber mark: where the next token of an answer will appear. */
+/* Where the next token of an answer will appear. */
 .caret {
   display: inline-block;
   flex: none;

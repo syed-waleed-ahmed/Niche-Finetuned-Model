@@ -114,6 +114,18 @@ def test_detects_duplicates_and_leakage(tmp_path):
     assert "eval[2] answer overlaps train[2]" in text
 
 
+def test_documentation_in_the_input_does_not_hide_a_leak(tmp_path):
+    q = "How do I add a startup hook with lifespan events in my application?"
+    passage = "[1] Lifespan Events\n" + " ".join(f"word{i}" for i in range(200))
+    with_passage = {**_train(q), "input": passage}
+    train = _write(tmp_path / "t.jsonl", [_train(q), with_passage])
+    assert validate(train, _write(tmp_path / "e.jsonl", [_eval("e1", "Cookies?")])).warnings == []
+
+    train = _write(tmp_path / "t.jsonl", [with_passage])
+    evals = _write(tmp_path / "e.jsonl", [_eval("e1", q)])
+    assert any("is a near-duplicate of train[0]" in e for e in validate(train, evals).errors)
+
+
 def test_near_duplicate_pairs_and_jaccard():
     a = [frozenset({"x", "y", "z"}), frozenset({"p"})]
     b = [frozenset({"x", "y", "z", "w"}), frozenset({"q"})]

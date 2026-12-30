@@ -160,8 +160,8 @@ export function Logo({ className = "", size = 24 }: { className?: string; size?:
       aria-hidden="true"
       focusable="false"
     >
-      <rect width="32" height="32" rx="7" fill="var(--accent)" />
-      <path d="M17.5 5 9 18h6l-1.5 9L23 14h-6z" fill="var(--accent-fg)" />
+      <rect width="32" height="32" rx="7" fill="var(--mark)" />
+      <path d="M17.5 5 9 18h6l-1.5 9L23 14h-6z" fill="var(--mark-fg)" />
     </svg>
   );
 }

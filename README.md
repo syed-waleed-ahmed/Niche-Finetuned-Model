@@ -225,7 +225,7 @@ Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 
 `web/` is the assistant in the browser: a React + TypeScript app served by the edge
 Worker as static assets on the same hostname as the API (so no CORS, no extra host,
-no cost). Several chats are kept in the browser only, and can be searched, renamed,
+no cost). Several chats are kept in the browser, and can be searched, renamed,
 exported as Markdown and deleted. Answers stream token by token; the last question can
 be edited or its answer regenerated without losing the earlier version, and answers can
 be rated (`POST /v1/feedback`). If the check of an answer's code (`api_check`) found
@@ -328,7 +328,7 @@ the needed names reliably more often. So the next step is the model, not the sea
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>502 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>815 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -348,8 +348,10 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The dataset is curated: 502 training and 274 eval pairs, with the eval set spanning 41
-categories. Every Python block was parsed, and most were executed against FastAPI
+The dataset is curated: 815 training and 274 eval pairs, with the eval set spanning 41
+categories. 313 of the training pairs carry documentation as the service puts it into the
+prompt, with passages that help and passages that do not. The deployed model was trained on
+the other 502. Every Python block was parsed, and most were executed against FastAPI
 during authoring. CI checks for train/eval leakage. `fastapi-assistant data generate`
 drafts more pairs from the official docs with Claude, for human review.
 

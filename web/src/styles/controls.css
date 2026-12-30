@@ -17,7 +17,7 @@
 }
 
 .btn:hover:not(:disabled) {
-  background: var(--soft);
+  background: var(--inline-code);
 }
 
 .btn--sm {
@@ -264,6 +264,7 @@
 
 .switch:checked {
   background-color: var(--accent);
+  background-image: radial-gradient(circle, var(--accent-fg) 7.5px, transparent 8px);
   background-position: 16px 0;
 }
 
@@ -336,7 +337,7 @@
 
 .menu__item:hover:not(:disabled),
 .menu__item:focus-visible {
-  background: var(--soft);
+  background: var(--hover);
   outline-offset: -2px;
 }
 

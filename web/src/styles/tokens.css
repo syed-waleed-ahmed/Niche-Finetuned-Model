@@ -2,53 +2,56 @@
  * Design tokens. Light by default; dark through prefers-color-scheme unless the user
  * chose "light", or through data-theme="dark" (see src/state/theme.ts).
  *
- * The palette is petrol: a pale petrol paper for reading, a slightly deeper frame for
- * the chat list and the details panel, and one deep petrol "well" that holds every code
- * block in both themes, so code reads the same wherever it appears. Every text colour
- * meets WCAG AA (4.5:1) on every surface it is used on; control borders, the focus ring
- * and the stream caret meet 3:1.
+ * The palette is pine and blossom. Paper and frame are close to neutral, so that the two
+ * colours mean something: pine is the brand and holds every code block, in both themes, so
+ * code reads the same wherever it appears; blossom marks what is chosen, never what is
+ * only under the pointer. The main button is pine on light and blossom on dark. Every text
+ * colour meets WCAG AA (4.5:1) on every surface it is used on; control borders, the focus
+ * ring and the stream caret meet 3:1. test/colours.test.ts checks both.
  */
 :root {
-  --canvas: #f6f9f9;
-  --chrome: #e8eff0;
+  --canvas: #fdfdfc;
+  --chrome: #f0f3ef;
   --surface: #ffffff;
-  --soft: #dcecef;
-  --inline-code: #e1edef;
-  --fg: #0f2a30;
-  --fg-muted: #3c5960;
-  --fg-faint: #4f6b72;
-  --border: #cbdadd;
-  --control-border: #6b878d;
-  --accent: #0b6577;
-  --accent-strong: #084f5c;
+  --soft: #ffd6ec;
+  --inline-code: #e9efe9;
+  --fg: #14211b;
+  --fg-muted: #44534b;
+  --fg-faint: #58675f;
+  --border: #d8dfd8;
+  --control-border: #77867d;
+  --accent: #12563f;
+  --accent-strong: #0d6b4c;
   --accent-fg: #ffffff;
-  --hover: rgb(11 101 119 / 9%);
-  --focus: #0b6577;
-  --ok: #1b6a3e;
-  --warn: #845000;
-  --warn-soft: #fbefd8;
-  --danger: #b0261d;
-  --danger-soft: #fbe7e4;
-  --caret: #b8770f;
-  --backdrop: rgb(6 26 31 / 50%);
-  --shadow: 0 8px 28px rgb(6 26 31 / 18%);
+  --hover: rgb(18 86 63 / 9%);
+  --focus: #12563f;
+  --ok: #1a7a45;
+  --warn: #8a5200;
+  --warn-soft: #fdeccb;
+  --danger: #b3202c;
+  --danger-soft: #fde3df;
+  --caret: #d43d70;
+  /* The logo, as in public/favicon.svg. */
+  --mark: #12563f;
+  --mark-fg: #ffb3c9;
+  --backdrop: rgb(12 24 18 / 50%);
+  --shadow: 0 8px 28px rgb(12 24 18 / 18%);
 
-  /* The code well and its highlight.js palette: identical in both themes. Path
-     operation decorators (@app.get) and their route strings are the warm colours. */
-  --well: #0c2e36;
-  --well-border: #0c2e36;
-  --well-fg: #d6ebee;
-  --well-faint: #93b6bd;
-  --well-line: #1b4550;
-  --well-hover: #15434d;
-  --well-focus: #74d0e1;
-  --hl-keyword: #74d0e1;
-  --hl-string: #ebc46e;
-  --hl-number: #f4a690;
-  --hl-meta: #f4a690;
-  --hl-title: #f4fafb;
-  --hl-type: #9fdcc9;
-  --hl-comment: #8fb2b9;
+  /* The code well and its highlight.js palette: identical in both themes. */
+  --well: #10291f;
+  --well-border: #10291f;
+  --well-fg: #dcebe2;
+  --well-faint: #98b4a5;
+  --well-line: #204436;
+  --well-hover: #1b3b2e;
+  --well-focus: #ff9dbb;
+  --hl-keyword: #ff9dbb;
+  --hl-string: #f0d582;
+  --hl-number: #c7b8ff;
+  --hl-meta: #ffb8a0;
+  --hl-title: #ffffff;
+  --hl-type: #8fe0b8;
+  --hl-comment: #90ad9d;
 
   --font: "Red Hat Text Variable", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "Red Hat Mono Variable", ui-monospace, "Cascadia Mono", Consolas, "Liberation Mono",
@@ -66,59 +69,59 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --canvas: #0b1a1e;
-    --chrome: #0f2227;
-    --surface: #132a30;
-    --soft: #123a42;
-    --inline-code: #17363d;
-    --fg: #dcebee;
-    --fg-muted: #a7c0c5;
-    --fg-faint: #8fabb1;
-    --border: #22393f;
-    --control-border: #5f8088;
-    --accent: #5cc4d7;
-    --accent-strong: #8ed8e6;
-    --accent-fg: #062229;
-    --hover: rgb(92 196 215 / 10%);
-    --focus: #5cc4d7;
-    --ok: #5cc98a;
-    --warn: #e8ad4c;
-    --warn-soft: #33270f;
-    --danger: #f07a6e;
-    --danger-soft: #3a1b18;
-    --caret: #e8ad4c;
-    --backdrop: rgb(0 0 0 / 60%);
+    --canvas: #131514;
+    --chrome: #191c1a;
+    --surface: #212523;
+    --soft: #442836;
+    --inline-code: #2a302d;
+    --fg: #eeefee;
+    --fg-muted: #b9c0bc;
+    --fg-faint: #99a29d;
+    --border: #2e3431;
+    --control-border: #727b76;
+    --accent: #ff9dbb;
+    --accent-strong: #ffc2d3;
+    --accent-fg: #38091c;
+    --hover: rgb(143 224 184 / 10%);
+    --focus: #ff9dbb;
+    --ok: #6fd69a;
+    --warn: #f2c25e;
+    --warn-soft: #372a10;
+    --danger: #ff8a70;
+    --danger-soft: #43201a;
+    --caret: #ff9dbb;
+    --backdrop: rgb(0 0 0 / 62%);
     --shadow: 0 8px 28px rgb(0 0 0 / 50%);
-    --well-border: #1f4c56;
+    --well-border: #25493a;
     color-scheme: dark;
   }
 }
 
 :root[data-theme="dark"] {
-  --canvas: #0b1a1e;
-  --chrome: #0f2227;
-  --surface: #132a30;
-  --soft: #123a42;
-  --inline-code: #17363d;
-  --fg: #dcebee;
-  --fg-muted: #a7c0c5;
-  --fg-faint: #8fabb1;
-  --border: #22393f;
-  --control-border: #5f8088;
-  --accent: #5cc4d7;
-  --accent-strong: #8ed8e6;
-  --accent-fg: #062229;
-  --hover: rgb(92 196 215 / 10%);
-  --focus: #5cc4d7;
-  --ok: #5cc98a;
-  --warn: #e8ad4c;
-  --warn-soft: #33270f;
-  --danger: #f07a6e;
-  --danger-soft: #3a1b18;
-  --caret: #e8ad4c;
-  --backdrop: rgb(0 0 0 / 60%);
+  --canvas: #131514;
+  --chrome: #191c1a;
+  --surface: #212523;
+  --soft: #442836;
+  --inline-code: #2a302d;
+  --fg: #eeefee;
+  --fg-muted: #b9c0bc;
+  --fg-faint: #99a29d;
+  --border: #2e3431;
+  --control-border: #727b76;
+  --accent: #ff9dbb;
+  --accent-strong: #ffc2d3;
+  --accent-fg: #38091c;
+  --hover: rgb(143 224 184 / 10%);
+  --focus: #ff9dbb;
+  --ok: #6fd69a;
+  --warn: #f2c25e;
+  --warn-soft: #372a10;
+  --danger: #ff8a70;
+  --danger-soft: #43201a;
+  --caret: #ff9dbb;
+  --backdrop: rgb(0 0 0 / 62%);
   --shadow: 0 8px 28px rgb(0 0 0 / 50%);
-  --well-border: #1f4c56;
+  --well-border: #25493a;
   color-scheme: dark;
 }
 

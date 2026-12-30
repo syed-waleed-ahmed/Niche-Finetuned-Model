@@ -73,8 +73,9 @@ npm run build        # writes dist/
   `?` lists them (`Cmd` and `Option` on a Mac).
 - **Theme.** System, light or dark, stored as `fastapi-assistant.theme.v1` and applied
   as `data-theme` on `<html>`; "system" follows `prefers-color-scheme`. The colours are
-  CSS custom properties in `src/styles/tokens.css`: one petrol accent, and code blocks
-  in the same deep petrol in both themes.
+  CSS custom properties in `src/styles/tokens.css`: pine green for the brand and for
+  code blocks, which look the same in both themes, and pink for what is chosen. A test
+  (`test/colours.test.ts`) checks that every text colour is readable on its background.
 - **Type.** Red Hat Text for the interface and the answers, Red Hat Mono only for
   code, endpoints, header names and identifiers. Both are variable fonts from
   Fontsource, bundled by Vite and served from this origin.

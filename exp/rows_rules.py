@@ -44,6 +44,10 @@ AGAIN = re.compile(
     r"creates)\b|\bthis fact matters\b",
     re.IGNORECASE,
 )
+# The last sentence promises something and nothing follows: the documentation had a picture.
+ANNOUNCES = re.compile(
+    r":$|\b(?:like this|as follows|shown below|the following)\.?$", re.IGNORECASE
+)
 UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
 # The documentation shows what a terminal prints with its colours, as HTML.
 RECORDING = re.compile(r"</?font\b|<u style=")
@@ -262,6 +266,23 @@ def _idle(tree: ast.Module) -> set[str]:
     return {name for name in made - read if not re.search(rf"\b{name}\b", said)}
 
 
+def _loose(tree: ast.Module) -> set[str]:
+    """Functions that declare parameters for FastAPI and that nothing uses."""
+    nodes = list(ast.walk(tree))
+    read = {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    methods = {id(part) for n in nodes if isinstance(n, ast.ClassDef) for part in n.body}
+    found = set()
+    for node in nodes:
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if id(node) in methods or node.decorator_list or node.name in read:
+            continue
+        declared = [part for pair in _parameters(node) for part in (pair[0].annotation, pair[1])]
+        if any(_calls(inner, PARAMETERS) for part in declared if part for inner in ast.walk(part)):
+            found.add(node.name)
+    return found
+
+
 def tags(answer: str) -> list[str]:
     """What each code block of the answer is marked as."""
     found: list[str] = []
@@ -301,7 +322,23 @@ def ways(tree: ast.Module) -> tuple[list[str], list[str]]:
         for target in node.targets
         if isinstance(target, ast.Name)
     }
+    functions = {
+        node.name: node
+        for node in nodes
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+    }
     for node in nodes:
+        if _calls(node, {"Depends", "Security"}) and node.args:
+            limited = functions.get(_name(node.args[0]) or "")
+            if (
+                limited
+                and any(keyword.arg == "max_concurrency" for keyword in node.keywords)
+                and not any(isinstance(n, ast.Yield | ast.YieldFrom) for n in ast.walk(limited))
+            ):
+                wrong.add(
+                    f"{limited.name} returns at once, so max_concurrency limits nothing that "
+                    "lasts: let it yield what it opens and close it after the yield"
+                )
         body = getattr(node, "body", None)
         for statement, after in pairwise(body) if isinstance(body, list) else ():
             call = statement.value if isinstance(statement, ast.Expr) else None
@@ -473,6 +510,10 @@ def look_at(
         style.append("it describes its code again: after the code only a fact that matters")
     if re.search(r"^#{1,6} ", prose, re.MULTILINE):
         style.append("it has headings")
+    if ANNOUNCES.search(answer.rsplit("```", 1)[-1].strip()):  # what follows the last block
+        style.append(
+            "its last sentence announces something and nothing follows: leave the sentence out"
+        )
     marks = tags(answer)
     if unknown := sorted({mark for mark in marks if mark != "python" and mark not in OTHER_BLOCKS}):
         style.append(
@@ -540,6 +581,11 @@ def look_at(
         style.append(
             f"the code makes {' and '.join(idle)} and nothing uses it: show what the answer says "
             "in a path operation of it, or leave it out"
+        )
+    if loose := sorted(_loose(tree) - _loose(asked)):
+        style.append(
+            f"{' and '.join(loose)} declares parameters for FastAPI and nothing uses it: make it a "
+            "path operation, or use it in one with Depends"
         )
     if len(blocks) > 1:
         style.append("it has more than one block of Python code")

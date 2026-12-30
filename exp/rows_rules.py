@@ -219,6 +219,8 @@ def ways(tree: ast.Module) -> tuple[list[str], list[str]]:
                 if isinstance(part, ast.Name | ast.Attribute) and _name(part) in PARAMETERS:
                     wrong.add(f"{_name(part)} is not called in Annotated[...]: write "
                               f"{_name(part)}(...)")  # fmt: skip
+                if isinstance(part, ast.Constant) and part.value is None:
+                    wrong.add("None in Annotated[...] declares nothing: leave it out")
         if isinstance(node, ast.arg) and _calls(node.annotation, PARAMETERS):
             name = _name(node.annotation.func)
             wrong.add(

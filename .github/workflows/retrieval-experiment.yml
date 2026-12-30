@@ -52,6 +52,7 @@ jobs:
           done
           pip install -q -e . "${pins[@]}" pyflakes
           sudo mkdir -p /kaggle && sudo chown "$USER" /kaggle
+      - run: python exp/rows_rules_examples.py
       - run: python exp/rows_write.py /tmp/written.jsonl --sections 30 --part 1/2
         env:
           HELPER_PYTHON: python

@@ -4,7 +4,9 @@
 #
 # A push starts kernels only if its message has [kaggle]. Any other push checks the scripts and,
 # if WRITTEN_RUN names a run, chooses again from the rows of that run. No push stops a run that
-# waits for its kernels: a second push with [kaggle] waits for the first.
+# waits for its kernels: a second push with [kaggle] waits for the first. A kernel without a
+# command is not started. [kaggle-1] is for the second kernel alone while the first is busy, with
+# a job that writes no rows: it does not wait for a run with [kaggle], and no code is run after it.
 name: Write training rows
 on:
   push:
@@ -13,14 +15,16 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: rows-${{ contains(github.event.head_commit.message, '[kaggle]') && 'kaggle' || github.sha }}
+  group: >-
+    rows-${{ contains(github.event.head_commit.message, '[kaggle]') && 'kaggle'
+    || (contains(github.event.head_commit.message, '[kaggle-1]') && 'kaggle-1' || github.sha) }}
   cancel-in-progress: false
 env:
   # What the two kernels run, and after how many minutes a kernel is stopped. The whole
   # documentation: exp/rows_write.py /kaggle/working/written.jsonl --hours 3.0 --part N/2
-  KERNEL_0: exp/rows_write.py /kaggle/working/written.jsonl --sections 48 --hours 0.7 --part 0/2
+  KERNEL_0: ""
   KERNEL_1: exp/rows_judge.py exp/judge/rows.jsonl /kaggle/working/judged.jsonl
-  MINUTES: "100"
+  MINUTES: "60"
   # Versions of the two kernels that run already or have finished, as "3 3": nothing is pushed
   # and their output is fetched. Empty: this commit is pushed.
   KERNEL_VERSIONS: ""
@@ -64,7 +68,9 @@ jobs:
 
   write:
     needs: dry-run
-    if: ${{ needs.dry-run.outputs.written-run == '' && contains(github.event.head_commit.message, '[kaggle]') }}
+    if: >-
+      ${{ needs.dry-run.outputs.written-run == '' && (contains(github.event.head_commit.message, '[kaggle]')
+      || contains(github.event.head_commit.message, '[kaggle-1]')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     strategy:
@@ -85,7 +91,13 @@ jobs:
         with:
           python-version: "3.11"
       - run: pip install -q "kaggle==2.2.6" six
+      - name: Is there something for this kernel
+        id: plan
+        run: |
+          name="KERNEL_$PART"
+          if [ -n "${!name}" ]; then echo "run=yes" >> "$GITHUB_OUTPUT"; else echo "nothing to run"; fi
       - name: Render the kernel
+        if: ${{ steps.plan.outputs.run == 'yes' }}
         env:
           CONFIG: >-
             {"repo": "${{ github.server_url }}/${{ github.repository }}.git", "ref": "${{ github.sha }}"}
@@ -110,6 +122,7 @@ jobs:
           PY
       - name: Start the kernel
         id: start
+        if: ${{ steps.plan.outputs.run == 'yes' }}
         run: |
           if [ -n "$KERNEL_VERSIONS" ]; then
             version=$(echo "$KERNEL_VERSIONS" | cut -d' ' -f$((PART + 1)))
@@ -120,6 +133,7 @@ jobs:
           test -n "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Wait for the kernel
+        if: ${{ steps.plan.outputs.run == 'yes' }}
         env:
           VERSION: ${{ steps.start.outputs.version }}
         run: |
@@ -185,7 +199,8 @@ jobs:
     needs: [dry-run, write]
     # After kernels that both gave their rows, or with the rows of an earlier run.
     if: >-
-      ${{ !cancelled() && needs.dry-run.result == 'success' && (needs.write.result == 'success'
+      ${{ !cancelled() && needs.dry-run.result == 'success'
+      && !contains(github.event.head_commit.message, '[kaggle-1]') && (needs.write.result == 'success'
       || (needs.write.result == 'skipped' && needs.dry-run.outputs.written-run != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45

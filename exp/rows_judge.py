@@ -10,22 +10,31 @@ import sys
 
 from rows_write import JUDGES, Helper, Writer, judge
 
-source, target = sys.argv[1:]
-rows = [json.loads(line) for line in open(source, encoding="utf-8")]
-version = Helper()("version")
-writer = Writer(version)
-judge(writer, version, rows)
-with open(target, "w", encoding="utf-8", newline="\n") as fh:
-    fh.writelines(
-        json.dumps({"row": row["row"], "verdicts": row["verdicts"]}, ensure_ascii=False) + "\n"
-        for row in rows
-    )
-read, wrote = writer.tokens
-print(len(rows), "answers judged in", len(JUDGES), "ways:", read, "tokens read,", wrote, "written")
-for name in JUDGES:
-    verdicts = [row["verdicts"][name] for row in rows]
+
+def main() -> None:
+    source, target = sys.argv[1:]
+    rows = [json.loads(line) for line in open(source, encoding="utf-8")]
+    version = Helper()("version")
+    writer = Writer(version)
+    judge(writer, version, rows)
+    with open(target, "w", encoding="utf-8", newline="\n") as fh:
+        fh.writelines(
+            json.dumps({"row": row["row"], "verdicts": row["verdicts"]}, ensure_ascii=False) + "\n"
+            for row in rows
+        )
+    read, wrote = writer.tokens
     print(
-        f"  {name}: {sum(bool(v and v['correct']) for v in verdicts)} right, "
-        f"{sum(bool(v and not v['correct']) for v in verdicts)} not, "
-        f"{verdicts.count(None)} without a verdict"
+        len(rows), "answers judged in", len(JUDGES), "ways:", read, "tokens read,", wrote, "written"
     )
+    for name in JUDGES:
+        verdicts = [row["verdicts"][name] for row in rows]
+        print(
+            f"  {name}: {sum(bool(v and v['correct']) for v in verdicts)} right, "
+            f"{sum(bool(v and not v['correct']) for v in verdicts)} not, "
+            f"{verdicts.count(None)} without a verdict"
+        )
+
+
+# vLLM starts its workers as new processes that import this file again.
+if __name__ == "__main__":
+    main()

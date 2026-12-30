@@ -1,6 +1,6 @@
-# Only on the experiment branch: the complete evaluation of the two trained seeds, with and
-# without documentation. The models and the index are from an earlier run. Nothing is released.
-name: Evaluation of the trained seeds
+# Only on the experiment branch: the 32 questions about the behaviour for the trained seeds. The
+# complete evaluation is run 52646363371. Nothing is released.
+name: Behaviour of the trained seeds
 on:
   push:
     branches: [exp/retrieval]
@@ -13,17 +13,13 @@ concurrency:
 env:
   EARLIER_RUN: "52632051759"
 jobs:
-  answer:
+  behavior:
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
-    env:
-      RAG_INDEX_DIR: /tmp/rag/index
-      EMBEDDING_CACHE_DIR: /tmp/rag/model
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        what: [seed-42.none, seed-42.docs, seed-44.none, seed-44.docs, released.docs]
-        part: [0, 1, 2]
+        model: [released, seed-42, seed-44]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,72 +30,17 @@ jobs:
           cache: pip
       - run: |
           pins=()
-          for name in llama-cpp-python fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+          for name in llama-cpp-python fastapi starlette pydantic pydantic-settings httpx uvicorn; do
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
           done
-          pip install -q -e ".[llamacpp,rag]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+          pip install -q -e ".[llamacpp]" "${pins[@]}" --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: endsWith(matrix.what, '.docs')
+        if: matrix.model != 'released'
         with:
-          name: rag
-          path: /tmp/rag
-          run-id: ${{ env.EARLIER_RUN }}
-          github-token: ${{ github.token }}
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        if: startsWith(matrix.what, 'seed-')
-        with:
-          name: gguf-${{ startsWith(matrix.what, 'seed-42') && 'seed-42' || 'seed-44' }}
+          name: gguf-${{ matrix.model }}
           path: /tmp/trained
           run-id: ${{ env.EARLIER_RUN }}
           github-token: ${{ github.token }}
-      - env:
-          WHAT: ${{ matrix.what }}
-          PART: ${{ matrix.part }}
-        run: |
-          mkdir -p out
-          set -a; . exp/model_env.sh "${WHAT%.*}"; set +a
-          for i in 1 2 3; do python -c "from fastapi_assistant.config import get_settings as s; from fastapi_assistant.hub import resolve_gguf_path as r; print(r(s()))" && break; sleep 20; done
-          python exp/eval_part.py "out/$WHAT.$PART.json" "${WHAT#*.}" "$PART" 3 > /dev/null 2> eval.log || { tail -40 eval.log; exit 1; }
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: part-${{ matrix.what }}-${{ matrix.part }}
-          path: out
-
-  compare:
-    needs: answer
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.11"
-          cache: pip
       - run: |
-          pins=()
-          for name in fastapi starlette pydantic pydantic-settings httpx uvicorn; do
-            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
-          done
-          pip install -q -e . "${pins[@]}"
-      - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          pattern: part-*
-          merge-multiple: true
-          path: parts
-      - run: python exp/eval_merge.py parts out
-      - run: fastapi-assistant run-code out/*.json
-      - run: python exp/eval_compare.py eval/baseline.json out
-      - name: What the release gate says to the candidate
-        run: |
-          for what in seed-42.none seed-42.docs; do
-            fastapi-assistant gate out/$what.json --baseline eval/baseline.json --max-regression 0.02 --best eval/best.json --markdown out/$what.md > /dev/null 2> gate.log && echo "RESULT gate $what passed" || echo "RESULT gate $what failed"
-            sed 's/^/RESULT /' gate.log
-          done
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
-        with:
-          name: evaluation-seeds
-          path: out
+          set -a; . exp/model_env.sh ${{ matrix.model }}; set +a
+          python exp/behavior_only.py 2> log || { tail -40 log; exit 1; }

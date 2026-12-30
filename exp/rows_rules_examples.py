@@ -74,6 +74,11 @@ CASES = [
     ("undefined name", "", answer(APP + "@app.get('/')\ndef f():\n    return helper()"), None, None, ["uses names that it does not import or define"], []),
     ("unused import", "", answer("from fastapi import FastAPI, Query\n\napp = FastAPI(title='x')"), None, None, ["imports names that it does not use"], []),
     ("None in Annotated", "", answer(APP + "from typing import Annotated\n@app.get('/')\ndef f(q: Annotated[list[str], None] = []):\n    return q"), None, None, ["None in Annotated"], []),
+    ("route without @", "", answer(APP + "sub = FastAPI()\n\nsub.get('/sub')\ndef read_sub():\n    return {}\n\napp.mount('/s', sub)"), None, None, ["@ is missing before sub.get"], []),
+    ("a call of a client before a function", "", answer(APP + "from fastapi.testclient import TestClient\n\nclient = TestClient(app)\nclient.get('/warm')\n\ndef test_it():\n    assert client.get('/').status_code == 404"), None, None, [], ["@ is missing"]),
+    ("route with @", "", answer(APP + "@app.get('/')\ndef read():\n    return {}"), None, None, [], ["@ is missing"]),
+    ("terminal recording", "", answer('<font color="#D3D7CF"> INFO </font>  Waiting for application startup.', tag="console"), None, None, ["terminal recording"], []),
+    ("HTML that an answer returns", "", answer(APP + "from fastapi.responses import HTMLResponse\n\n@app.get('/', response_class=HTMLResponse)\ndef page():\n    return '<b>Hello</b>'"), None, None, [], ["terminal recording"]),
 ]
 # fmt: on
 failed = 0

@@ -4,6 +4,7 @@ import ast
 import importlib.util
 import re
 import sys
+from itertools import pairwise
 
 from pyflakes import checker, messages
 
@@ -35,6 +36,8 @@ AGAIN = re.compile(
     re.IGNORECASE,
 )
 UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+# The documentation shows what a terminal prints with its colours, as HTML.
+RECORDING = re.compile(r"</?font\b|<u style=")
 FENCE = re.compile(r"^[ \t]*(`{3,})[ \t]*([^\n]*)$")
 # What a block that is not Python may be marked as: what the documentation marks its own with.
 OTHER_BLOCKS = {
@@ -181,7 +184,28 @@ def ways(tree: ast.Module) -> tuple[list[str], list[str]]:
     depended = {
         _name(node.args[0]) for node in nodes if _calls(node, {"Depends", "Security"}) and node.args
     }
+    apps = {  # what the code has made with FastAPI() or APIRouter()
+        target.id
+        for node in nodes
+        if isinstance(node, ast.Assign) and _calls(node.value, {"FastAPI", "APIRouter"})
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
     for node in nodes:
+        body = getattr(node, "body", None)
+        for statement, after in pairwise(body) if isinstance(body, list) else ():
+            call = statement.value if isinstance(statement, ast.Expr) else None
+            if (
+                isinstance(call, ast.Call)
+                and isinstance(call.func, ast.Attribute)
+                and call.func.attr in ROUTES
+                and _name(call.func.value) in apps
+                and isinstance(after, ast.FunctionDef | ast.AsyncFunctionDef)
+            ):
+                wrong.add(
+                    f"@ is missing before {_name(call.func.value)}.{call.func.attr}(...): the "
+                    f"function {after.name} below it is no route"
+                )
         if isinstance(node, ast.ImportFrom) and node.module == "typing":
             imported = {alias.name for alias in node.names}
             if imported & {"list", "dict", "set", "tuple"}:
@@ -307,6 +331,8 @@ def look_at(
         wrong.append("a code block is not closed")
     if UNPRINTABLE.search(answer):
         wrong.append("it has characters that cannot be shown")
+    if RECORDING.search(answer):
+        wrong.append("it has the markup of a terminal recording (<font ...>): write only the text")
     prose = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
     if len(prose.strip()) < MIN_WORDS:
         wrong.append(

@@ -61,6 +61,10 @@
   font-variant-numeric: tabular-nums;
 }
 
+.composer__count.over {
+  color: var(--danger);
+}
+
 /* Send and Stop take the same room, so nothing moves when one replaces the other. */
 .composer__send {
   min-width: 78px;

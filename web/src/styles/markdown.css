@@ -107,9 +107,10 @@
   font-weight: 650;
 }
 
-/* The code well: deep petrol in both themes. */
+/* The code well: deep pine in both themes. */
 .codeblock {
   --focus: var(--well-focus);
+  --caret: var(--well-focus);
   margin: 16px 0;
   overflow: hidden;
   border: 1px solid var(--well-border);
@@ -120,6 +121,7 @@
 
 .codeblock ::selection {
   background: color-mix(in srgb, var(--well-focus) 32%, transparent);
+  color: var(--well-fg);
 }
 
 .codeblock__bar {

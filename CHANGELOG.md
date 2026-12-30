@@ -61,6 +61,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- New colours for the web UI and the documentation site: pine green for the brand and for
+  code blocks, pink for what is chosen, and a neutral charcoal dark theme. A test checks that
+  every text colour is readable on its background, in both themes.
 - Training reads rows of up to 1,024 tokens instead of 512 (`MAX_SEQ_LENGTH`), one at a time on
   Kaggle, because rows with documentation have up to 821.
 - `data validate` leaves documentation out when it compares questions. Its many words would hide
@@ -103,6 +106,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
+- Web UI: the counter of a question that is too long turns red, the knob of a switch that is on
+  stands out in the dark theme, and selected text is readable everywhere.
 - An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to
   search the documentation or to tell what it is about. ONNX Runtime now embeds a question on
   one thread; its idle threads kept a core busy that llama.cpp needed.

@@ -283,6 +283,18 @@ def _loose(tree: ast.Module) -> set[str]:
     return found
 
 
+def _examples(text: str | None) -> ast.Module:
+    """The Python code of the documentation's examples, as far as it parses."""
+    kept = []
+    for block in extract_code_blocks(text or ""):
+        try:
+            ast.parse(block)
+        except NOT_CODE:
+            continue
+        kept.append(block)
+    return ast.parse("\n\n".join(kept))
+
+
 def tags(answer: str) -> list[str]:
     """What each code block of the answer is marked as."""
     found: list[str] = []
@@ -572,17 +584,19 @@ def look_at(
                 "the code imports what the documentation does not use here: "
                 f"{', '.join(foreign)}. Answer with FastAPI and with what the documentation shows"
             )
+    # What the documentation's own example leaves unused is no finding in an answer.
+    examples = _examples(text)
     shown = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
     if blocks and (not shown or (len(shown) == 1 and _bare_app(shown[0]))):
         style.append(
             "the code shows nothing of what the answer says: leave it out or show it in the code"
         )
-    elif idle := sorted(_idle(tree) - _idle(asked)):
+    elif idle := sorted(_idle(tree) - _idle(asked) - _idle(examples)):
         style.append(
             f"the code makes {' and '.join(idle)} and nothing uses it: show what the answer says "
             "in a path operation of it, or leave it out"
         )
-    if loose := sorted(_loose(tree) - _loose(asked)):
+    if loose := sorted(_loose(tree) - _loose(asked) - _loose(examples)):
         style.append(
             f"{' and '.join(loose)} declares parameters for FastAPI and nothing uses it: make it a "
             "path operation, or use it in one with Depends"

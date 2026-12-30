@@ -2,8 +2,8 @@
 
 A row is taken when exp/rows_rules.py finds nothing in its answer, its code runs, the model that
 wrote it finds it right in most of the ways it is asked and names a sentence of the documentation
-that it rests on, and neither the question nor the answer is close to one that judges the model
-or to a row taken before it.
+that it rests on, and neither the question, the answer nor its code is close to one that judges
+the model or to a row taken before it.
 The rules are applied again here, so that a rule that was written after the rows counts too.
 """
 
@@ -115,11 +115,15 @@ def why_not(row: dict) -> str | None:
         return "the code was not tried"
     if ran and ran["status"] != "ok":
         return "the code does not run" if ran["status"] == "error" else "the code was not tried"
-    asked, answered, _ = held_out()
+    asked, answered, shown = held_out()
     if any(close(content_words(text), asked, HELD_OUT) for text in asks(row)):
         return "the question is close to one that judges the model"
     if close(shingles(row["answer"]), answered, HELD_OUT):
         return "the answer is close to one that judges the model"
+    # The documentation's examples are in answers that judge the model too: such an example
+    # is not taught, whatever is asked about it.
+    if (code := code_of(row)) and close(code, shown, SAME_CODE):
+        return "the code is that of an answer that judges the model"
     return None
 
 
@@ -193,11 +197,6 @@ def main(out: str, paths: list[str]) -> None:
         f"pages: {len(pages)}, the most rows of one: {max(pages.values())} - characters of an "
         f"answer: median {sizes[len(sizes) // 2]}, most {sizes[-1]}"
     )
-    # The documentation's examples are in answers that judge the model too. Such a row stays:
-    # its question and its answer as a whole are far from them, as checked above.
-    shown = held_out()[2]
-    same = sum(bool(code := code_of(row)) and close(code, shown, SAME_CODE) for row in taken)
-    print(f"with the code of an answer that judges the model: {same}")
 
 
 if __name__ == "__main__":

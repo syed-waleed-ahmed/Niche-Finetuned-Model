@@ -18,9 +18,9 @@ concurrency:
 env:
   # What the two kernels run, and after how many minutes a kernel is stopped. The whole
   # documentation: exp/rows_write.py /kaggle/working/written.jsonl --hours 3.0 --part N/2
-  KERNEL_0: exp/rows_write.py /kaggle/working/written.jsonl --sections 24 --hours 0.5 --part 0/2
+  KERNEL_0: exp/rows_write.py /kaggle/working/written.jsonl --sections 48 --hours 0.7 --part 0/2
   KERNEL_1: exp/rows_judge.py exp/judge/rows.jsonl /kaggle/working/judged.jsonl
-  MINUTES: "75"
+  MINUTES: "100"
   # Versions of the two kernels that run already or have finished, as "3 3": nothing is pushed
   # and their output is fetched. Empty: this commit is pushed.
   KERNEL_VERSIONS: ""

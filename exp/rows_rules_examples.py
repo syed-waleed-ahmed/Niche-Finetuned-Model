@@ -7,7 +7,7 @@ parsed and never run.
 
 import sys
 
-from rows_rules import look_at, support, supported, tags
+from rows_rules import beyond, look_at, support, supported, tags
 
 LEAD = "You can do it like this, and it works in every version that matters here.\n\n"
 
@@ -78,6 +78,18 @@ CASES = [
     ("a call of a client before a function", "", answer(APP + "from fastapi.testclient import TestClient\n\nclient = TestClient(app)\nclient.get('/warm')\n\ndef test_it():\n    assert client.get('/').status_code == 404"), None, None, [], ["@ is missing"]),
     ("route with @", "", answer(APP + "@app.get('/')\ndef read():\n    return {}"), None, None, [], ["@ is missing"]),
     ("terminal recording", "", answer('<font color="#D3D7CF"> INFO </font>  Waiting for application startup.', tag="console"), None, None, ["terminal recording"], []),
+    ("the documentation's example", "", answer(APP + "@app.get('/')\ndef f():\n    return 1", tail="\n\nThis follows the documentation example for a first path operation."), None, None, ["mentions the documentation"], []),
+    ("the command from the docs", "", answer("fastapi dev main.py", lead="Start the server in development mode. Here is the command from the docs:\n\n", tag="console"), None, None, ["mentions the documentation"], []),
+    ("the pages at /docs", "", answer(APP + "@app.get('/')\ndef f():\n    return 1", tail="\n\nThe interactive documentation at `/docs` lists the path operation."), None, None, [], ["mentions the documentation"]),
+    ("a guess", "", answer(APP + "@app.get('/')\ndef f():\n    return 1", tail="\n\nThe token is probably checked before the function runs."), None, "# X\n```Python\napp = FastAPI()\n```", ["it guesses (probably)"], []),
+    ("a hedge of the documentation", "", answer(APP + "@app.get('/')\ndef f():\n    return 1", tail="\n\nYou will probably want to add a response model."), None, "# X\nYou would probably want a response model.\n```Python\napp = FastAPI()\n```", [], ["it guesses"]),
+    ("an app that nothing uses", "", answer(APP + "def to_response(item: dict) -> dict:\n    return {'name': item['name']}"), None, None, ["makes app and nothing uses it"], []),
+    ("a router that nothing uses", "", answer("from fastapi import APIRouter\n\nrouter = APIRouter()\n\ndef helper():\n    return 1"), None, None, ["makes router and nothing uses it"], []),
+    ("an app with a path operation", "", answer(APP + "@app.get('/')\ndef f():\n    return 1"), None, None, [], ["nothing uses it"]),
+    ("an app that a test client uses", "", answer(APP + "from fastapi.testclient import TestClient\n\nclient = TestClient(app)\n\ndef test_it():\n    assert client.get('/').status_code == 404"), None, None, [], ["nothing uses it"]),
+    ("an app that a string names", "", answer("import uvicorn\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\nif __name__ == '__main__':\n    uvicorn.run('main:app', port=8000)"), ["uvicorn"], None, [], ["nothing uses it"]),
+    ("an app that the question leaves alone too", APP + "def to_response(item):\n    return item", answer(APP + "def to_response(item: dict) -> dict:\n    return {'name': item['name']}"), None, None, [], ["nothing uses it"]),
+    ("an app made with arguments", "", answer("from fastapi import FastAPI\n\napp = FastAPI(title='x')\n\ndef helper():\n    return 1"), None, None, [], ["nothing uses it"]),
     ("HTML that an answer returns", "", answer(APP + "from fastapi.responses import HTMLResponse\n\n@app.get('/', response_class=HTMLResponse)\ndef page():\n    return '<b>Hello</b>'"), None, None, [], ["terminal recording"]),
 ]
 # fmt: on
@@ -114,5 +126,33 @@ row["verdicts"] = {"support": {"support": "FastAPI always calls it twice for eac
 if supported(row):
     failed += 1
     print("FAIL a sentence that is not there")
+# Sentences that say more than the documentation: the words that they have from nowhere.
+PART = (
+    "Use an `Enum` for the tags, to make sure that related path operations always get the same tag."
+)
+ADDED = "Using an Enum for tags helps ensure consistency and reduces the risk of typos."
+said = beyond("Can I use an Enum for tags?", "", f"Yes. {ADDED}\n\n```python\nx = 1\n```", PART)
+if said != [(ADDED, ["consistency", "helps", "reduces", "risk", "typos"])]:
+    failed += 1
+    print("FAIL a benefit of the model's own", said)
+said = beyond(
+    "Can I use an Enum for tags?",
+    "",
+    "Yes, then related path operations always get the same tag.",
+    PART,
+)
+if said:
+    failed += 1
+    print("FAIL the documentation in other words", said)
+# What the question or the code of the answer says is from somewhere, and so is OpenTelemetry.
+said = beyond(
+    "How do I trace with OpenTelemetry?",
+    "",
+    "Wrap it with the telemetry middleware.\n\n```python\nmiddleware = wrap(app)\n```",
+    "# X\nNothing here.",
+)
+if said:
+    failed += 1
+    print("FAIL words of the question and of the code", said)
 print(len(CASES) - failed, "of", len(CASES), "examples as expected")
 sys.exit(1 if failed else 0)

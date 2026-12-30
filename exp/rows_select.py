@@ -1,9 +1,9 @@
 """Choose the training rows from what was written: python exp/rows_select.py OUT IN...
 
-A row is taken when exp/rows_rules.py finds nothing in its answer, its code runs, the model that
-wrote it finds it right in most of the ways it is asked and names a sentence of the documentation
-that it rests on, and neither the question nor the answer is close to one that judges the model
-or to a row taken before it.
+A row is taken when exp/rows_rules.py finds nothing in its answer, no sentence of it says what
+the documentation does not, its code runs, the model that wrote it finds it right in most of the
+ways it is asked and names a sentence of the documentation that it rests on, and neither the
+question nor the answer is close to one that judges the model or to a row taken before it.
 The rules are applied again here, so that a rule that was written after the rows counts too.
 """
 
@@ -14,7 +14,7 @@ from collections import Counter
 from functools import cache
 from pathlib import Path
 
-from rows_rules import UNPRINTABLE, flat, look_at, support, supported
+from rows_rules import UNPRINTABLE, beyond, flat, look_at, support, supported
 
 from fastapi_assistant.code_blocks import extract_code_blocks
 from fastapi_assistant.datasets_tools import content_words, jaccard, question, read_rows, shingles
@@ -29,6 +29,9 @@ SAME_CODE = 0.8  # several questions about one part of the documentation get its
 # and lets a few bad ones pass, so NEEDED of them have to find the answer right.
 TRUSTED: dict[str, dict[str, tuple[str, ...]]] = {"support": {}, "steps": {}, "faults": {}}
 NEEDED = 2
+# A sentence with so many words that neither the documentation, the question nor the code has
+# says something of the model's own: a reason or a benefit that the documentation does not give.
+BEYOND = 4
 # A question that comes with code speaks of it or of the one who wrote it.
 ABOUT_CODE = re.compile(r"\b(code|this|here|following|below|I|my|me)\b|\bI'", re.IGNORECASE)
 
@@ -104,6 +107,9 @@ def why_not(row: dict) -> str | None:
         return "wrong: " + wrong[0].split(":")[0][:70]
     if style:
         return "style: " + style[0].split(":")[0][:70]
+    said = beyond(row["question"], row["code"], row["answer"], row.get("text") or "")
+    if any(len(new) >= BEYOND for _, new in said):
+        return "a sentence says what the documentation does not"
     if reason := judged(row):
         return reason
     if not supported(row):

@@ -20,7 +20,16 @@ SOURCE = re.compile(
     r"|\baccording to the (?:documentation|docs)\b"
     r"|\bthe (?:documentation|docs) (?:says?|states?|mentions?|explains?|recommends?|suggests?)\b"
     r"|\bas (?:shown|described|mentioned|stated|explained|noted) in the (?:documentation|docs)\b"
-    r"|\b(?:the|this) (?:excerpt|passage)\b",
+    r"|\b(?:the|this) (?:excerpt|passage)\b"
+    r"|\b(?:command|example|code|snippet) from the (?:documentation|docs)\b"
+    r"|\b(?:documentation|docs) example\b"
+    r"|\bbased on the (?:documentation|docs)\b",
+    re.IGNORECASE,
+)
+# A guess. The documentation hedges too ("you will probably want"): its own words may stay.
+GUESS = re.compile(
+    r"\b(?:likely|probably|presumably|perhaps|maybe|possibly|supposedly|apparently|it seems"
+    r"|seems to be|appears to be|not sure|I (?:think|believe|guess|assume|suppose))\b",
     re.IGNORECASE,
 )
 # Sentences about the example, not about FastAPI: what it lacks, and what it is.
@@ -70,6 +79,50 @@ for _name, _distribution in (("jwt", "PyJWT"), ("pwdlib", "pwdlib")):
 
 
 LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+BLOCK = re.compile(r"```.*?```", re.DOTALL)
+LETTERS = re.compile(r"[A-Za-z]+")
+PIECE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")  # OpenTelemetry is open and telemetry
+STEM = 5  # two words that begin with the same five letters are taken for one
+# Words that an answer may use wherever it likes: those of plain English, and those of the trade,
+# which any part of the documentation could have used.
+PLAIN = frozenset(
+    """
+    a an the and or but if then else when while of to in on at by for with without from into onto
+    over under as is are was were be been being am do does did done have has had having will would
+    can could should may might must shall not no nor so than that this these those there here it
+    its they them their you your yours we our me my which who whom whose what where why how all
+    any both each few more most other others some such only own same too very just also about
+    above after again against before below between during further once out up down off through
+    until because since although though however therefore thus hence instead rather still yet
+    even ever never always often one two three first second third next last new many much like
+    via per etc yes respectively whereas itself themselves yourself every across along among
+    whether either neither another already usually typically generally especially particularly
+    specifically simply directly automatically correctly properly explicitly within inside
+    outside available additional different certain specific various several multiple single
+    entire whole actual current given particular necessary possible able
+
+    use uses used using make makes made making need needs needed want wants get gets got give
+    gives take takes let lets see show shows shown showing work works working way ways thing
+    things case cases time times part parts kind example examples following follows follow code
+    snippet line lines run runs running start starts started provide provides provided providing
+    allow allows allowed allowing ensure ensures ensured ensuring require requires required
+    requiring contain contains containing mean means meaning return returns returned returning
+    declare declares declared declaring define defines defined defining import imports imported
+    importing call calls called calling pass passes passed passing set sets setting create
+    creates created creating add adds added adding include includes included including specify
+    specifies specified specifying handle handles handled handling send sends sent sending
+    receive receives received receiving access accesses accessed accessing
+
+    endpoint endpoints route routes router handler handlers client clients server servers request
+    requests response responses function functions parameter parameters argument arguments value
+    values type types class classes model models method methods object objects instance instances
+    application applications app apps default defaults error errors exception exceptions data
+    file files string strings list lists dict dictionary header headers cookie cookies query path
+    paths body bodies json url urls status http https api apis fastapi pydantic starlette python
+    decorator decorators dependency dependencies annotated field fields name names named key keys
+    item items user users result results output outputs input inputs
+    """.split()
+)
 MIN_SUPPORT = 15  # characters without blanks; "none" and a word or two support nothing
 
 
@@ -110,6 +163,29 @@ def support(row: dict) -> str:
 def supported(row: dict) -> bool:
     """Whether the documentation of the row has the sentence that the answer rests on."""
     return _has(row["text"], support(row))
+
+
+def _pieces(text: str) -> list[str]:
+    return [piece.lower() for word in LETTERS.findall(text) for piece in PIECE.findall(word)]
+
+
+def beyond(question: str, given: str, answer: str, text: str) -> list[tuple[str, list[str]]]:
+    """Sentences of the answer with words that it has from nowhere, each with those words.
+
+    A word is from somewhere when the documentation that the answer was written from, the
+    question, its code or the code of the answer has a word that begins as it does. A reason or a
+    benefit that the model adds of its own brings several words from nowhere at once: "helps
+    ensure consistency and reduces the risk of typos".
+    """
+    sources = (text, question, given, "\n".join(BLOCK.findall(answer)))
+    known = {piece[:STEM] for source in sources for piece in _pieces(source)}
+    found = []
+    for sentence in re.split(r"(?<=[.!?:])\s+|\n{2,}", BLOCK.sub("\n\n", answer)):
+        words = _pieces(re.sub(r"`[^`]*`", " ", sentence))
+        new = {w for w in words if len(w) > 2 and w not in PLAIN and w[:STEM] not in known}
+        if new:
+            found.append((" ".join(sentence.split()), sorted(new)))
+    return found
 
 
 def _names(tree: ast.Module) -> tuple[list[str], list[str]]:
@@ -160,6 +236,27 @@ def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[tuple[
         *zip(positional, defaults, strict=True),
         *zip(spec.kwonlyargs, spec.kw_defaults, strict=True),
     ]
+
+
+def _idle(tree: ast.Module) -> set[str]:
+    """Apps and routers that the code makes without arguments and then leaves alone."""
+    nodes = list(ast.walk(tree))
+    made = {
+        target.id
+        for node in nodes
+        if isinstance(node, ast.Assign)
+        and _calls(node.value, {"FastAPI", "APIRouter"})
+        and not node.value.args
+        and not node.value.keywords
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    read = {n.id for n in nodes if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+    # uvicorn.run("main:app") names it in a string
+    said = " ".join(
+        n.value for n in nodes if isinstance(n, ast.Constant) and isinstance(n.value, str)
+    )
+    return {name for name in made - read if not re.search(rf"\b{name}\b", said)}
 
 
 def tags(answer: str) -> list[str]:
@@ -343,13 +440,18 @@ def look_at(
         wrong.append("it has characters that cannot be shown")
     if RECORDING.search(answer):
         wrong.append("it has the markup of a terminal recording (<font ...>): write only the text")
-    prose = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
+    prose = BLOCK.sub("", answer)
     if len(prose.strip()) < MIN_WORDS:
         wrong.append(
             "it explains nothing: begin with one or two sentences that answer the question"
         )
     if SOURCE.search(prose):
         style.append("it mentions the documentation, which the reader does not see")
+    guessed = {found.group(0).casefold() for found in GUESS.finditer(prose)}
+    if guessed := sorted(word for word in guessed if word not in (text or "").casefold()):
+        wrong.append(
+            f"it guesses ({', '.join(guessed)}): say only what the documentation says, as a fact"
+        )
     if LEFT_OUT.search(prose):
         style.append("it says what the example leaves out: say only what matters about FastAPI")
     if AGAIN.search(prose):
@@ -418,6 +520,11 @@ def look_at(
     if blocks and (not shown or (len(shown) == 1 and _bare_app(shown[0]))):
         style.append(
             "the code shows nothing of what the answer says: leave it out or show it in the code"
+        )
+    elif idle := sorted(_idle(tree) - _idle(asked)):
+        style.append(
+            f"the code makes {' and '.join(idle)} and nothing uses it: show what the answer says "
+            "in a path operation of it, or leave it out"
         )
     if len(blocks) > 1:
         style.append("it has more than one block of Python code")

@@ -6,11 +6,13 @@ on:
     branches: [exp/retrieval]
 permissions:
   contents: read
+  actions: read
 concurrency:
   group: retrieval-experiment
   cancel-in-progress: true
 env:
-  ROWS_ARGS: "--sections 10 --topics 4 --hours 0.5"
+  ROWS_ARGS: "--sections 16 --topics 8 --hours 0.6"
+  EARLIER_RUN: "52667772681"
 jobs:
   dry-run:
     runs-on: ubuntu-24.04
@@ -92,3 +94,36 @@ jobs:
           name: written
           path: written
           retention-days: 30
+
+  run-code:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          pins=()
+          for name in fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
+          done
+          pip install -q -e . "${pins[@]}"
+      - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: written
+          path: written
+          run-id: ${{ env.EARLIER_RUN }}
+          github-token: ${{ github.token }}
+      - run: python exp/rows_run.py written/written.jsonl /tmp/ran.jsonl 0/1
+      - run: python exp/rows_select.py /tmp/rows.jsonl /tmp/ran.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ran
+          path: |
+            /tmp/ran.jsonl
+            /tmp/rows.jsonl

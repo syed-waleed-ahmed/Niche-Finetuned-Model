@@ -19,8 +19,12 @@ OLD = {
     r"@(?:root_)?validator\(": "validator is Pydantic 1: use field_validator or model_validator",
     r"\b(?:Query|Path|Header|Cookie|Body)\([^)]*\bregex=": "regex= is gone: use pattern=",
     r"\butcnow\(": "utcnow() is deprecated: use now(timezone.utc)",
+    r"from typing import [^\n]*\b(?:list|dict|set|tuple)\b": "list and dict need no import",
 }
 OLD_STYLE = {
+    # What the documentation of FastAPI uses today.
+    r"\bpasslib\b": "passlib is not maintained: use pwdlib",
+    r"\bfrom jose\b": "use PyJWT (import jwt), not python-jose",
     r"from typing import [^\n]*\b(?:Optional|Union|List|Dict|Tuple|Set)\b": (
         "write `str | None` and `list[str]`, not Optional, Union, List or Dict"
     ),

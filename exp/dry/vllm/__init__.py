@@ -28,8 +28,8 @@ class LLM:
             ]})  # fmt: skip
         elif "topics" in form:
             text = json.dumps({"topics": [f"topic {next(_n)}" for _ in range(5)]})
-        elif "check" in form:
-            text = json.dumps({"check": "Nothing.", "correct": next(_n) % 3 > 0})
+        elif "mistake" in form:
+            text = json.dumps({"mistake": "none", "correct": next(_n) % 3 > 0})
         elif next(_n) % 9 == 0:
             text = "NO ANSWER"
         else:

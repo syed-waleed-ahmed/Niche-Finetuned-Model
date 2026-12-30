@@ -21,7 +21,7 @@ from vllm.sampling_params import StructuredOutputsParams
 
 MODEL = "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ"
 REVISION = "1ed0a6145da0ce550c628e8e8b678f51e695995d"
-AT_ONCE = 12  # documentation parts in one round; their prompts share the documentation
+AT_ONCE = 24  # documentation parts in one round; their prompts share the documentation
 PER_SECTION = 4
 PER_TOPIC = 4
 NO_ANSWER = "NO ANSWER"
@@ -31,10 +31,12 @@ Write {n} different questions that developers would ask an expert for FastAPI{ab
 
 - Each question is about one concrete thing and has one or two sentences: how to do something, \
 why something happens, what the difference between two things is, what an error means.
+- A few sentences and one short example must be enough to answer it. Do not ask for best \
+practices in general or for a complete system.
 - Write them the way people ask, each in another way. Do not start two of them with the same words.
 - Each question must be clear on its own. The reader sees no documentation, so do not mention \
 it, and do not say "this example" or "the code above".
-- Exactly one of them comes with code: 5 to 20 lines of Python that the developer wrote, with a \
+- Exactly one of them comes with code: 5 to 20 lines of Python with FastAPI that the developer wrote, with a \
 mistake in it or with something missing that the answer is about. Put the code into "code" and \
 ask about it in "question". Do not mark the mistake with a comment. For all others "code" is empty.
 - If there is not enough to ask about, write fewer."""
@@ -46,13 +48,14 @@ Question of a developer:
 
 Answer it.
 
-- Begin with one or two sentences that answer the question directly.
-- If code helps, give one complete example in one ```python block. It must run as it is: import \
-every name it uses, define everything it needs, and leave nothing out. Keep it as short as \
-possible and do not start a server in it.
-- After the code write at most two short sentences about what matters most, or nothing.
-- No headings, no lists, no greeting, at most 200 words with the code. The reader does not see the \
-documentation, so do not mention it.
+- Begin with one or two sentences that answer the question directly. Do not repeat the question.
+- If code helps, give one complete example in one ```python block, at most 30 lines. It must run \
+as it is: import every name it uses and define everything it needs. Leave out every route, field \
+and comment that the answer does not need, and do not start a server in it.
+- After the code write one or two short sentences only about something important that the code \
+does not show. Do not describe the code. Often nothing is needed there.
+- No headings, no lists, no greeting, at most 1200 characters with the code. The reader does not \
+see the documentation, so do not mention it.
 - The versions are FastAPI {version}, Pydantic 2 and Python 3.11. Declare parameters and \
 dependencies with Annotated, write `str | None`, use lifespan instead of on_event, model_dump, \
 ConfigDict and field_validator.
@@ -77,10 +80,13 @@ Somebody answered:
 {answer}
 </answer>
 
-Check this answer strictly, for FastAPI {version}. Is every sentence true? Does the code do what \
-the question asks, and does it work without a change? Does the answer say what the developer \
-wants to know? First write down in "check" in one or two sentences what is wrong, or that \
-nothing is wrong. Then say in "correct" whether the answer can be published as it is."""
+Does this answer have a mistake that would mislead the developer, for FastAPI {version}? That \
+is a sentence that is not true, code that does something else than what the question asks for, \
+or an answer to another question. A program has already checked that the code is valid and that \
+its imports and names exist, so do not doubt these. It is no mistake if more could be said, if \
+the code is written in another way than in the documentation, or if the wording could be better. \
+Write the mistake into "mistake" in one sentence, or "none". Then say in "correct" whether the \
+answer is right."""
 
 
 def asks_for(**properties: dict) -> StructuredOutputsParams:
@@ -107,7 +113,7 @@ QUESTION_FORM = asks_for(
     }
 )
 TOPIC_FORM = asks_for(topics={"type": "array", "items": TEXT})
-JUDGE_FORM = asks_for(check=TEXT, correct={"type": "boolean"})
+JUDGE_FORM = asks_for(mistake=TEXT, correct={"type": "boolean"})
 
 
 class Helper:
@@ -137,8 +143,9 @@ class Writer:
             dtype="float16",  # a T4 has no bfloat16
             tensor_parallel_size=2,
             max_model_len=4096,
-            max_num_seqs=16,
-            gpu_memory_utilization=0.93,
+            max_num_seqs=32,
+            max_num_batched_tokens=2048,  # less memory for a step, more for the conversations
+            gpu_memory_utilization=0.95,
             enforce_eager=True,
             enable_prefix_caching=True,
             seed=7,
@@ -230,7 +237,7 @@ def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -
         id(row): documentation(row["text"]) + ANSWER.format(question=with_code(row), version=version)
         for row in rows
     }
-    answers = writer.ask([[first[id(row)]] for row in rows], temperature=0.2, top_p=0.9, max_tokens=700)
+    answers = writer.ask([[first[id(row)]] for row in rows], temperature=0.2, top_p=0.9, max_tokens=600)
     for row, (text, complete) in zip(rows, answers, strict=True):
         row.update(answer=text, complete=complete, repaired=False)
     declined = [row for row in rows if NO_ANSWER in row["answer"]]
@@ -244,7 +251,7 @@ def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -
         for row in faulty
     ]  # fmt: skip
     for row, (text, complete) in zip(
-        faulty, writer.ask(again, temperature=0.2, top_p=0.9, max_tokens=700), strict=True
+        faulty, writer.ask(again, temperature=0.2, top_p=0.9, max_tokens=600), strict=True
     ):
         before = {k: row[k] for k in ("answer", "complete", "wrong", "style")}
         row.update(answer=text, complete=complete, repaired=True)

@@ -29,7 +29,7 @@ SOURCE = re.compile(
 # A guess. The documentation hedges too ("you will probably want"): its own words may stay.
 GUESS = re.compile(
     r"\b(?:likely|probably|presumably|perhaps|maybe|possibly|supposedly|apparently|it seems"
-    r"|seems to be|appears to be|not sure|I (?:think|believe|guess|assume|suppose))\b",
+    r"|seems to be|appears to be|I (?:think|believe|guess|assume|suppose))\b",
     re.IGNORECASE,
 )
 # Sentences about the example, not about FastAPI: what it lacks, and what it is.

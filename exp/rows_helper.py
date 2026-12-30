@@ -8,6 +8,7 @@ import ast
 import json
 import re
 import sys
+import tempfile
 import traceback
 from collections import defaultdict
 from pathlib import Path
@@ -40,7 +41,7 @@ IMPORT = re.compile(
 )
 
 version = installed_fastapi_ref()
-repo = download_fastapi_repo(version, Path("/kaggle/tmp/docs"))
+repo = download_fastapi_repo(version, Path(tempfile.gettempdir()) / "fastapi-docs")
 # Cut as in the search index, so that a number means the same passage there.
 chunks = chunk_pages(load_doc_pages(repo))
 held_out = [

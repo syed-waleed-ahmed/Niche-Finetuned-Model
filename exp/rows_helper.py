@@ -137,7 +137,9 @@ def check(answers: list[dict]) -> list[dict]:
     results = []
     for item in answers:
         try:
-            wrong, style = look_at(item["code"], item["answer"], item["packages"], item["text"])
+            wrong, style = look_at(
+                item["code"], item["answer"], item["packages"], item["text"], item.get("question")
+            )
         except Exception as exc:  # a run of hours must not end here
             print("check failed:", repr(exc), file=sys.stderr, flush=True)
             wrong, style = ["the code could not be checked: write it more simply"], []

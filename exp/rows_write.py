@@ -344,7 +344,8 @@ def one_round(
     rows = [row for row, reason in zip(rows, reasons, strict=True) if not reason]
 
     def look(some: list[dict]) -> None:
-        data = [{k: row[k] for k in ("code", "answer", "packages", "text")} for row in some]
+        keys = ("question", "code", "answer", "packages", "text")
+        data = [{k: row[k] for k in keys} for row in some]
         for row, result in zip(some, helper("check", data), strict=True):
             row.update(result)
             if not row["complete"]:

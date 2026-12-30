@@ -83,6 +83,9 @@ BLOCK = re.compile(r"```.*?```", re.DOTALL)
 LETTERS = re.compile(r"[A-Za-z]+")
 PIECE = re.compile(r"[A-Z]?[a-z]+|[A-Z]+(?![a-z])")  # OpenTelemetry is open and telemetry
 STEM = 5  # two words that begin with the same five letters are taken for one
+# A sentence with so many words from nowhere says something of the model's own. With fewer it
+# can be the documentation in other words.
+BEYOND = 4
 # Words that an answer may use wherever it likes: those of plain English, and those of the trade,
 # which any part of the documentation could have used.
 PLAIN = frozenset(
@@ -420,13 +423,18 @@ def ways(tree: ast.Module) -> tuple[list[str], list[str]]:
 
 
 def look_at(
-    given: str, answer: str, packages: list[str] | None = None, text: str | None = None
+    given: str,
+    answer: str,
+    packages: list[str] | None = None,
+    text: str | None = None,
+    question: str | None = None,
 ) -> tuple[list[str], list[str]]:
     """What is wrong with the answer, and what is only not as it should look.
 
     ``given`` is the code that came with the question, ``packages`` what the examples import on
-    the page of the documentation that the answer was written from, and ``text`` the part of
-    that page.
+    the page of the documentation that the answer was written from, ``text`` the part of that
+    page, and ``question`` what was asked. Without the last two, nothing is said about
+    sentences that go beyond the documentation.
     """
     wrong: list[str] = []
     style: list[str] = []
@@ -452,6 +460,13 @@ def look_at(
         wrong.append(
             f"it guesses ({', '.join(guessed)}): say only what the documentation says, as a fact"
         )
+    if question is not None and text is not None:
+        said = beyond(question, given, answer, text)
+        if more := [sentence for sentence, new in said if len(new) >= BEYOND]:
+            style.append(
+                "a sentence says what the documentation does not: leave it out, or say only what "
+                f'the documentation says. The sentence: "{more[0]}"'
+            )
     if LEFT_OUT.search(prose):
         style.append("it says what the example leaves out: say only what matters about FastAPI")
     if AGAIN.search(prose):

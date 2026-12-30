@@ -154,5 +154,15 @@ said = beyond(
 if said:
     failed += 1
     print("FAIL words of the question and of the code", said)
+# With the question, the rules say so. Three such words can be the documentation in others.
+found = look_at("", f"Yes, an Enum does it. {ADDED}", None, PART, "Can I use an Enum for tags?")[1]
+if not any("a sentence says what the documentation does not" in f and ADDED in f for f in found):
+    failed += 1
+    print("FAIL the rules on a benefit of the model's own", found)
+fewer = "Yes, an Enum does it. Using it for tags reduces the risk of typos."
+found = look_at("", fewer, None, PART, "Can I use an Enum for tags?")[1]
+if any("a sentence says" in f for f in found):
+    failed += 1
+    print("FAIL the rules on three words from nowhere", found)
 print(len(CASES) - failed, "of", len(CASES), "examples as expected")
 sys.exit(1 if failed else 0)

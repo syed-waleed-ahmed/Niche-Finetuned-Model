@@ -7,7 +7,7 @@ parsed and never run.
 
 import sys
 
-from rows_rules import look_at, tags
+from rows_rules import look_at, support, supported, tags
 
 LEAD = "You can do it like this, and it works in every version that matters here.\n\n"
 
@@ -97,5 +97,22 @@ blocks = tags("a\n```python\nx\n```\n```\ny\n```\n````toml\n```\n````")
 if blocks != ["python", "", "toml"]:
     failed += 1
     print("FAIL tags", blocks)
+# The sentence that an answer rests on: of the two that the model may name, the first that is there.
+SAID = "Then **FastAPI** calls the dependency for each request."
+row = {
+    "text": f"Use `Depends` to declare it.\n\n{SAID}",
+    "verdicts": {"support": {"support": "none"}, "steps": {"support": SAID.replace("*", "")}},
+}
+if not supported(row) or support(row) != SAID.replace("*", ""):
+    failed += 1
+    print("FAIL the sentence of the second way", support(row))
+row["verdicts"]["support"]["support"] = "Use `Depends` to declare it."
+if support(row) != "Use `Depends` to declare it.":
+    failed += 1
+    print("FAIL the sentence of the first way", support(row))
+row["verdicts"] = {"support": {"support": "FastAPI always calls it twice for each request."}}
+if supported(row):
+    failed += 1
+    print("FAIL a sentence that is not there")
 print(len(CASES) - failed, "of", len(CASES), "examples as expected")
 sys.exit(1 if failed else 0)

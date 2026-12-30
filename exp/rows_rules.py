@@ -79,20 +79,13 @@ def flat(text: str) -> str:
     return re.sub(r"[`*\s]", "", text).casefold()
 
 
-def support(row: dict) -> str:
-    """The sentence of the documentation that the answer rests on, as the model named it."""
-    verdict = (row.get("verdicts") or {}).get("support") or row.get("verdict") or {}
-    return verdict.get("support") or ""
-
-
-def supported(row: dict) -> bool:
-    """Whether the documentation of the row has that sentence.
+def _has(text: str, quote: str) -> bool:
+    """Whether the documentation has that sentence.
 
     The model may name a sentence and a line of code. Then each of them must be there. A line
     such as ``app = FastAPI()`` is in every part and supports nothing: four words are the least.
     """
-    quote = support(row)
-    text = flat(row["text"])
+    text = flat(text)
     lines = [flat(line).strip(".:,;") for line in quote.splitlines() if not FENCE.match(line)]
     lines = [line for line in lines if line]
     return (
@@ -100,6 +93,23 @@ def supported(row: dict) -> bool:
         and sum(map(len, lines)) >= MIN_SUPPORT
         and all(line in text for line in lines)
     )
+
+
+def support(row: dict) -> str:
+    """The sentence of the documentation that the answer rests on, as the model named it.
+
+    Asked in two ways, the model may have named two: the first that the documentation has counts.
+    """
+    verdicts = row.get("verdicts") or {"support": row.get("verdict")}
+    named = [
+        quote for way in ("support", "steps") if (quote := (verdicts.get(way) or {}).get("support"))
+    ]
+    return next((quote for quote in named if _has(row["text"], quote)), named[0] if named else "")
+
+
+def supported(row: dict) -> bool:
+    """Whether the documentation of the row has the sentence that the answer rests on."""
+    return _has(row["text"], support(row))
 
 
 def _names(tree: ast.Module) -> tuple[list[str], list[str]]:

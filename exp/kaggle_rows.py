@@ -32,6 +32,9 @@ os.chdir(SRC)
 lock = Path("requirements/serve.txt").read_text(encoding="utf-8")
 names = "fastapi|starlette|pydantic|pydantic-settings|httpx|uvicorn"
 pins = re.findall(rf"^(?:{names})==[0-9A-Za-z.+!]+", lock, re.MULTILINE)
+# Not to run anything with them: exp/rows_rules.py looks up the names that an answer uses.
+sandbox = Path("eval/sandbox/requirements.txt").read_text(encoding="utf-8")
+pins += re.findall(r"^(?:pyjwt|pwdlib)==[0-9A-Za-z.+!]+", sandbox, re.MULTILINE)
 sh(sys.executable, "-m", "pip", "install", "--quiet", "-e", ".", *pins, "pyflakes", "uv")
 
 python = str(TMP / "vllm" / "bin" / "python")

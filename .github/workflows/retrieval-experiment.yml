@@ -1,5 +1,6 @@
-# Only on the experiment branch: Qwen2.5-Coder-32B writes training rows on Kaggle. Nothing is
-# trained, published or proposed as a pull request.
+# Only on the experiment branch: Qwen2.5-Coder-32B writes training rows on Kaggle, in two parts
+# at the same time. CI runs their code in closed containers, chooses the rows and builds the
+# training file from them. Nothing is trained, published or proposed as a pull request.
 name: Write training rows
 on:
   push:
@@ -11,12 +12,17 @@ concurrency:
   group: retrieval-experiment
   cancel-in-progress: true
 env:
-  ROWS_ARGS: "--sections 16 --topics 8 --hours 0.6"
-  EARLIER_RUN: "52667772681"
+  ROWS_ARGS: "--hours 4.0"
+  # A run of this workflow whose written rows are taken again. Empty: write them now on Kaggle.
+  WRITTEN_RUN: "52671742635"
+  RAG_INDEX_DIR: /tmp/rag/index
+  EMBEDDING_CACHE_DIR: /tmp/rag/model
 jobs:
   dry-run:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      written-run: ${{ env.WRITTEN_RUN }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -30,22 +36,31 @@ jobs:
           for name in fastapi starlette pydantic pydantic-settings httpx uvicorn; do
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
           done
+          for name in pyjwt pwdlib; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" eval/sandbox/requirements.txt)")
+          done
           pip install -q -e . "${pins[@]}" pyflakes
           sudo mkdir -p /kaggle && sudo chown "$USER" /kaggle
-      - run: python exp/rows_write.py /tmp/written.jsonl --sections 10 --topics 4
+      - run: python exp/rows_write.py /tmp/written.jsonl --sections 30 --part 1/2
         env:
           HELPER_PYTHON: python
           PYTHONPATH: exp/dry
-      - run: head -3 /tmp/written.jsonl; wc -l /tmp/written.jsonl
+      - run: python exp/rows_select.py /tmp/rows.jsonl /tmp/written.jsonl
 
   write:
     needs: dry-run
+    if: ${{ needs.dry-run.outputs.written-run == '' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 355
+    timeout-minutes: 330
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1]
     env:
       KAGGLE_USERNAME: ${{ vars.KAGGLE_USERNAME || secrets.KAGGLE_USERNAME }}
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
+      KERNEL: fastapi-assistant-rows-${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -58,26 +73,28 @@ jobs:
         env:
           CONFIG: >-
             {"repo": "${{ github.server_url }}/${{ github.repository }}.git", "ref": "${{ github.sha }}"}
+          PART: ${{ matrix.part }}/2
         run: |
           mkdir -p build
           python - <<'PY'
           import json, os
           from pathlib import Path
-          config = {**json.loads(os.environ["CONFIG"]), "args": os.environ["ROWS_ARGS"]}
+          args = f"{os.environ['ROWS_ARGS']} --part {os.environ['PART']}"
+          config = {**json.loads(os.environ["CONFIG"]), "args": args}
           marker = "# __CONFIG_OVERRIDES__\n"
           source = Path("exp/kaggle_rows.py").read_text(encoding="utf-8")
           assert source.count(marker) == 1
           Path("build/kaggle_rows.py").write_text(source.replace(marker, f"CONFIG.update({json.dumps(config)})\n"), encoding="utf-8")
           meta = json.loads(Path("kaggle/kernel-metadata.json").read_text(encoding="utf-8"))
-          meta.update(id=f"{os.environ['KAGGLE_USERNAME']}/fastapi-assistant-rows", title="fastapi-assistant-rows", code_file="kaggle_rows.py", machine_shape="NvidiaTeslaT4")
+          name = os.environ["KERNEL"]
+          meta.update(id=f"{os.environ['KAGGLE_USERNAME']}/{name}", title=name, code_file="kaggle_rows.py", machine_shape="NvidiaTeslaT4")
           Path("build/kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
           PY
       - run: kaggle kernels push -p build --accelerator NvidiaTeslaT4
       - name: Wait for the kernel
         run: |
-          kernel="$KAGGLE_USERNAME/fastapi-assistant-rows"
-          for i in $(seq 1 340); do
-            status=$(kaggle kernels status "$kernel" 2>&1 || true)
+          for i in $(seq 1 300); do
+            status=$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL" 2>&1 || true)
             echo "$(date -u +%H:%M) $status"
             case "$status" in
               *COMPLETE*|*complete*) exit 0 ;;
@@ -87,17 +104,23 @@ jobs:
           done
           exit 1
       - if: always()
-        run: kaggle kernels output "$KAGGLE_USERNAME/fastapi-assistant-rows" -p written || true
+        run: kaggle kernels output "$KAGGLE_USERNAME/$KERNEL" -p written || true
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:
-          name: written
+          name: written-${{ matrix.part }}
           path: written
           retention-days: 30
 
   run-code:
+    needs: [dry-run, write]
+    if: ${{ !cancelled() && needs.dry-run.result == 'success' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0, 1, 2, 3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -115,15 +138,59 @@ jobs:
       - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: written
+          pattern: written*
           path: written
-          run-id: ${{ env.EARLIER_RUN }}
+          run-id: ${{ needs.dry-run.outputs.written-run || github.run_id }}
           github-token: ${{ github.token }}
-      - run: python exp/rows_run.py written/written.jsonl /tmp/ran.jsonl 0/1
-      - run: python exp/rows_select.py /tmp/rows.jsonl /tmp/ran.jsonl
+      - run: |
+          find written -name written.jsonl | sort | xargs cat > /tmp/written.jsonl
+          wc -l /tmp/written.jsonl
+          python exp/rows_run.py /tmp/written.jsonl /tmp/ran-${{ matrix.part }}.jsonl ${{ matrix.part }}/4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ran
-          path: |
-            /tmp/ran.jsonl
-            /tmp/rows.jsonl
+          name: ran-${{ matrix.part }}
+          path: /tmp/ran-${{ matrix.part }}.jsonl
+          retention-days: 30
+
+  select:
+    needs: run-code
+    if: ${{ !cancelled() && needs.run-code.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: |
+          pins=()
+          for name in fastembed onnxruntime fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
+          done
+          for name in pyjwt pwdlib; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" eval/sandbox/requirements.txt)")
+          done
+          pip install -q -e ".[rag]" "${pins[@]}" pyflakes transformers jinja2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: ran-*
+          merge-multiple: true
+          path: ran
+      - run: python exp/rows_select.py /tmp/rows.jsonl ran/ran-*.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rows
+          path: /tmp/rows.jsonl
+          retention-days: 30
+      - run: fastapi-assistant rag build --target local --workdir /tmp/docs
+      - run: python exp/rows_final.py /tmp/rows.jsonl /tmp/train.jsonl
+      - run: fastapi-assistant data validate --train /tmp/train.jsonl
+      - run: python exp/lengths.py /tmp/train.jsonl data/fastapi_qa_train.jsonl
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: train
+          path: /tmp/train.jsonl
+          retention-days: 30

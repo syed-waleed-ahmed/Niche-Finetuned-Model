@@ -26,8 +26,6 @@ class LLM:
             text = json.dumps({"questions": [
                 {"question": f"alpha{next(_n)} beta{next(_n)}?", "code": code} for code in ("", "x = 1")
             ]})  # fmt: skip
-        elif "topics" in form:
-            text = json.dumps({"topics": [f"topic {next(_n)}" for _ in range(5)]})
         elif "mistake" in form:
             text = json.dumps({"mistake": "none", "correct": next(_n) % 3 > 0})
         elif next(_n) % 9 == 0:

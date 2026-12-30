@@ -1,12 +1,12 @@
 """Qwen2.5-Coder-32B-Instruct (Apache-2.0) writes questions and answers about FastAPI.
 
-    python exp/rows_write.py OUT [--sections N] [--topics N] [--hours H]
+    python exp/rows_write.py OUT [--sections N] [--hours H] [--part I/N]
 
 Every word of a row comes from this model. It sees the documentation (MIT) of the FastAPI
-version that the project uses, and no row of the project. Each part of the documentation, and
-each topic that the model names itself, goes through the same steps: questions, answers, one
-repair of an answer in which exp/rows_rules.py finds something, and the model's own judgement.
-Everything is written down, also what was rejected.
+version that the project uses, and no row of the project. Each part of the documentation goes
+through the same steps: questions, answers, one repair of an answer in which exp/rows_rules.py
+finds something, and the model's own judgement. Everything is written down, also what was
+rejected, and with it the documentation that the model saw.
 """
 
 import argparse
@@ -15,6 +15,7 @@ import os
 import random
 import subprocess
 import time
+import traceback
 
 from vllm import LLM, SamplingParams
 from vllm.sampling_params import StructuredOutputsParams
@@ -22,13 +23,15 @@ from vllm.sampling_params import StructuredOutputsParams
 MODEL = "Qwen/Qwen2.5-Coder-32B-Instruct-AWQ"
 REVISION = "1ed0a6145da0ce550c628e8e8b678f51e695995d"
 AT_ONCE = 24  # documentation parts in one round; their prompts share the documentation
-PER_SECTION = 4
-PER_TOPIC = 4
+PER_SECTION = 3
+CODE_EVERY = 3  # of the parts that show code, this one in so many asks one question with code
 NO_ANSWER = "NO ANSWER"
 
 QUESTIONS = """\
-Write {n} different questions that developers would ask an expert for FastAPI{about}.
+Write {n} different questions that developers would ask an expert for FastAPI and that this \
+documentation answers.
 
+- Each question is about another point. Do not ask the same thing twice in other words.
 - Each question is about one concrete thing and has one or two sentences: how to do something, \
 why something happens, what the difference between two things is, what an error means.
 - A few sentences and one short example must be enough to answer it. Do not ask for best \
@@ -36,10 +39,14 @@ practices in general or for a complete system.
 - Write them the way people ask, each in another way. Do not start two of them with the same words.
 - Each question must be clear on its own. The reader sees no documentation, so do not mention \
 it, and do not say "this example" or "the code above".
-- Exactly one of them comes with code: 5 to 20 lines of Python with FastAPI that the developer wrote, with a \
-mistake in it or with something missing that the answer is about. Put the code into "code" and \
-ask about it in "question". Do not mark the mistake with a comment. For all others "code" is empty.
+- {code}
 - If there is not enough to ask about, write fewer."""
+WITH_CODE = """\
+Exactly one of them comes with code: 5 to 20 lines of Python with FastAPI that the developer \
+wrote, with a mistake in it or with something missing that this documentation explains. Put the \
+code into "code" and ask about it in "question". Say what happens only if you are certain that \
+this code does that. Do not mark the mistake with a comment. For all others "code" is empty."""
+WITHOUT_CODE = 'No question comes with code: "code" is empty in all of them.'
 
 ANSWER = """\
 Question of a developer:
@@ -52,8 +59,9 @@ Answer it.
 - If code helps, give one complete example in one ```python block, at most 30 lines. It must run \
 as it is: import every name it uses and define everything it needs. Leave out every route, field \
 and comment that the answer does not need, and do not start a server in it.
-- After the code write one or two short sentences only about something important that the code \
-does not show. Do not describe the code. Often nothing is needed there.
+- After the code, at most one or two short sentences with a fact that matters when using it. Do \
+not describe the code again, and do not say what the example leaves out. Often nothing is \
+needed there.
 - No headings, no lists, no greeting, at most 1200 characters with the code. The reader does not \
 see the documentation, so do not mention it.
 - The versions are FastAPI {version}, Pydantic 2 and Python 3.11. Declare parameters and \
@@ -81,8 +89,8 @@ Somebody answered:
 </answer>
 
 Does this answer have a mistake that would mislead the developer, for FastAPI {version}? That \
-is a sentence that is not true, code that does something else than what the question asks for, \
-or an answer to another question. A program has already checked that the code is valid and that \
+is a sentence that is not true, also if the question says the same, code that does something \
+else than what the question asks for, or an answer to another question. A program has already checked that the code is valid and that \
 its imports and names exist, so do not doubt these. It is no mistake if more could be said, if \
 the code is written in another way than in the documentation, or if the wording could be better. \
 Write the mistake into "mistake" in one sentence, or "none". Then say in "correct" whether the \
@@ -112,7 +120,6 @@ QUESTION_FORM = asks_for(
         },
     }
 )
-TOPIC_FORM = asks_for(topics={"type": "array", "items": TEXT})
 JUDGE_FORM = asks_for(mistake=TEXT, correct={"type": "boolean"})
 
 
@@ -182,7 +189,7 @@ class Writer:
 
 
 def documentation(text: str) -> str:
-    return f"<documentation>\n{text}\n</documentation>\n\n" if text else ""
+    return f"<documentation>\n{text}\n</documentation>\n\n"
 
 
 def with_code(item: dict) -> str:
@@ -190,57 +197,47 @@ def with_code(item: dict) -> str:
     return f"{item['question']}\n\n```python\n{code}\n```" if code else item["question"]
 
 
-def topics(writer: Writer, wanted: int) -> list[dict]:
-    prompt = (
-        "List 50 different things that developers need help with when they build, secure, test "
-        "and run web APIs with FastAPI. Name each in 3 to 12 words, and be specific. Take them "
-        "from the whole range, from the first steps to large applications, and also from the "
-        "libraries and tools that are used together with FastAPI."
-    )
-    lists = writer.ask_json([[prompt]] * 6, TOPIC_FORM, temperature=1.0, top_p=0.95, max_tokens=1500)
-    names = {name.strip().lower(): name.strip() for found in lists if found for name in found["topics"]}
-    print(len(names), "topics", flush=True)
-    chosen = random.Random(7).sample(sorted(names), min(wanted, len(names)))
-    return [{"topic": names[key], "text": "", "passages": []} for key in chosen]
-
-
 def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -> list[dict]:
-    prompts = []
-    for unit in units:
-        topic = unit.get("topic")
-        about = f' about this: "{topic}"' if topic else " and that this documentation answers"
-        n = PER_TOPIC if topic else PER_SECTION
-        prompts.append([documentation(unit["text"]) + QUESTIONS.format(n=n, about=about)])
+    prompts = [
+        [
+            documentation(unit["text"])
+            + QUESTIONS.format(n=PER_SECTION, code=WITH_CODE if unit["asks_code"] else WITHOUT_CODE)
+        ]
+        for unit in units
+    ]
     rows = []
+    unasked = 0
     found = writer.ask_json(prompts, QUESTION_FORM, temperature=0.8, top_p=0.95, max_tokens=1000)
     for unit, answer in zip(units, found, strict=True):
-        for item in (answer or {"questions": []})["questions"][:6]:
-            if item["question"].strip():
-                rows.append({**item, "url": unit.get("url"), "topic": unit.get("topic"),
-                             "passages": unit["passages"], "text": unit["text"]})  # fmt: skip
+        for item in (answer or {"questions": []})["questions"][: PER_SECTION + 1]:
+            if not item["question"].strip():
+                continue
+            if item["code"].strip() and not unit["asks_code"]:
+                unasked += 1  # its question is about code that nobody should have written
+                continue
+            rows.append({**item, **{k: unit[k] for k in ("url", "passages", "packages", "text")}})
     kept = helper("new", [{k: r[k] for k in ("question", "code")} for r in rows])
     repeated = kept.count(False)
     rows = [row for row, is_new in zip(rows, kept, strict=True) if is_new]
-    # Nothing was given for a topic: search for every question, as the service does.
-    alone = [row for row in rows if row["topic"]]
-    for row, result in zip(alone, helper("search", [r["question"] for r in alone]), strict=True):
-        row.update(result)
 
     def look(some: list[dict]) -> None:
-        data = [{k: row[k] for k in ("question", "code", "answer")} for row in some]
+        data = [{k: row[k] for k in ("code", "answer", "packages")} for row in some]
         for row, result in zip(some, helper("check", data), strict=True):
             row.update(result)
             if not row["complete"]:
                 row["wrong"].append("it is too long and was cut off")
 
     first = {
-        id(row): documentation(row["text"]) + ANSWER.format(question=with_code(row), version=version)
+        id(row): documentation(row["text"])
+        + ANSWER.format(question=with_code(row), version=version)
         for row in rows
     }
-    answers = writer.ask([[first[id(row)]] for row in rows], temperature=0.2, top_p=0.9, max_tokens=600)
+    answers = writer.ask(
+        [[first[id(row)]] for row in rows], temperature=0.2, top_p=0.9, max_tokens=600
+    )
     for row, (text, complete) in zip(rows, answers, strict=True):
         row.update(answer=text, complete=complete, repaired=False)
-    declined = [row for row in rows if NO_ANSWER in row["answer"]]
+    declined = sum(NO_ANSWER in row["answer"] for row in rows)
     rows = [row for row in rows if NO_ANSWER not in row["answer"]]
     look(rows)
 
@@ -254,11 +251,16 @@ def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -
         faulty, writer.ask(again, temperature=0.2, top_p=0.9, max_tokens=600), strict=True
     ):
         before = {k: row[k] for k in ("answer", "complete", "wrong", "style")}
-        row.update(answer=text, complete=complete, repaired=True)
+        row.update(answer=text, complete=complete)
         look([row])
+        after = {k: row[k] for k in before}
         # A repair that makes it worse is none.
-        if (len(row["wrong"]), len(row["style"])) > (len(before["wrong"]), len(before["style"])):
-            row.update(before)
+        worse = [len(after[k]) for k in ("wrong", "style")] > [
+            len(before[k]) for k in ("wrong", "style")
+        ]
+        row.update(before if worse else after, repaired=not worse, other=after if worse else before)
+    declined += sum(NO_ANSWER in row["answer"] for row in rows)
+    rows = [row for row in rows if NO_ANSWER not in row["answer"]]
 
     good = [row for row in rows if not row["wrong"]]
     judged = writer.ask_json(
@@ -271,8 +273,9 @@ def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -
         row["verdict"] = verdict
     fine = sum(bool(r.get("verdict") and r["verdict"]["correct"]) for r in rows)
     print(
-        f"  {len(rows)} answers, {repeated} questions asked before, {len(declined)} without an "
-        f"answer, {len(faulty)} repaired, {len(rows) - len(good)} still wrong, {fine} fine",
+        f"  {len(rows)} answers, {unasked} questions with code that was not asked for, {repeated} "
+        f"asked before, {declined} without an answer, {len(faulty)} repaired, "
+        f"{len(rows) - len(good)} still wrong, {fine} fine",
         flush=True,
     )
     return rows
@@ -282,29 +285,39 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("out")
     parser.add_argument("--sections", type=int, default=10_000)
-    parser.add_argument("--topics", type=int, default=120)
-    parser.add_argument("--hours", type=float, default=4.5)
+    parser.add_argument("--hours", type=float, default=4.0)
+    parser.add_argument("--part", default="0/1", help="this run does part I of N")
     args = parser.parse_args()
     helper = Helper()
     version = helper("version")
-    rng = random.Random(7)
     units = helper("sections")
     print("FastAPI", version, "-", len(units), "parts of the documentation", flush=True)
-    rng.shuffle(units)
+    random.Random(7).shuffle(units)  # so that a run that is stopped has a part of everything
+    part, parts = map(int, args.part.split("/"))
+    units = units[part::parts][: args.sections]
+    shows_code = [unit for unit in units if "```python" in unit["text"].lower()]
+    for unit in units:
+        unit["asks_code"] = any(unit is other for other in shows_code[::CODE_EVERY])
     writer = Writer(version)
     start = time.monotonic()
-    units = units[: args.sections] + topics(writer, args.topics)
-    rng.shuffle(units)  # so that a run that is stopped has a part of everything
     longest = 0.0
+    failed = 0
     with open(args.out, "w", encoding="utf-8", newline="\n") as out:
         for at in range(0, len(units), AT_ONCE):
             began = time.monotonic()
             if began - start + longest > args.hours * 3600:
                 print("no time left for more", flush=True)
                 break
-            for row in one_round(writer, helper, version, units[at : at + AT_ONCE]):
-                row.pop("text")
-                out.write(json.dumps(row, ensure_ascii=False) + "\n")
+            try:
+                rows = one_round(writer, helper, version, units[at : at + AT_ONCE])
+            except Exception:
+                # One round is lost, not the hours before it. Three of them: something is broken.
+                traceback.print_exc()
+                failed += 1
+                if failed == 3:
+                    raise
+                continue
+            out.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in rows)
             out.flush()
             now = time.monotonic()
             longest = max(longest, now - began)

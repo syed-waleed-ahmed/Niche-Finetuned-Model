@@ -113,6 +113,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   one thread; its idle threads kept a core busy that llama.cpp needed.
 - The settings of the web UI say that the service can keep an answer in a cache for a day. They
   said that it keeps texts only with transcripts turned on.
+- Documents: the lists of the libraries that the API check covers also name pydantic-settings,
+  the model card gives the interval of keyword recall as `scripts/paired_bootstrap.py` computes
+  it (0.022 to 0.160), and the README says that two counts of declined questions are one lower
+  in some CI runs.
 
 ## [2.5.0] - 2026-12-28
 
@@ -143,10 +147,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - `docs/audit/2026-12-AUDIT.md`: what an audit of version 2.4.8 found, what was fixed and
   what is open. The roadmap follows from it.
 - `fastapi-assistant eval` reports `api_valid`: the share of answers with code that use only
-  FastAPI, Starlette, Pydantic, HTTPX and Uvicorn APIs that exist in the installed version. The
-  code is looked at, not run. The report lists what is wrong in each answer. For the deployed
-  model it is 0.8152 in the CI gate, 17 of 92 answers with a finding. The composite score and
-  the gate are unchanged.
+  FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn APIs that exist in the
+  installed version. The code is looked at, not run. The report lists what is wrong in each
+  answer. For the deployed model it is 0.8152 in the CI gate, 17 of 92 answers with a finding.
+  The composite score and the gate are unchanged.
 - The report also has `cut_off`, the share of answers that ran into the token limit.
 
 ### Changed

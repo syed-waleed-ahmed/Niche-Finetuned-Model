@@ -359,7 +359,7 @@ untuned Qwen2.5-Coder-1.5B-Instruct on the same 108 items, on the same Kaggle T4
 | Metric | Fine-tune | Base | Difference (95% interval) | Items better / worse |
 | --- | --- | --- | --- | --- |
 | `score` (composite) | 0.6716 | 0.5761 | +0.096 (0.051 to 0.141) | 81 / 27 |
-| `keyword_recall` | 0.7114 | 0.6219 | +0.090 (0.022 to 0.161) | 31 / 16 |
+| `keyword_recall` | 0.7114 | 0.6219 | +0.090 (0.022 to 0.160) | 31 / 16 |
 | `code_valid` | 0.8558 | 0.7788 | +0.077 (-0.019 to 0.173) | 17 / 9 |
 | `rouge_l` | 0.4548 | 0.3450 | +0.110 (0.091 to 0.129) | 94 / 14 |
 

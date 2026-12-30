@@ -12,9 +12,9 @@ concurrency:
   group: retrieval-experiment
   cancel-in-progress: true
 env:
-  ROWS_ARGS: "--hours 4.0"
+  ROWS_ARGS: "--sections 24 --hours 0.5"
   # A run of this workflow whose written rows are taken again. Empty: write them now on Kaggle.
-  WRITTEN_RUN: "52671742635"
+  WRITTEN_RUN: ""
   RAG_INDEX_DIR: /tmp/rag/index
   EMBEDDING_CACHE_DIR: /tmp/rag/model
 jobs:

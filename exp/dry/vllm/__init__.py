@@ -27,7 +27,8 @@ class LLM:
                 {"question": f"alpha{next(_n)} beta{next(_n)}?", "code": code} for code in ("", "x = 1")
             ]})  # fmt: skip
         elif "mistake" in form:
-            text = json.dumps({"mistake": "none", "correct": next(_n) % 3 > 0})
+            verdict = {"support": "none", "mistake": "none", "correct": next(_n) % 3 > 0}
+            text = json.dumps(verdict)
         elif next(_n) % 9 == 0:
             text = "NO ANSWER"
         else:

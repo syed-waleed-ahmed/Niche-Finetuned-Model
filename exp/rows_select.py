@@ -7,6 +7,7 @@ written after the rows counts too.
 """
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,6 +22,7 @@ HELD_OUT = 0.6
 SAME_QUESTION = 0.7  # as while writing; runs at the same time do not see each other's questions
 SAME_ANSWER = 0.6
 SAME_CODE = 0.8  # several questions about one part of the documentation get its example
+MIN_SUPPORT = 15  # characters; "none" and a word or two support nothing
 
 held_out = {
     name: read_rows(Path(f"data/fastapi_qa_{name}.jsonl")) for name in ("eval", "dev", "behavior")
@@ -50,6 +52,8 @@ def why_not(row: dict) -> str | None:
         return "no verdict"
     if not row["verdict"]["correct"]:
         return "the model finds it wrong"
+    if "support" in row["verdict"] and not supported(row):
+        return "the documentation does not have what the model names as its support"
     ran = row.get("ran")  # an answer without code has none
     if extract_code_blocks(row["answer"]) and not ran:
         return "the code was not tried"
@@ -60,6 +64,15 @@ def why_not(row: dict) -> str | None:
     if close(shingles(row["answer"]), answered, HELD_OUT):
         return "the answer is close to one that judges the model"
     return None
+
+
+def supported(row: dict) -> bool:
+    """Whether the documentation has the sentence that the answer rests on, as the model says."""
+    quote, text = (
+        " ".join(re.sub(r"[`*]", "", part).split()).casefold()
+        for part in (row["verdict"]["support"], row["text"])
+    )
+    return len(quote) >= MIN_SUPPORT and quote.strip(" .:") in text
 
 
 def asks(row: dict) -> tuple[str, str]:

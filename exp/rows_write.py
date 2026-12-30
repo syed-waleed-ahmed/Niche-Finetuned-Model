@@ -88,13 +88,17 @@ Somebody answered:
 {answer}
 </answer>
 
-Does this answer have a mistake that would mislead the developer, for FastAPI {version}? That \
-is a sentence that is not true, also if the question says the same, code that does something \
-else than what the question asks for, or an answer to another question. A program has already checked that the code is valid and that \
-its imports and names exist, so do not doubt these. It is no mistake if more could be said, if \
-the code is written in another way than in the documentation, or if the wording could be better. \
-Write the mistake into "mistake" in one sentence, or "none". Then say in "correct" whether the \
-answer is right."""
+First copy into "support" the one sentence or line of code of the documentation, word for word, \
+that says the main thing this answer says. If the documentation does not say it, write "none".
+
+Then: does this answer have a mistake that would mislead the developer, for FastAPI {version}? \
+That is a sentence that is not true, also if the question says the same; code that does \
+something else than what the question asks for; an answer to another question; or an answer \
+that goes another way although the documentation says how to do this. A program has already \
+checked that the code is valid and that its imports and names exist, so do not doubt these. It \
+is no mistake if more could be said, if names and details of the code differ from the \
+documentation, or if the wording could be better. Write the mistake into "mistake" in one \
+sentence, or "none". Then say in "correct" whether the answer is right."""
 
 
 def asks_for(**properties: dict) -> StructuredOutputsParams:
@@ -120,7 +124,7 @@ QUESTION_FORM = asks_for(
         },
     }
 )
-JUDGE_FORM = asks_for(mistake=TEXT, correct={"type": "boolean"})
+JUDGE_FORM = asks_for(support=TEXT, mistake=TEXT, correct={"type": "boolean"})
 
 
 class Helper:
@@ -267,7 +271,7 @@ def one_round(writer: Writer, helper: Helper, version: str, units: list[dict]) -
         [[documentation(row["text"])
           + JUDGE.format(question=with_code(row), answer=row["answer"], version=version)]
          for row in good],
-        JUDGE_FORM, temperature=0.0, max_tokens=250,
+        JUDGE_FORM, temperature=0.0, max_tokens=400,
     )  # fmt: skip
     for row, verdict in zip(good, judged, strict=True):
         row["verdict"] = verdict

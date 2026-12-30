@@ -29,7 +29,7 @@ env:
   # and their output is fetched. Empty: this commit is pushed.
   KERNEL_VERSIONS: ""
   # A run of this workflow whose written rows are taken again. Empty: those of this run.
-  WRITTEN_RUN: ""
+  WRITTEN_RUN: "52799413825"
   RAG_INDEX_DIR: /tmp/rag/index
   EMBEDDING_CACHE_DIR: /tmp/rag/model
 jobs:

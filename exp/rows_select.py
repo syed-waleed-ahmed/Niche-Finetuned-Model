@@ -1,12 +1,14 @@
 """Choose the training rows from what was written: python exp/rows_select.py OUT IN...
 
 A row is taken when exp/rows_rules.py finds nothing in its answer, its code runs, the model that
-wrote it finds it right and names a sentence of the documentation that it rests on, and neither
-the question nor the answer is close to one that judges the model or to a row taken before it.
+wrote it finds it right in most of the ways it is asked and names a sentence of the documentation
+that it rests on, and neither the question nor the answer is close to one that judges the model
+or to a row taken before it.
 The rules are applied again here, so that a rule that was written after the rows counts too.
 """
 
 import json
+import re
 import sys
 from collections import Counter
 from pathlib import Path
@@ -21,12 +23,13 @@ HELD_OUT = 0.6
 SAME_QUESTION = 0.7  # as while writing; runs at the same time do not see each other's questions
 SAME_ANSWER = 0.6
 SAME_CODE = 0.8  # several questions about one part of the documentation get its example
-# The ways of asking the model for its judgement that all have to find the answer right, each
-# with the fields of its verdict and what they say when nothing speaks against the answer.
-TRUSTED = {
-    "support": {},
-    "steps": {"shows": ("yes", "no code"), "differs": ("nothing",), "untrue": ("none",)},
-}
+# The ways of asking the model for its judgement, each with the fields of its verdict and what
+# they say when nothing speaks against the answer. Each way alone turns down many good answers
+# and lets a few bad ones pass, so NEEDED of them have to find the answer right.
+TRUSTED: dict[str, dict[str, tuple[str, ...]]] = {"support": {}, "steps": {}, "faults": {}}
+NEEDED = 2
+# A question that comes with code speaks of it or of the one who wrote it.
+ABOUT_CODE = re.compile(r"\b(code|this|here|following|below|I|my|me)\b|\bI'", re.IGNORECASE)
 
 held_out = {
     name: read_rows(Path(f"data/fastapi_qa_{name}.jsonl")) for name in ("eval", "dev", "behavior")
@@ -47,20 +50,32 @@ def close(features: frozenset[str], others: list[frozenset[str]], limit: float) 
     return any(jaccard(features, other) >= limit for other in others)
 
 
-def judged(row: dict) -> str | None:
-    """What the model's judgement has against the row."""
+def against(row: dict) -> list[str]:
+    """The ways of judging in which the model does not find the row right."""
     verdicts = row.get("verdicts") or {"support": row.get("verdict")}
+    found = []
     for name, fields in TRUSTED.items():
         if name not in verdicts:
             continue  # rows of a run that did not ask in this way
-        verdict = verdicts[name]
-        if not verdict:
-            return "no verdict"
-        said = {field: verdict[field].strip().casefold() for field in fields}
-        if not verdict["correct"] or not all(
-            said[f].startswith(fine) for f, fine in fields.items()
+        verdict = verdicts[name]  # none at all: the model's reply could not be read
+        if (
+            not verdict
+            or not verdict["correct"]
+            or not all(
+                verdict[field].strip().casefold().startswith(fine) for field, fine in fields.items()
+            )
         ):
-            return f"the model finds it wrong ({name})"
+            found.append(name)
+    return found
+
+
+def judged(row: dict) -> str | None:
+    """What the model's judgement has against the row."""
+    verdicts = row.get("verdicts") or {"support": row.get("verdict")}
+    asked = sum(name in verdicts for name in TRUSTED)
+    found = against(row)
+    if asked - len(found) < min(NEEDED, asked):
+        return f"the model finds it wrong ({' and '.join(found)})"
     return None
 
 
@@ -72,6 +87,8 @@ def why_not(row: dict) -> str | None:
         return "wrong: it was cut off"
     if UNPRINTABLE.search(row["question"] + row["code"]):
         return "wrong: the question has characters that cannot be shown"
+    if row["code"].strip() and not ABOUT_CODE.search(row["question"]):
+        return "wrong: the question does not ask about the code that comes with it"
     try:
         wrong, style = look_at(row["code"], row["answer"], row.get("packages"), row.get("text"))
     except Exception as exc:  # as while writing
@@ -102,6 +119,8 @@ def asks(row: dict) -> tuple[str, str]:
 
 
 rows = [json.loads(line) for path in sys.argv[2:] for line in open(path, encoding="utf-8")]
+# Of rows that are too much alike only the first is taken: let it be the one with the most for it.
+rows.sort(key=lambda row: len(against(row)))
 reasons: Counter[str] = Counter()
 pages: Counter[str] = Counter()
 taken: list[dict] = []

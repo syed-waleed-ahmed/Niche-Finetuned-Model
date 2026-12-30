@@ -27,6 +27,8 @@ from .code_blocks import extract_code_blocks
 MAX_OUTPUT_CHARS = 2000
 SOFT_OUTPUT_CHARS = 1400
 _WORD = re.compile(r"[a-z0-9_]+")
+# Documentation in ``input``, as ``retrieval.format_context`` puts it into the prompt.
+_DOCUMENTATION = re.compile(r"\[1\] ")
 _STOPWORDS = frozenset(
     "a an and are as at be by can do does for from how i in is it my of on or should "
     "the this to use using what when where which why with you your me fastapi".split()
@@ -39,6 +41,18 @@ def normalize(text: str) -> str:
 
 def row_key(row: dict) -> str:
     return normalize(row.get("instruction", "")) + "||" + normalize(row.get("input", ""))
+
+
+def has_documentation(row: dict) -> bool:
+    return bool(_DOCUMENTATION.match(row.get("input", "")))
+
+
+def question(row: dict) -> str:
+    """What is asked. Documentation is no part of it: its many words would hide that two
+    questions are the same."""
+    return row.get("instruction", "") + (
+        "" if has_documentation(row) else f" {row.get('input', '')}"
+    )
 
 
 def content_words(text: str) -> frozenset[str]:
@@ -207,10 +221,7 @@ def validate(
                 seen[key] = i
 
     # Leakage: the same question, a similar one or a similar answer in two sets.
-    questions = {
-        name: [content_words(f"{r.get('instruction', '')} {r.get('input', '')}") for r in rows]
-        for name, rows in sets.items()
-    }
+    questions = {name: [content_words(question(r)) for r in rows] for name, rows in sets.items()}
     answers = {name: [shingles(r.get("output", "")) for r in rows] for name, rows in sets.items()}
     for name, other in (("eval", "train"), ("dev", "train"), ("dev", "eval")):
         if name not in sets:
@@ -237,8 +248,11 @@ def validate(
                 f"{behavior[i].id} is a near-duplicate of train[{j}] (jaccard {sim})"
             )
 
-    # Near-duplicates inside train are wasteful but not fatal.
+    # Near-duplicates inside train are wasteful but not fatal. A question that is there with and
+    # without documentation is not one.
     for i, j, sim in near_duplicate_pairs(questions["train"], questions["train"], 0.9, same=True):
+        if has_documentation(train[i]) != has_documentation(train[j]):
+            continue
         report.warnings.append(f"train[{i}] and train[{j}] questions are near-duplicates ({sim})")
     return report
 

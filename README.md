@@ -328,7 +328,7 @@ the needed names reliably more often. So the next step is the model, not the sea
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>502 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>815 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -348,8 +348,10 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The dataset is curated: 502 training and 274 eval pairs, with the eval set spanning 41
-categories. Every Python block was parsed, and most were executed against FastAPI
+The dataset is curated: 815 training and 274 eval pairs, with the eval set spanning 41
+categories. 313 of the training pairs carry documentation as the service puts it into the
+prompt, with passages that help and passages that do not. The deployed model was trained on
+the other 502. Every Python block was parsed, and most were executed against FastAPI
 during authoring. CI checks for train/eval leakage. `fastapi-assistant data generate`
 drafts more pairs from the official docs with Claude, for human review.
 

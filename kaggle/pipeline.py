@@ -34,10 +34,11 @@ CONFIG = {
     "num_epochs": "3",
     "learning_rate": "0.0002",
     "lora_r": "16",
-    # 4 x 4 keeps the effective batch at 16 and fits a 16 GB T4 with a 1.5B model
-    # and its 152k-token vocabulary (the logits alone are large).
-    "batch_size": "4",
-    "gradient_accumulation_steps": "4",
+    # Two of the longest rows (about 800 tokens) at once do not fit a 16 GB T4 with a 1.5B
+    # model and its 152k-token vocabulary (the logits alone are large). One at a time does,
+    # and 1 x 16 keeps the effective batch at 16.
+    "batch_size": "1",
+    "gradient_accumulation_steps": "16",
     "quant": "Q4_K_M",
     # The fine-tune must beat the base model's composite score by at least this much.
     # Greedy decoding makes the eval deterministic, so a tie means "no better": the
@@ -122,6 +123,8 @@ def main() -> int:
         "ENGINE_BACKEND": "transformers",
         "MODEL_VERSION": version,
         "LOG_LEVEL": "INFO",
+        # Rows of very different lengths leave gaps in the GPU's memory.
+        "PYTORCH_CUDA_ALLOC_CONF": "expandable_segments:True",
     }
     cli = [sys.executable, "-m", "fastapi_assistant"]
 

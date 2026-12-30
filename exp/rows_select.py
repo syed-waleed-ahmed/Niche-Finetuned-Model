@@ -11,6 +11,7 @@ import json
 import re
 import sys
 from collections import Counter
+from functools import cache
 from pathlib import Path
 
 from rows_rules import UNPRINTABLE, flat, look_at, support, supported
@@ -31,22 +32,28 @@ NEEDED = 2
 # A question that comes with code speaks of it or of the one who wrote it.
 ABOUT_CODE = re.compile(r"\b(code|this|here|following|below|I|my|me)\b|\bI'", re.IGNORECASE)
 
-held_out = {
-    name: read_rows(Path(f"data/fastapi_qa_{name}.jsonl")) for name in ("eval", "dev", "behavior")
-}
-asked = [content_words(question(row)) for rows in held_out.values() for row in rows]
-answered = [
-    shingles(row["output"]) for rows in held_out.values() for row in rows if row.get("output")
-]
-shown = [
-    features
-    for rows in held_out.values()
-    for row in rows
-    if (features := shingles("\n".join(extract_code_blocks(row.get("output", ""))), 3))
-]
+Features = list[frozenset[str]]
 
 
-def close(features: frozenset[str], others: list[frozenset[str]], limit: float) -> bool:
+@cache
+def held_out() -> tuple[Features, Features, Features]:
+    """What the rows that judge the model ask, what they answer and the code that they show."""
+    rows = [
+        row
+        for name in ("eval", "dev", "behavior")
+        for row in read_rows(Path(f"data/fastapi_qa_{name}.jsonl"))
+    ]
+    asked = [content_words(question(row)) for row in rows]
+    answered = [shingles(row["output"]) for row in rows if row.get("output")]
+    shown = [
+        features
+        for row in rows
+        if (features := shingles("\n".join(extract_code_blocks(row.get("output", ""))), 3))
+    ]
+    return asked, answered, shown
+
+
+def close(features: frozenset[str], others: Features, limit: float) -> bool:
     return any(jaccard(features, other) >= limit for other in others)
 
 
@@ -106,6 +113,7 @@ def why_not(row: dict) -> str | None:
         return "the code was not tried"
     if ran and ran["status"] != "ok":
         return "the code does not run" if ran["status"] == "error" else "the code was not tried"
+    asked, answered, _ = held_out()
     if any(close(content_words(text), asked, HELD_OUT) for text in asks(row)):
         return "the question is close to one that judges the model"
     if close(shingles(row["answer"]), answered, HELD_OUT):
@@ -118,48 +126,62 @@ def asks(row: dict) -> tuple[str, str]:
     return f"{row['question']} {row['code']}", row["question"]
 
 
-rows = [json.loads(line) for path in sys.argv[2:] for line in open(path, encoding="utf-8")]
-# Of rows that are too much alike only the first is taken: let it be the one with the most for it.
-rows.sort(key=lambda row: len(against(row)))
-reasons: Counter[str] = Counter()
-pages: Counter[str] = Counter()
-taken: list[dict] = []
-questions: list[frozenset[str]] = []
-answers: list[frozenset[str]] = []
-codes: list[frozenset[str]] = []
-rests_on: set[tuple[str, bool]] = set()
-for row in rows:
-    words = content_words(asks(row)[0])
-    code = shingles("\n".join(extract_code_blocks(row["answer"])), 3)
-    reason = why_not(row)
-    # One question about a sentence of the documentation, and one that comes with code.
-    sentence = (flat(support(row)), bool(row["code"].strip()))
-    if reason is None and sentence in rests_on:
-        reason = "another row rests on the same sentence of the documentation"
-    if reason is None and close(words, questions, SAME_QUESTION):
-        reason = "the question is close to that of another row"
-    if reason is None and close(shingles(row["answer"]), answers, SAME_ANSWER):
-        reason = "the answer is close to that of another row"
-    if reason is None and code and close(code, codes, SAME_CODE):
-        reason = "the code is that of another row"
-    if reason is None and pages[row["url"]] >= MAX_PER_PAGE:
-        reason = "the page has enough rows"
-    if reason:
-        reasons[reason] += 1
-        continue
-    pages[row["url"]] += 1
-    questions.append(words)
-    answers.append(shingles(row["answer"]))
-    codes.append(code)
-    rests_on.add(sentence)
-    taken.append(row)
-with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as fh:
-    fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in taken)
-print(f"{len(rows)} answers, {len(taken)} taken")
-for reason, n in reasons.most_common():
-    print(f"{n:4} {reason}")
-sizes = sorted(len(row["answer"]) for row in taken)
-if taken:
+def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
+    """The rows that are taken, and how often each reason kept a row out."""
+    # Of rows that are too much alike only the first is taken: let it be the one with the most
+    # for it.
+    rows = sorted(rows, key=lambda row: len(against(row)))
+    reasons: Counter[str] = Counter()
+    pages: Counter[str] = Counter()
+    taken: list[dict] = []
+    questions: Features = []
+    answers: Features = []
+    codes: Features = []
+    rests_on: set[tuple[str, bool]] = set()
+    for row in rows:
+        words = content_words(asks(row)[0])
+        code = code_of(row)
+        reason = why_not(row)
+        # One question about a sentence of the documentation, and one that comes with code.
+        sentence = (flat(support(row)), bool(row["code"].strip()))
+        if reason is None and sentence in rests_on:
+            reason = "another row rests on the same sentence of the documentation"
+        if reason is None and close(words, questions, SAME_QUESTION):
+            reason = "the question is close to that of another row"
+        if reason is None and close(shingles(row["answer"]), answers, SAME_ANSWER):
+            reason = "the answer is close to that of another row"
+        if reason is None and code and close(code, codes, SAME_CODE):
+            reason = "the code is that of another row"
+        if reason is None and pages[row["url"]] >= MAX_PER_PAGE:
+            reason = "the page has enough rows"
+        if reason:
+            reasons[reason] += 1
+            continue
+        pages[row["url"]] += 1
+        questions.append(words)
+        answers.append(shingles(row["answer"]))
+        codes.append(code)
+        rests_on.add(sentence)
+        taken.append(row)
+    return taken, reasons
+
+
+def code_of(row: dict) -> frozenset[str]:
+    return shingles("\n".join(extract_code_blocks(row["answer"])), 3)
+
+
+def main(out: str, paths: list[str]) -> None:
+    rows = [json.loads(line) for path in paths for line in open(path, encoding="utf-8")]
+    taken, reasons = choose(rows)
+    with open(out, "w", encoding="utf-8", newline="\n") as fh:
+        fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in taken)
+    print(f"{len(rows)} answers, {len(taken)} taken")
+    for reason, n in reasons.most_common():
+        print(f"{n:4} {reason}")
+    if not taken:
+        return
+    sizes = sorted(len(row["answer"]) for row in taken)
+    pages = Counter(row["url"] for row in taken)
     print(
         f"with code in the question: {sum(bool(r['code'].strip()) for r in taken)} - "
         f"without Python in the answer: {sum(not extract_code_blocks(r['answer']) for r in taken)}"
@@ -171,5 +193,10 @@ if taken:
     )
     # The documentation's examples are in answers that judge the model too. Such a row stays:
     # its question and its answer as a whole are far from them, as checked above.
-    same = sum(bool(code) and close(code, shown, SAME_CODE) for code in codes)
+    shown = held_out()[2]
+    same = sum(bool(code := code_of(row)) and close(code, shown, SAME_CODE) for row in taken)
     print(f"with the code of an answer that judges the model: {same}")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1], sys.argv[2:])

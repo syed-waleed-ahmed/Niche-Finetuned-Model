@@ -40,7 +40,10 @@ documentation answers.
 
 - Each question is about another point. Do not ask the same thing twice in other words.
 - Each question is about one concrete thing and has one or two sentences: how to do something, \
-why something happens, what the difference between two things is, what an error means.
+what happens in a certain case, what the difference between two things is, what an error means. \
+Ask why something is so only where the documentation gives the reason.
+- What a question takes for granted must be what the documentation says. Do not ask why FastAPI \
+requires, forbids or does something unless the documentation says that it does.
 - Ask what a developer needs in order to write, test or run an application. Do not ask who \
 makes, sponsors or recommends something, what a thing is called, or about the history of FastAPI.
 - A few sentences and one short example must be enough to answer it. Do not ask for best \
@@ -74,6 +77,8 @@ see the documentation, so do not mention it.
 dependencies with Annotated, write `str | None`, use lifespan instead of on_event, model_dump, \
 ConfigDict and field_validator.
 - Use only names of FastAPI that the documentation shows or that you know for certain.
+- Say only what the documentation says or what its code shows. Add no reason, no benefit and no \
+advice of your own.
 - If you cannot answer the question for certain, write only: NO ANSWER"""
 # How an answer shows code, by what the part of the documentation shows.
 SHOWS = {
@@ -81,13 +86,15 @@ SHOWS = {
 Then give one complete example in one ```python block, at most 30 lines. Where the \
 documentation has an example for this, take it and change only what the question needs: call, \
 declare and import everything the way the documentation does. The code must show the very \
-thing that the question asks about. It must run as it is: import every name it uses and define \
-everything it needs. Leave out every route, field and comment that the answer does not need, and \
-do not start a server in it. If the thing that was asked about is not Python, show it in a \
-block of its own kind, such as ```jinja or ```toml, or say it in words.
-- After the code, at most one or two short sentences with a fact that matters when using it. Do \
-not describe the code again, and do not say what the example leaves out. Often nothing is \
-needed there.""",
+thing that the question asks about. If the question asks what goes wrong or what is not \
+allowed, the code shows the right way and a sentence says what goes wrong. It must run as it \
+is: import every name it uses and define everything it needs. Leave out every route, field and \
+comment that the answer does not need, and do not start a server in it. If the thing that was \
+asked about is not Python, show it in a block of its own kind, such as ```jinja or ```toml, or \
+say it in words.
+- After the code, at most one or two short sentences with a fact from the documentation that \
+matters when using it. Do not describe the code again, and do not say what the example leaves \
+out. Often nothing is needed there.""",
     "other": """\
 The documentation has no Python code for this, so write none. Answer in two to five sentences, \
 and show the command or the file that the documentation shows for it in a block of its own \

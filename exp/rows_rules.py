@@ -12,29 +12,6 @@ from fastapi_assistant.answer_check import check_answer
 from fastapi_assistant.code_blocks import extract_code_blocks
 from fastapi_assistant.datasets_tools import MAX_OUTPUT_CHARS, SOFT_OUTPUT_CHARS
 
-# Old ways that still work or did work before Pydantic 2, and what to write today.
-OLD = {
-    r"\bon_event\(": "on_event is deprecated: use lifespan",
-    r"\.dict\(": ".dict() is Pydantic 1: use .model_dump()",
-    r"\.parse_obj\(|\.from_orm\(": "parse_obj and from_orm are Pydantic 1: use model_validate",
-    r"\borm_mode\b": "orm_mode is Pydantic 1: use from_attributes",
-    r"^\s*class Config:": "class Config is Pydantic 1: use model_config = ConfigDict(...)",
-    r"@(?:root_)?validator\(": "validator is Pydantic 1: use field_validator or model_validator",
-    r"\b(?:Query|Path|Header|Cookie|Body)\([^)]*\bregex=": "regex= is gone: use pattern=",
-    r"\butcnow\(": "utcnow() is deprecated: use now(timezone.utc)",
-    r"from typing import [^\n]*\b(?:list|dict|set|tuple)\b": "list and dict need no import",
-}
-OLD_STYLE = {
-    # What the documentation of FastAPI uses today.
-    r"\bpasslib\b": "passlib is not maintained: use pwdlib",
-    r"\bfrom jose\b": "use PyJWT (import jwt), not python-jose",
-    r"from typing import [^\n]*\b(?:Optional|Union|List|Dict|Tuple|Set)\b": (
-        "write `str | None` and `list[str]`, not Optional, Union, List or Dict"
-    ),
-    r"=\s*(?:Depends|Security|Query|Path|Header|Cookie|Body|Form|File)\(": (
-        "declare parameters with Annotated[...], not with Depends(...) or Query(...) as default"
-    ),
-}
 # The answer names what it was written from. "The docs" alone are also the pages at /docs.
 SOURCE = re.compile(
     r"\b(?:provided|given|above) (?:documentation|docs|context|excerpt|text|passage)\b"
@@ -45,22 +22,81 @@ SOURCE = re.compile(
     r"|\b(?:the|this) (?:excerpt|passage)\b",
     re.IGNORECASE,
 )
-# A sentence about the example, not about FastAPI.
+# Sentences about the example, not about FastAPI: what it lacks, and what it is.
 LEFT_OUT = re.compile(
     r"\b(?:the|this) (?:code|example|snippet)(?: above| below)? (?:does not|doesn't) "
     r"(?:show|cover|demonstrate|include|handle)\b"
     r"|\b(?:it|this) (?:does not|doesn't) (?:show|cover|demonstrate) (?:how|what|that|any)\b",
     re.IGNORECASE,
 )
+AGAIN = re.compile(
+    r"\bthis (?:example|code|snippet) (?:demonstrates|shows|illustrates|uses|sets up|defines|"
+    r"creates)\b|\bthis fact matters\b",
+    re.IGNORECASE,
+)
+UNPRINTABLE = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+FENCE = re.compile(r"^[ \t]*(`{3,})[ \t]*([^\n]*)$")
+# What a block that is not Python may be marked as: what the documentation marks its own with.
+OTHER_BLOCKS = {
+    "console", "bash", "sh", "json", "toml", "yaml", "dockerfile", "jinja", "html", "javascript",
+    "css", "http", "text", "txt",
+}  # fmt: skip
+MIN_WORDS = 40  # characters outside of code: less explains nothing
 # Packages that an answer may always import. Others only if the documentation uses them there.
 ALWAYS = {"fastapi", "starlette", "pydantic", "typing_extensions"}
+# What the examples of the documentation import that is a package. Their other imports are
+# files of their own (main, app, .dependencies), which an answer of one block cannot have.
+PACKAGES = {
+    "jwt", "pwdlib", "pydantic_settings", "sqlmodel", "sqlalchemy", "pytest", "httpx", "httpx2",
+    "anyio", "yaml", "orjson", "strawberry", "opentelemetry", "a2wsgi", "flask", "markupsafe",
+    "uvicorn", "jinja2",
+}  # fmt: skip
 PARAMETERS = {"Depends", "Security", "Query", "Path", "Header", "Cookie", "Body", "Form", "File"}
+ROUTES = {"get", "post", "put", "delete", "patch", "options", "head", "trace", "websocket"}
+# FastAPI fills these in from the request only when they are asked for with Depends.
+CREDENTIALS = {
+    "HTTPBasicCredentials", "HTTPAuthorizationCredentials", "OAuth2PasswordRequestForm",
+    "OAuth2PasswordRequestFormStrict",
+}  # fmt: skip
 NOT_CODE = (SyntaxError, ValueError, RecursionError)
 # The examples about security use these two. Where they are installed, check_answer looks up
 # their names as well: a model that learned python-jose writes jwt.JWTError, which PyJWT lacks.
 for _name, _distribution in (("jwt", "PyJWT"), ("pwdlib", "pwdlib")):
     if importlib.util.find_spec(_name):
         apicheck.CHECKED[_name] = _distribution
+
+
+LINK = re.compile(r"\[([^\]]*)\]\([^)]*\)")
+MIN_SUPPORT = 15  # characters without blanks; "none" and a word or two support nothing
+
+
+def flat(text: str) -> str:
+    """Without what Markdown adds and without blanks, in small letters: to find a quotation."""
+    text = LINK.sub(r"\1", text).translate(str.maketrans("\u201c\u201d\u2018\u2019", "\"\"''"))
+    return re.sub(r"[`*\s]", "", text).casefold()
+
+
+def support(row: dict) -> str:
+    """The sentence of the documentation that the answer rests on, as the model named it."""
+    verdict = (row.get("verdicts") or {}).get("support") or row.get("verdict") or {}
+    return verdict.get("support") or ""
+
+
+def supported(row: dict) -> bool:
+    """Whether the documentation of the row has that sentence.
+
+    The model may name a sentence and a line of code. Then each of them must be there. A line
+    such as ``app = FastAPI()`` is in every part and supports nothing: four words are the least.
+    """
+    quote = support(row)
+    text = flat(row["text"])
+    lines = [flat(line).strip(".:,;") for line in quote.splitlines() if not FENCE.match(line)]
+    lines = [line for line in lines if line]
+    return (
+        len(re.findall(r"[A-Za-z_]\w+", quote)) >= 4
+        and sum(map(len, lines)) >= MIN_SUPPORT
+        and all(line in text for line in lines)
+    )
 
 
 def _names(tree: ast.Module) -> tuple[list[str], list[str]]:
@@ -71,15 +107,18 @@ def _names(tree: ast.Module) -> tuple[list[str], list[str]]:
     return sorted(set(undefined)), sorted(set(unused))
 
 
-def _packages(tree: ast.Module) -> set[str]:
-    """What the code imports that is not part of Python."""
+def _imports(tree: ast.Module) -> tuple[set[str], bool]:
+    """What the code imports that is not part of Python, and whether from a file beside it."""
     found: set[str] = set()
+    beside = False
     for node in ast.walk(tree):
         if isinstance(node, ast.Import):
             found |= {alias.name.split(".")[0] for alias in node.names}
-        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+        elif isinstance(node, ast.ImportFrom) and node.level:
+            beside = True
+        elif isinstance(node, ast.ImportFrom) and node.module:
             found.add(node.module.split(".")[0])
-    return found - sys.stdlib_module_names
+    return found - sys.stdlib_module_names, beside
 
 
 def _same(code: str, other: str) -> bool:
@@ -90,13 +129,171 @@ def _same(code: str, other: str) -> bool:
         return code.split() == other.split()
 
 
+def _name(node: ast.AST | None) -> str | None:
+    """Query for both ``Query`` and ``fastapi.Query``."""
+    return getattr(node, "id", None) or getattr(node, "attr", None)
+
+
+def _calls(node: ast.AST | None, names: set[str]) -> bool:
+    return isinstance(node, ast.Call) and _name(node.func) in names
+
+
+def _parameters(function: ast.FunctionDef | ast.AsyncFunctionDef) -> list[tuple[ast.arg, object]]:
+    """Each parameter with its default."""
+    spec = function.args
+    positional = [*spec.posonlyargs, *spec.args]
+    defaults = [None] * (len(positional) - len(spec.defaults)) + list(spec.defaults)
+    return [
+        *zip(positional, defaults, strict=True),
+        *zip(spec.kwonlyargs, spec.kw_defaults, strict=True),
+    ]
+
+
+def tags(answer: str) -> list[str]:
+    """What each code block of the answer is marked as."""
+    found: list[str] = []
+    length = 0
+    for line in answer.splitlines():
+        if fence := FENCE.match(line):
+            if not length:
+                length = len(fence.group(1))
+                found.append((fence.group(2).split() or [""])[0].lower())
+            elif len(fence.group(1)) >= length and not fence.group(2).strip():
+                length = 0
+    return found
+
+
+def ways(tree: ast.Module) -> tuple[list[str], list[str]]:
+    """Ways to write it that are gone or mistaken, and ways that only look old."""
+    wrong: set[str] = set()
+    style: set[str] = set()
+    nodes = list(ast.walk(tree))
+    ours = {  # names that the code has from FastAPI: Path is also the one of pathlib
+        alias.asname or alias.name
+        for node in nodes
+        if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "fastapi"
+        for alias in node.names
+    }
+    has_jwt = any(
+        isinstance(node, ast.Import) and any(alias.name == "jwt" for alias in node.names)
+        for node in nodes
+    )
+    depended = {
+        _name(node.args[0]) for node in nodes if _calls(node, {"Depends", "Security"}) and node.args
+    }
+    for node in nodes:
+        if isinstance(node, ast.ImportFrom) and node.module == "typing":
+            imported = {alias.name for alias in node.names}
+            if imported & {"list", "dict", "set", "tuple"}:
+                wrong.add("list and dict need no import")
+            if imported & {"Optional", "Union", "List", "Dict", "Tuple", "Set"}:
+                style.add("write `str | None` and `list[str]`, not Optional, Union, List or Dict")
+        if isinstance(node, ast.Import | ast.ImportFrom):
+            modules = [alias.name for alias in node.names]
+            if isinstance(node, ast.ImportFrom):
+                modules = [node.module or ""]
+            if any(module.split(".")[0] == "passlib" for module in modules):
+                style.add("passlib is not maintained: use pwdlib")
+            if any(module.split(".")[0] == "jose" for module in modules):
+                style.add("use PyJWT (import jwt), not python-jose")
+        if isinstance(node, ast.ClassDef):
+            if any(
+                isinstance(inner, ast.ClassDef) and inner.name == "Config" for inner in node.body
+            ):
+                wrong.add("class Config is Pydantic 1: use model_config = ConfigDict(...)")
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef):
+            for decorator in node.decorator_list:
+                called = decorator.func if isinstance(decorator, ast.Call) else decorator
+                if _name(called) in {"validator", "root_validator"}:
+                    wrong.add("validator is Pydantic 1: use field_validator or model_validator")
+        if isinstance(node, ast.Assign | ast.AnnAssign):
+            targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+            if any(_name(target) == "orm_mode" for target in targets):
+                wrong.add("orm_mode is Pydantic 1: use from_attributes")
+        if isinstance(node, ast.Attribute) and node.attr == "asyncio":
+            if isinstance(node.value, ast.Attribute) and node.value.attr == "mark":
+                wrong.add("pytest.mark.asyncio needs another plugin: use @pytest.mark.anyio")
+        if isinstance(node, ast.Subscript) and _name(node.value) == "Annotated":
+            inside = node.slice.elts[1:] if isinstance(node.slice, ast.Tuple) else []
+            for part in inside:
+                if isinstance(part, ast.Name | ast.Attribute) and _name(part) in PARAMETERS:
+                    wrong.add(f"{_name(part)} is not called in Annotated[...]: write "
+                              f"{_name(part)}(...)")  # fmt: skip
+        if isinstance(node, ast.arg) and _calls(node.annotation, PARAMETERS):
+            name = _name(node.annotation.func)
+            wrong.add(
+                f"a parameter has {name}(...) in the place of its type: write "
+                f"`{node.arg}: Annotated[its type, {name}(...)]`"
+            )
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            last = node.body[-1]
+            if isinstance(last, ast.Expr) and getattr(last.value, "value", 0) is ...:
+                style.add(f"a function has no body: {node.name}")
+            route = any(
+                isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute)
+                and d.func.attr in ROUTES for d in node.decorator_list
+            )  # fmt: skip
+            for parameter, default in _parameters(node):
+                if _calls(default, PARAMETERS) and (
+                    isinstance(default.func, ast.Attribute) or default.func.id in ours
+                ):
+                    style.add("declare parameters with Annotated[...], not with Depends(...) or "
+                              "Query(...) as default")  # fmt: skip
+                kind = parameter.annotation
+                if (
+                    (route or node.name in depended)
+                    and isinstance(kind, ast.Name | ast.Attribute)
+                    and _name(kind) in CREDENTIALS
+                    and not _calls(default, {"Depends", "Security"})
+                ):
+                    wrong.add(f"{_name(kind)} comes from the request only with Depends: write "
+                              f"`{parameter.arg}: Annotated[{_name(kind)}, Depends(...)]`")  # fmt: skip
+        if not isinstance(node, ast.Call):
+            continue
+        if any(keyword.arg == "orm_mode" for keyword in node.keywords):
+            wrong.add("orm_mode is Pydantic 1: use from_attributes")
+        if _name(node.func) in (PARAMETERS | {"Field"}) - {"Depends", "Security"}:
+            if any(keyword.arg == "regex" for keyword in node.keywords):
+                wrong.add("regex= is gone: use pattern=")
+        if not isinstance(node.func, ast.Attribute):
+            continue
+        method, target = node.func.attr, node.func.value
+        if method == "on_event":
+            wrong.add("on_event is deprecated: use lifespan")
+        if method == "dict" and not node.args:
+            wrong.add(".dict() is Pydantic 1: use .model_dump()")
+        if method in {"parse_obj", "from_orm"}:
+            wrong.add("parse_obj and from_orm are Pydantic 1: use model_validate")
+        if method == "utcnow":
+            wrong.add("utcnow() is deprecated: use now(timezone.utc)")
+        if method == "TemplateResponse":
+            first = node.args[0] if node.args else None
+            named = {keyword.arg for keyword in node.keywords}
+            if (isinstance(first, ast.Constant) and isinstance(first.value, str)) or (
+                first is None and not named & {"request", None}
+            ):
+                wrong.add("TemplateResponse takes the request first: write "
+                          "TemplateResponse(request=request, name=..., context=...)")  # fmt: skip
+        if has_jwt and _name(target) == "jwt" and method == "decode":
+            if len(node.args) < 3 and not any(k.arg in {"algorithms", None} for k in node.keywords):
+                wrong.add(
+                    "jwt.decode needs the algorithms: jwt.decode(token, key, algorithms=[...])"
+                )
+        if has_jwt and method == "decode" and isinstance(target, ast.Call):
+            if isinstance(target.func, ast.Attribute) and target.func.attr == "encode":
+                if _name(target.func.value) == "jwt":
+                    wrong.add("jwt.encode returns a str: no .decode() after it")
+    return sorted(wrong), sorted(style)
+
+
 def look_at(
-    given: str, answer: str, packages: list[str] | None = None
+    given: str, answer: str, packages: list[str] | None = None, text: str | None = None
 ) -> tuple[list[str], list[str]]:
     """What is wrong with the answer, and what is only not as it should look.
 
-    ``given`` is the code that came with the question, ``packages`` what the examples import
-    on the page of the documentation that the answer was written from.
+    ``given`` is the code that came with the question, ``packages`` what the examples import on
+    the page of the documentation that the answer was written from, and ``text`` the part of
+    that page.
     """
     wrong: list[str] = []
     style: list[str] = []
@@ -106,13 +303,29 @@ def look_at(
         style.append(f"it is too long: {len(answer)} characters, at most {SOFT_OUTPUT_CHARS}")
     if answer.count("```") % 2:
         wrong.append("a code block is not closed")
+    if UNPRINTABLE.search(answer):
+        wrong.append("it has characters that cannot be shown")
     prose = re.sub(r"```.*?```", "", answer, flags=re.DOTALL)
+    if len(prose.strip()) < MIN_WORDS:
+        wrong.append(
+            "it explains nothing: begin with one or two sentences that answer the question"
+        )
     if SOURCE.search(prose):
         style.append("it mentions the documentation, which the reader does not see")
     if LEFT_OUT.search(prose):
         style.append("it says what the example leaves out: say only what matters about FastAPI")
+    if AGAIN.search(prose):
+        style.append("it describes its code again: after the code only a fact that matters")
     if re.search(r"^#{1,6} ", prose, re.MULTILINE):
         style.append("it has headings")
+    marks = tags(answer)
+    if unknown := sorted({mark for mark in marks if mark != "python" and mark not in OTHER_BLOCKS}):
+        style.append(
+            f"a code block is marked {' and '.join(repr(mark) for mark in unknown)}: mark Python "
+            "code with ```python and another block with what it is, such as console or toml"
+        )
+    if re.search(r"^[ \t]*~~~", answer, re.MULTILINE):
+        style.append("a code block is fenced with ~~~: use ```")
     if check := check_answer(answer):
         wrong += [problem.message for problem in check.problems]
     blocks = extract_code_blocks(answer)
@@ -121,6 +334,11 @@ def look_at(
         tree = ast.parse(code)
     except NOT_CODE as exc:
         return [*wrong, f"the code does not parse: {exc}"], style
+    if blocks and not given.strip() and text is not None and "```python" not in text.lower():
+        style.append(
+            "the documentation has no Python code for this, so the answer needs none: answer in "
+            "words. A command or a file that the documentation shows may be in a block of its kind"
+        )
     undefined, unused = _names(tree)
     if undefined:
         wrong.append(
@@ -128,35 +346,47 @@ def look_at(
         )
     if unused:
         style.append(f"the code imports names that it does not use: {', '.join(unused)}")
-    wrong += [say for old, say in OLD.items() if re.search(old, code, re.MULTILINE)]
-    style += [
-        say for old, say in OLD_STYLE.items() if re.search(old, code) and not re.search(old, given)
-    ]
+    gone, old = ways(tree)
+    wrong += gone
+    try:
+        asked = ast.parse(given)
+    except NOT_CODE:
+        asked = ast.parse("")
+    # A way that only looks old may stay where the question writes it so.
+    style += [say for say in old if say not in ways(asked)[1]]
     if code.strip() and given.strip() and _same(code, given):
         wrong.append("the code is the same as in the question: change in it what the answer says")
+    imported, beside = _imports(tree)
+    if beside:
+        wrong.append(
+            "the code imports from a file beside it (from . import): put what it needs into the block"
+        )
     if packages is not None:
-        try:
-            own = _packages(ast.parse(given))
-        except NOT_CODE:
-            own = set(re.findall(r"^[ \t]*(?:from|import)[ \t]+(\w+)", given, re.MULTILINE))
-        if foreign := sorted(_packages(tree) - ALWAYS - set(packages) - own):
+        own = _imports(asked)[0] or set(
+            re.findall(r"^[ \t]*(?:from|import)[ \t]+(\w+)", given, re.MULTILINE)
+        )
+        rest = imported - ALWAYS - own
+        if files := sorted(rest & (set(packages) - PACKAGES)):
+            wrong.append(
+                f"the code imports from a file of its own: {', '.join(files)}. Put what it needs "
+                "into the block"
+            )
+        if foreign := sorted(rest - set(packages)):
             wrong.append(
                 "the code imports what the documentation does not use here: "
                 f"{', '.join(foreign)}. Answer with FastAPI and with what the documentation shows"
             )
-    for node in ast.walk(tree):
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-            last = node.body[-1]
-            if isinstance(last, ast.Expr) and getattr(last.value, "value", 0) is ...:
-                style.append(f"a function has no body: {node.name}")
-        if isinstance(node, ast.arg) and isinstance(node.annotation, ast.Call):
-            called = node.annotation.func
-            name = getattr(called, "id", None) or getattr(called, "attr", None)
-            if name in PARAMETERS:
-                wrong.append(
-                    f"a parameter has {name}(...) in the place of its type: write "
-                    f"`{node.arg}: Annotated[its type, {name}(...)]`"
-                )
+    shown = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
+    if blocks and (not shown or (len(shown) == 1 and _bare_app(shown[0]))):
+        style.append(
+            "the code shows nothing of what the answer says: leave it out or show it in the code"
+        )
     if len(blocks) > 1:
         style.append("it has more than one block of Python code")
     return wrong, style
+
+
+def _bare_app(node: ast.stmt) -> bool:
+    """``app = FastAPI()`` and nothing in it."""
+    value = getattr(node, "value", None)
+    return _calls(value, {"FastAPI"}) and not value.args and not value.keywords

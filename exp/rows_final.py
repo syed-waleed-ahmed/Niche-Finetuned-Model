@@ -18,12 +18,15 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from rows_rules import flat, support
+
 from fastapi_assistant.config import get_settings
-from fastapi_assistant.datasets_tools import content_words, read_rows
+from fastapi_assistant.datasets_tools import read_rows
 from fastapi_assistant.retrieval import Passage, create_retriever, format_context
 
-ONLY_WITH_SOURCE = 0.20  # share of the rows, as in the file that the seeds were trained on
-ALSO_WITH_SEARCH = 0.18
+# Shares of the questions, as in data/fastapi_qa_train.jsonl: 163 and 150 of its 665.
+ONLY_WITH_SOURCE = 0.245
+ALSO_WITH_SEARCH = 0.226
 DEEPER = 15  # search results to choose the misleading passages from
 settings = get_settings()
 search = create_retriever(settings)
@@ -53,14 +56,16 @@ def with_source(source: Passage, others: list[Passage], place: int) -> str:
     return rendered([*before, source, *after])[0]
 
 
-def source_of(row: dict) -> Passage:
-    """The passage of the row's part of the documentation that has most of the answer."""
-    words = content_words(row["answer"])
+def source_of(row: dict) -> Passage | None:
+    """The passage that has the sentence the answer rests on, if exactly one has it."""
     for number in row["passages"]:
-        if chunks[number]["url"] != row["url"]:
+        if chunks[number]["url"] != row["url"] or chunks[number]["text"] not in row["text"]:
             sys.exit(f"passage {number} is another one in this index")
-    best = max(row["passages"], key=lambda n: len(words & content_words(chunks[n]["text"])))
-    chunk = chunks[best]
+    quote = flat(support(row)).strip(".:,;")
+    having = [n for n in row["passages"] if quote and quote in flat(chunks[n]["text"])]
+    if len(having) != 1:
+        return None
+    chunk = chunks[having[0]]
     return Passage(chunk["url"], chunk["heading"], chunk["text"], score=1.0)
 
 
@@ -93,7 +98,9 @@ def plain(row: dict) -> dict:
 rows = read_rows(Path(sys.argv[1]))
 free = [row for row in rows if not row["code"].strip()]
 rng.shuffle(free)
-only_with_source = free[: round(ONLY_WITH_SOURCE * len(rows))]
+known = [row for row in free if source_of(row)]
+stats["rows whose passage is known"] = len(known)
+only_with_source = known[: round(ONLY_WITH_SOURCE * len(rows))]
 taken = {id(row) for row in only_with_source}
 out = [plain(row) for row in rows if id(row) not in taken]
 stats["as written"] = len(out)

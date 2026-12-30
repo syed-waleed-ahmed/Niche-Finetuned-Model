@@ -1,6 +1,10 @@
 # Only on the experiment branch: Qwen2.5-Coder-32B writes training rows on Kaggle, in two parts
 # at the same time. CI runs their code in closed containers, chooses the rows and builds the
 # training file from them. Nothing is trained, published or proposed as a pull request.
+#
+# A push starts kernels only if its message has [kaggle]. Any other push checks the scripts and,
+# if WRITTEN_RUN names a run, chooses again from the rows of that run. No push stops a run that
+# waits for its kernels: a second push with [kaggle] waits for the first.
 name: Write training rows
 on:
   push:
@@ -9,11 +13,18 @@ permissions:
   contents: read
   actions: read
 concurrency:
-  group: retrieval-experiment
-  cancel-in-progress: true
+  group: rows-${{ contains(github.event.head_commit.message, '[kaggle]') && 'kaggle' || github.sha }}
+  cancel-in-progress: false
 env:
-  ROWS_ARGS: "--sections 24 --hours 0.5"
-  # A run of this workflow whose written rows are taken again. Empty: write them now on Kaggle.
+  # What the two kernels run, and after how many minutes a kernel is stopped. The whole
+  # documentation: exp/rows_write.py /kaggle/working/written.jsonl --hours 3.0 --part N/2
+  KERNEL_0: exp/rows_write.py /kaggle/working/written.jsonl --sections 24 --hours 0.5 --part 0/2
+  KERNEL_1: exp/rows_judge.py exp/judge/rows.jsonl /kaggle/working/judged.jsonl
+  MINUTES: "75"
+  # Versions of the two kernels that run already or have finished, as "3 3": nothing is pushed
+  # and their output is fetched. Empty: this commit is pushed.
+  KERNEL_VERSIONS: ""
+  # A run of this workflow whose written rows are taken again. Empty: those of this run.
   WRITTEN_RUN: ""
   RAG_INDEX_DIR: /tmp/rag/index
   EMBEDDING_CACHE_DIR: /tmp/rag/model
@@ -45,13 +56,17 @@ jobs:
         env:
           HELPER_PYTHON: python
           PYTHONPATH: exp/dry
-      - run: python exp/rows_select.py /tmp/rows.jsonl /tmp/written.jsonl
+      - run: cat /tmp/parts.jsonl | head -5 && python exp/rows_select.py /tmp/rows.jsonl /tmp/written.jsonl
+      - run: python exp/rows_judge.py exp/judge/rows.jsonl /tmp/judged.jsonl && head -c 600 /tmp/judged.jsonl
+        env:
+          HELPER_PYTHON: python
+          PYTHONPATH: exp/dry
 
   write:
     needs: dry-run
-    if: ${{ needs.dry-run.outputs.written-run == '' }}
+    if: ${{ needs.dry-run.outputs.written-run == '' && contains(github.event.head_commit.message, '[kaggle]') }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 330
+    timeout-minutes: 340
     strategy:
       fail-fast: false
       matrix:
@@ -61,6 +76,7 @@ jobs:
       KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
       KAGGLE_API_TOKEN: ${{ secrets.KAGGLE_API_TOKEN }}
       KERNEL: fastapi-assistant-rows-${{ matrix.part }}
+      PART: ${{ matrix.part }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,19 +84,21 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.11"
-      - run: pip install -q "kaggle>=2.2,<3" six
+      - run: pip install -q "kaggle==2.2.6" six
       - name: Render the kernel
         env:
           CONFIG: >-
             {"repo": "${{ github.server_url }}/${{ github.repository }}.git", "ref": "${{ github.sha }}"}
-          PART: ${{ matrix.part }}/2
         run: |
           mkdir -p build
           python - <<'PY'
           import json, os
           from pathlib import Path
-          args = f"{os.environ['ROWS_ARGS']} --part {os.environ['PART']}"
-          config = {**json.loads(os.environ["CONFIG"]), "args": args}
+          config = {
+              **json.loads(os.environ["CONFIG"]),
+              "command": os.environ[f"KERNEL_{os.environ['PART']}"],
+              "minutes": int(os.environ["MINUTES"]),
+          }
           marker = "# __CONFIG_OVERRIDES__\n"
           source = Path("exp/kaggle_rows.py").read_text(encoding="utf-8")
           assert source.count(marker) == 1
@@ -90,31 +108,85 @@ jobs:
           meta.update(id=f"{os.environ['KAGGLE_USERNAME']}/{name}", title=name, code_file="kaggle_rows.py", machine_shape="NvidiaTeslaT4")
           Path("build/kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
           PY
-      - run: kaggle kernels push -p build --accelerator NvidiaTeslaT4
-      - name: Wait for the kernel
+      - name: Start the kernel
+        id: start
         run: |
-          for i in $(seq 1 300); do
-            status=$(kaggle kernels status "$KAGGLE_USERNAME/$KERNEL" 2>&1 || true)
-            echo "$(date -u +%H:%M) $status"
+          if [ -n "$KERNEL_VERSIONS" ]; then
+            version=$(echo "$KERNEL_VERSIONS" | cut -d' ' -f$((PART + 1)))
+          else
+            kaggle kernels push -p build --accelerator NvidiaTeslaT4 | tee push.log
+            version=$(grep -oE 'Kernel version [0-9]+ successfully pushed' push.log | grep -oE '[0-9]+' | head -n 1)
+          fi
+          test -n "$version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Wait for the kernel
+        env:
+          VERSION: ${{ steps.start.outputs.version }}
+        run: |
+          # Only the status line of this version decides. Anything else is asked again.
+          unknown=0
+          for i in $(seq 1 320); do
+            answer=$(timeout 90 kaggle kernels status "$KAGGLE_USERNAME/$KERNEL/$VERSION" 2>&1 || true)
+            status=$(grep -oE 'has status "[A-Za-z_.]+"' <<<"$answer" | grep -oE '[A-Z_]+"$' | tr -d '"' || true)
+            echo "$(date -u +%H:%M) ${status:-no status: $(tail -n 1 <<<"$answer" | cut -c1-200)}"
             case "$status" in
-              *COMPLETE*|*complete*) exit 0 ;;
-              *ERROR*|*error*|*CANCEL*|*cancel*) exit 1 ;;
+              COMPLETE) exit 0 ;;
+              ERROR|CANCEL*) exit 1 ;;
+              "") unknown=$((unknown + 1)) ;;
+              *) unknown=0 ;;
             esac
-            sleep 60
+            if [ "$unknown" -ge 15 ]; then
+              echo "the status cannot be asked for"
+              exit 1
+            fi
+            sleep 55
           done
           exit 1
-      - if: always()
-        run: kaggle kernels output "$KAGGLE_USERNAME/$KERNEL" -p written || true
+      - name: Fetch what the kernel wrote
+        if: ${{ always() && steps.start.outputs.version != '' }}
+        env:
+          VERSION: ${{ steps.start.outputs.version }}
+        run: |
+          for try in 1 2 3; do
+            rm -rf written
+            if timeout 900 kaggle kernels output "$KAGGLE_USERNAME/$KERNEL/$VERSION" -p written && [ -s written/run.json ]; then
+              break
+            fi
+            sleep 30
+          done
+          ls -la written
+          python - <<'PY'
+          import json, os, sys
+          from collections import Counter
+          from pathlib import Path
+          run = json.loads(Path("written/run.json").read_text(encoding="utf-8"))
+          print(run)
+          if not os.environ["KERNEL_VERSIONS"] and run["ref"] != os.environ["GITHUB_SHA"]:
+              sys.exit("this is the output of another commit")
+          files = [Path("written", name) for name in ("written.jsonl", "judged.jsonl")]
+          if not any(file.is_file() and file.stat().st_size for file in files):
+              sys.exit("the kernel wrote no rows")
+          parts = Path("written/parts.jsonl")
+          if parts.is_file():
+              lines = [json.loads(line) for line in parts.open(encoding="utf-8")]
+              print(len(lines), "parts,", sum(line["answers"] or 0 for line in lines), "answers")
+              for why, count in Counter(line["why"] for line in lines if line.get("why")).items():
+                  print(f"::warning::{count} parts gave nothing: {why}")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: always()
+        if: ${{ always() && steps.start.outputs.version != '' }}
         with:
           name: written-${{ matrix.part }}
           path: written
+          if-no-files-found: error
           retention-days: 30
 
   run-code:
     needs: [dry-run, write]
-    if: ${{ !cancelled() && needs.dry-run.result == 'success' }}
+    # After kernels that both gave their rows, or with the rows of an earlier run.
+    if: >-
+      ${{ !cancelled() && needs.dry-run.result == 'success' && (needs.write.result == 'success'
+      || (needs.write.result == 'skipped' && needs.dry-run.outputs.written-run != '')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
@@ -143,8 +215,9 @@ jobs:
           run-id: ${{ needs.dry-run.outputs.written-run || github.run_id }}
           github-token: ${{ github.token }}
       - run: |
-          find written -name written.jsonl | sort | xargs cat > /tmp/written.jsonl
+          find written -name written.jsonl | sort | tee /dev/stderr | xargs -r cat > /tmp/written.jsonl
           wc -l /tmp/written.jsonl
+          test -s /tmp/written.jsonl
           python exp/rows_run.py /tmp/written.jsonl /tmp/ran-${{ matrix.part }}.jsonl ${{ matrix.part }}/4
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

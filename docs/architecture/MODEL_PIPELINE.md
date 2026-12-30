@@ -38,7 +38,7 @@ compared with this model, scored again in the same run, and with the best releas
 
 ```mermaid
 flowchart LR
-    Data[("data/*.jsonl<br/>502 train, 274 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
+    Data[("data/*.jsonl<br/>815 train, 274 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
     Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
     Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
     G1 -->|no| Stop1["stop<br/>nothing published"]
@@ -68,7 +68,7 @@ flowchart LR
 
 | File | Rows | Fields |
 | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 502 | `instruction`, `input`, `output` |
+| `data/fastapi_qa_train.jsonl` | 815 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
 | `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
 | `data/fastapi_qa_dev.jsonl` | 96 | As the eval set. Development questions to choose settings with |
 | `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
@@ -83,7 +83,8 @@ flowchart LR
 - exact duplicates within a split, or an eval question that also appears in train;
 - near-duplicate leakage between eval and train: questions compared by content
   words (Jaccard at least 0.7 by default), answers by 5-word shingles (Jaccard at
-  least 0.6).
+  least 0.6). Documentation in `input` is left out of the comparison, because its many
+  words would hide that two questions are the same.
 
 The development questions follow the rules of the eval rows and must overlap with neither
 the training nor the evaluation set, and the behavior questions must not be near-duplicates
@@ -114,8 +115,8 @@ cannot replace them, and then uninstalls the image's `torchao`, which is older t
 | --- | --- | --- |
 | Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `kaggle/pipeline.py` `CONFIG` |
 | LoRA | r 16, alpha 32, dropout 0.05, on `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj` | `kaggle/pipeline.py`, `config.py` |
-| Optimisation | 3 epochs, learning rate 2e-4, batch 4, gradient accumulation 4 (effective batch 16, fits a T4 in fp16) | `kaggle/pipeline.py` |
-| Sequence length | 512 tokens | `config.py` `max_seq_length` |
+| Optimisation | 3 epochs, learning rate 2e-4, batch 1, gradient accumulation 16 (effective batch 16; the longest rows fit a T4 in fp16 only one at a time) | `kaggle/pipeline.py` |
+| Sequence length | 1,024 tokens (the longest row has 821) | `config.py` `max_seq_length` |
 | Loss | Completion-only: prompt tokens are masked with label -100 | `training.py`, `data.py` |
 | Prompt format | `prompts.build_messages` and `encode_chat`, the same format serving uses | `data.py`, `prompts.py` |
 | Version label | `v<YYYY.MM.DD>-<short commit>` | `kaggle/pipeline.py` |

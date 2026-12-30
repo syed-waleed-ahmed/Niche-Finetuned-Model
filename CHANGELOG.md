@@ -55,9 +55,16 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - Grafana dashboard: panels for the results of the answer checks, the problems found and the
   declined questions, each per hour. The answer counters are exported at 0 from the start, so
   the first answer of an instance counts too.
+- 313 training rows with documentation in the prompt, 815 in total: 163 new questions that one
+  of the passages answers, and 150 earlier ones with what the search finds for them. The
+  deployed model was trained without them.
 
 ### Changed
 
+- Training reads rows of up to 1,024 tokens instead of 512 (`MAX_SEQ_LENGTH`), one at a time on
+  Kaggle, because rows with documentation have up to 821.
+- `data validate` leaves documentation out when it compares questions. Its many words would hide
+  that a training question is one of the evaluation.
 - Documentation is searched by words (BM25) as well as by meaning, for exact names such as
   `root_path`, and a prompt no longer gets the same example twice. Works with the local index
   and with pgvector, without a new dependency.

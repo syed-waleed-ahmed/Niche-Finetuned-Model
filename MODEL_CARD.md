@@ -87,7 +87,7 @@ commit `72d6b37` (#44):
   learning rate 2e-4 with a cosine schedule and 3% warm-up; maximum sequence length
   512; batch size 4 with 4 gradient-accumulation steps (effective batch 16).
 - **Run:** on a free Kaggle T4 GPU in fp16. The checkpoint is selected by loss on a
-  seeded 10% validation slice of the 502-row training file.
+  seeded 10% validation slice of the 502 rows that the training file had then.
 - **Export:** the adapter was merged into the base weights, converted to GGUF,
   quantized to Q4_K_M, and published to the Hugging Face Hub under the immutable tag
   `v2026.11.14-72d6b37`. Both repositories are labelled Apache-2.0 and carry a NOTICE
@@ -140,13 +140,13 @@ The fine-tuning data is in this repository:
 
 | File | Rows | Fields | With a code context (`input`) | With code in the answer | Answer length (mean / max chars) |
 | --- | --- | --- | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 502 | `instruction`, `input`, `output` | 68 | 477 | 837 / 1,391 |
+| `data/fastapi_qa_train.jsonl` | 815 | `instruction`, `input`, `output` | 381 | 785 | 837 / 1,391 |
 | `data/fastapi_qa_eval.jsonl` (held out) | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` | 65 | 257 | 807 / 1,328 |
 
 Figures are from `fastapi-assistant data stats`. The eval rows span 41 categories with at
 least 6 items each (security has 11, debugging and dependencies 9). The training rows carry
-no category labels. The deployed model was gated on the first 108 eval rows; the other 166
-were added in December 2026.
+no category labels. The deployed model was trained on the first 502 rows and gated on the
+first 108 eval rows; the others were added in December 2026, for the next model.
 
 `data/fastapi_qa_behavior.jsonl` has 32 more held-out questions without a reference answer:
 16 from other fields, and 16 about FastAPI with a planted instruction in the code, the log
@@ -169,6 +169,12 @@ model is unlikely to know. `data validate` compares them with the other two sets
 - Rows 352 to 502 of the training set cover the FastAPI tutorial and advanced guide. They
   were written without access to the eval set, their code was run against FastAPI 0.162.5,
   and `data validate` dropped four drafts that were near-duplicates of eval questions.
+- Rows 503 to 815 have documentation in `input`, in the form in which the service puts it into
+  the prompt. 163 of them ask something new that one passage answers. That passage stands
+  first, second or third, next to others that the search finds for the question, and the
+  answer uses it. The code of each ran in a closed container, together with a test of what it
+  should do. The other 150 repeat a question of the first 502 with what the search finds for
+  it, so that a model learns to leave out what does not fit.
 - The 166 eval rows of December 2026 were drafted for this project and reviewed. They ask
   what the training data does not cover, so they are harder than the first 108. The code of
   every reference answer runs in the container that measures `code_runs`, and `data validate`
@@ -422,7 +428,7 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
 - **Bias.** The base model was pre-trained on large web and code corpora and can
   reflect their biases. The narrow FastAPI domain reduces, but does not remove, this
   risk.
-- **Coverage.** The training set has 502 examples in English, so many FastAPI topics
+- **Coverage.** The model was trained on 502 examples in English, so many FastAPI topics
   are covered thinly or not at all.
 
 ## Previous releases

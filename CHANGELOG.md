@@ -55,17 +55,22 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 - Grafana dashboard: panels for the results of the answer checks, the problems found and the
   declined questions, each per hour. The answer counters are exported at 0 from the start, so
   the first answer of an instance counts too.
-- 313 training rows with documentation in the prompt, 815 in total: 163 new questions that one
-  of the passages answers, and 150 earlier ones with what the search finds for them. The
-  deployed model was trained without them.
 
 ### Changed
 
+- The training rows are written by an open model and chosen by programs: Qwen2.5-Coder-32B
+  writes questions and answers from the documentation of FastAPI 0.168.4 on Kaggle
+  (`rows.yml`, `kaggle/rows.py`, `scripts/rows/`). A first answer becomes a row if the
+  rules find nothing in it, its code runs in a closed container, all three judgements of
+  the model find it right, and the documentation has the sentence that the model names as its
+  support. The file has 283 rows with 231 questions, 109 of them with documentation in the
+  prompt. No row teaches to decline a question: the service does that before the model. The
+  deployed model was trained on the 502 rows that the file had before.
 - New colours for the web UI and the documentation site: pine green for the brand and for
   code blocks, pink for what is chosen, and a neutral charcoal dark theme. A test checks that
   every text colour is readable on its background, in both themes.
 - Training reads rows of up to 1,024 tokens instead of 512 (`MAX_SEQ_LENGTH`), one at a time on
-  Kaggle, because rows with documentation have up to 821.
+  Kaggle, because rows with documentation have up to 741.
 - `data validate` leaves documentation out when it compares questions. Its many words would hide
   that a training question is one of the evaluation.
 - Documentation is searched by words (BM25) as well as by meaning, for exact names such as
@@ -101,6 +106,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Removed
 
+- `fastapi-assistant data generate` and the `datagen` extra, which drafted training rows with
+  Claude.
 - `fastapi-assistant eval --execute-code`, which ran generated code in a plain subprocess of
   the same machine. No recorded evaluation used it.
 

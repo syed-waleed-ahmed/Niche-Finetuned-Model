@@ -78,9 +78,9 @@ Model build pipeline (offline):
 
 ```mermaid
 flowchart LR
-    Docs["FastAPI docs<br/>(pinned release)"] --> Gen["data generate<br/>(Claude, drafts)"]
-    Gen --> Review["human review<br/>+ data validate"]
-    Review --> Data[("data/*.jsonl")]
+    Docs["FastAPI docs<br/>(pinned release)"] --> Write["rows.yml<br/>an open model writes rows"]
+    Write --> Choose["rules, closed containers<br/>+ data validate"]
+    Choose --> Data[("data/*.jsonl")]
     Data --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base<br/>model?"}
     G1 -->|yes| Export["merge + GGUF Q4_K_M"]
@@ -106,7 +106,7 @@ flowchart LR
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
 | `evaluation.py`, `behavior.py`, `sandbox.py` | Eval harness and release gate, the questions from other fields and with planted instructions, and the closed containers that run the code of the answers. |
 | `answer_check.py`, `apicheck.py` | `api_check` of a served answer, and the check behind it that the evaluation uses too. It compares the FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
-| `datasets_tools.py`, `datagen.py` | Dataset validation (including train/eval leakage) and Claude-assisted drafting from the docs. |
+| `datasets_tools.py` | Dataset validation (including train/eval leakage). |
 | `training.py`, `export.py`, `kaggle/`, `scripts/export_gguf.sh` | Fine-tuning, merging, GGUF conversion, Hub publishing, release manifest. |
 
 The most important invariant: **the prompt format lives in `prompts.py` only.**
@@ -224,8 +224,10 @@ replication. In order of cost:
 
 ## Model lifecycle and release gates
 
-1. Data: hand-written and Claude-drafted pairs from the pinned docs, reviewed, then
-   `data validate` (schema, parseable code, duplicates, eval leakage) in CI.
+1. Data: an open model writes the training rows from the pinned docs and programs choose
+   among them (`rows.yml`, see
+   [Training rows](architecture/MODEL_PIPELINE.md#training-rows)), then `data validate`
+   (schema, parseable code, duplicates, eval leakage) in CI.
 2. Train on a free Kaggle GPU (`train.yml` -> `kaggle/pipeline.py`).
 3. Gate 1 (Kaggle): the fine-tune must beat the base model on the eval set.
 4. Export: merge, convert, quantize to Q4_K_M, push adapter and GGUF to the Hub

@@ -2,7 +2,6 @@
 #
 #   pip install -e ".[dev,train]"      # development + training (torch, peft, datasets)
 #   pip install -e ".[serve]"          # production serving (llama.cpp, Postgres, RAG, Sentry)
-#   pip install -e ".[datagen]"        # Claude-assisted dataset drafting
 #
 # The production image installs from the hash-pinned lock in requirements/serve.txt
 # (regenerate with `make lock`).

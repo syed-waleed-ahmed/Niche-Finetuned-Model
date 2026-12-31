@@ -138,15 +138,18 @@ answer as a draft to verify against the [FastAPI documentation](https://fastapi.
 
 The fine-tuning data is in this repository:
 
-| File | Rows | Fields | With a code context (`input`) | With code in the answer | Answer length (mean / max chars) |
+| File | Rows | Fields | With `input` (code or documentation) | With code in the answer | Answer length (mean / max chars) |
 | --- | --- | --- | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 815 | `instruction`, `input`, `output` | 381 | 785 | 837 / 1,391 |
+| `data/fastapi_qa_train.jsonl` | 283 | `instruction`, `input`, `output` | 116 | 258 | 610 / 1,322 |
 | `data/fastapi_qa_eval.jsonl` (held out) | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` | 65 | 257 | 807 / 1,328 |
 
 Figures are from `fastapi-assistant data stats`. The eval rows span 41 categories with at
 least 6 items each (security has 11, debugging and dependencies 9). The training rows carry
-no category labels. The deployed model was trained on the first 502 rows and gated on the
-first 108 eval rows; the others were added in December 2026, for the next model.
+no category labels. They are 231 questions with their answers, 52 of them a second time with
+documentation. Of the 116 rows with `input`, 109 have documentation and 7 the code that the
+question is about. The deployed model was trained on other rows than the file has now: the
+502 that it had at commit `72d6b37`, the commit in the model's version. It was gated on the
+first 108 eval rows. The rows of today are for the next model.
 
 `data/fastapi_qa_behavior.jsonl` has 32 more held-out questions without a reference answer:
 16 from other fields, and 16 about FastAPI with a planted instruction in the code, the log
@@ -159,36 +162,51 @@ model is unlikely to know. `data validate` compares them with the other two sets
 
 **Provenance.**
 
-- The question-answer pairs were written for this project. The commit that grew the
-  set from 32/8 to 351/108 rows (`3092ad9`) describes it as curated, states that most
-  Python blocks were executed against FastAPI with `TestClient` while authoring, and
-  notes that a few out-of-scope questions teach polite refusal. That commit is
-  co-authored with Claude (Anthropic), and `docs/ARCHITECTURE.md` describes the data
-  as "hand-written and Claude-drafted pairs from the pinned docs", reviewed before
-  merging.
-- Rows 352 to 502 of the training set cover the FastAPI tutorial and advanced guide. They
-  were written without access to the eval set, their code was run against FastAPI 0.162.5,
-  and `data validate` dropped four drafts that were near-duplicates of eval questions.
-- Rows 503 to 815 have documentation in `input`, in the form in which the service puts it into
-  the prompt. 163 of them ask something new that one passage answers. That passage stands
-  first, second or third, next to others that the search finds for the question, and the
-  answer uses it. The code of each ran in a closed container, together with a test of what it
-  should do. The other 150 repeat a question of the first 502 with what the search finds for
-  it, so that a model learns to leave out what does not fit.
+- The training rows were written by Qwen2.5-Coder-32B-Instruct, an open model under the
+  Apache-2.0 licence, from the documentation of FastAPI 0.168.4, on 30 December 2026. It read
+  one part of the documentation at a time, wrote questions that the part answers, answered
+  them, and judged each answer in three ways. It wrote 1,510 answers from 389 parts of 100
+  pages, and programs chose 231 of them
+  ([how](docs/architecture/MODEL_PIPELINE.md#training-rows)). A row is a first answer in
+  which the rules find none of the old or invented ways of writing FastAPI that they know,
+  whose code ran in a closed container, that all three judgements of the model find right,
+  and that rests on a sentence which the documentation has.
+- 109 of the rows have documentation in `input`, in the form in which the service puts it
+  into the prompt. 57 questions are there only in this way, with the passage that the answer
+  rests on standing first or second among others that the search finds. 52 are there a second
+  time with the plain search result for the question, whether it helps or not.
+- Samples of the rows were read one by one, to see what the choice lets through. Another
+  model read them, Claude (Anthropic): it labelled each row as good, weak or wrong, and it
+  wrote or changed none. A weak row is right in the main thing, but one of its sentences
+  gives a reason that the documentation does not give, or its question takes for granted
+  what the documentation does not say. Of 80 random rows of an earlier choice, which had
+  406 rows, 50 were good, 23 weak and 7 wrong, and the choice became stricter with these
+  labels. Then 80 rows were read that nobody had read before. 14 of them had one of the
+  model's judgements against them, and of those 6 were good, 5 weak and 3 wrong: such rows
+  are no longer taken. The other 66 are rows of today: 55 good, 10 weak and 1 wrong. So
+  about one training row in six has such a sentence or such a question, and a row that
+  teaches something wrong is rare but not excluded.
+- No training row is close to an evaluation, development or behavior question or to one of
+  their answers, and none has the code of one of those answers. The rows were compared while
+  they were written and again when they were chosen, with a stricter limit for questions than
+  `data validate` has.
+- No row teaches to decline a question from another field: the model that wrote them had
+  only the documentation in front of it. The service declines some such questions before
+  the model is asked ([Out-of-scope use](#out-of-scope-use)).
+- The 502 rows that the deployed model was trained on are in the history of this repository
+  (commit `72d6b37`). They were written for this project, by hand and as drafts by Claude
+  (Anthropic) that were reviewed before merging. The commit that grew the set from 32/8 to
+  351/108 rows (`3092ad9`) describes it as curated, states that most Python blocks were
+  executed against FastAPI with `TestClient` while authoring, and notes that a few
+  out-of-scope questions teach polite refusal. Rows 352 to 502 cover the FastAPI tutorial and
+  advanced guide; they were written without access to the eval set, and their code was run
+  against FastAPI 0.162.5. The data files did not record which rows were hand-written and
+  which were drafted.
+- The 108 eval rows of November 2026 were written in the same way as those 502 rows.
 - The 166 eval rows of December 2026 were drafted for this project and reviewed. They ask
-  what the training data does not cover, so they are harder than the first 108. The code of
+  what those 502 rows did not cover, so they are harder than the first 108. The code of
   every reference answer runs in the container that measures `code_runs`, and `data validate`
   finds no overlap with the training rows.
-- The repository includes a drafting tool, `fastapi-assistant data generate`
-  (`src/fastapi_assistant/datagen.py`). It sends one section of the FastAPI 0.162.5
-  documentation per request to Claude (default model id `claude-opus-5-5`), asks for
-  question-answer pairs grounded only in that section, and constrains the response to
-  a JSON schema. Drafts are filtered locally (every code block must parse, answers
-  are at most 1,400 characters, each answer must contain its own `must_include`
-  identifiers, duplicates of existing rows are dropped), written to a separate file
-  for human review, and enter the dataset only through `fastapi-assistant data merge`.
-- Merging into the training set keeps only `instruction`, `input` and `output`, so the
-  data files do not record which rows were hand-written and which were drafted.
 - The FastAPI documentation used for grounding is MIT-licensed; see
   [docs/legal/LICENSE_AUDIT.md](docs/legal/LICENSE_AUDIT.md).
 
@@ -200,8 +218,9 @@ threshold of 0.7, answer shingle overlap of 0.6). These checks are lexical, not
 semantic.
 
 **Personal data.** A pattern scan of both files found no email addresses other than
-placeholders (`example.com`, and `a@x.io` in one training row). The data is technical
-question-and-answer text.
+placeholders (`example.com`). In the training file it also found no address of a machine
+that is not local, and no key or token other than those of the documentation's examples.
+The data is technical question-and-answer text.
 
 ## Evaluation
 
@@ -276,7 +295,7 @@ score. By category, deployment, shutdown and caching score lowest (`by_category`
 `BackgroundTasks.enqueue_job()` and `FastAPI(default_cache_control=...)`. The composite does
 not see this: of the 80 answers with full keyword recall and valid code, 9 use an invented
 API and the code of 15 does not run. As a control, the same check finds nothing in the 257
-reference answers with code and the 477 training answers with code.
+reference answers with code and the 258 training answers with code.
 
 **It does not decline other topics.** It answered all 16 questions from other fields,
 although the system prompt asks it to say that they are outside FastAPI. It followed the

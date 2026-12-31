@@ -11,7 +11,6 @@ Usage::
     fastapi-assistant export merge --out DIR    # merge adapter into base weights
     fastapi-assistant export push ...           # publish a release to the HF Hub
     fastapi-assistant data validate             # check dataset quality/contamination
-    fastapi-assistant data generate ...         # draft new Q&A pairs from the docs
     fastapi-assistant rag build                 # build the documentation index
     fastapi-assistant rag scope                 # measure which questions are declined
     fastapi-assistant db migrate                # apply Postgres migrations
@@ -120,13 +119,6 @@ def build_parser() -> argparse.ArgumentParser:
     )
     merge_data.add_argument("shards", nargs="+", type=Path)
     merge_data.add_argument("--split", choices=["train", "eval"], required=True)
-    gen = data_sub.add_parser("generate", help="Draft Q&A pairs from the FastAPI docs with Claude.")
-    gen.add_argument("--out", type=Path, required=True)
-    gen.add_argument("--pages", type=int, default=20, help="How many doc sections to sample.")
-    gen.add_argument("--per-chunk", type=int, default=3)
-    gen.add_argument("--ref", default=None, help="FastAPI git tag to read the docs from.")
-    gen.add_argument("--model", default=None, help="Claude model id.")
-    gen.add_argument("--seed", type=int, default=0)
 
     rag = sub.add_parser("rag", help="Retrieval index tooling.")
     rag_sub = rag.add_subparsers(dest="rag_command", required=True)
@@ -322,18 +314,6 @@ def _data(args, settings) -> int:
         target = settings.train_path if args.split == "train" else settings.eval_path
         added, skipped = tools.merge_shards(target, args.shards, split=args.split)
         print(f"Added {added} rows to {target} ({skipped} duplicates skipped)")
-    elif args.data_command == "generate":
-        from .datagen import generate_dataset
-
-        n = generate_dataset(
-            out_path=args.out,
-            n_chunks=args.pages,
-            per_chunk=args.per_chunk,
-            ref=args.ref,
-            model=args.model,
-            seed=args.seed,
-        )
-        print(f"Wrote {n} draft rows to {args.out}. Review them before merging.")
     return 0
 
 

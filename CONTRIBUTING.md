@@ -71,14 +71,13 @@ The extras in `pyproject.toml`:
 
 | Extra | Installs | Needed for |
 | --- | --- | --- |
-| `dev` | pytest, pytest-cov, ruff, mypy, openai | tests and checks (the OpenAI SDK runs `examples/openai_sdk.py` in the tests) |
+| `dev` | pytest, pytest-cov, ruff, mypy, openai, pyflakes | tests and checks (the OpenAI SDK runs `examples/openai_sdk.py` in the tests, and pyflakes belongs to the rules for written training rows) |
 | `train` | `torch` extra plus `datasets` | fine-tuning |
 | `torch` | torch, transformers, peft, accelerate, sentencepiece, protobuf | the transformers backend, merging, export |
 | `postgres` | psycopg and its pool | per-user keys, usage, pgvector |
 | `llamacpp` | llama-cpp-python | the production GGUF backend (needs a C/C++ toolchain if no wheel is available) |
 | `rag` | fastembed | retrieval over the FastAPI docs |
 | `sentry` | sentry-sdk | error reporting |
-| `datagen` | anthropic | drafting training data with Claude |
 | `serve` | `llamacpp`, `postgres`, `rag`, `sentry` | everything the production image runs |
 
 The test suite needs no model, network access, or database. The Makefile wraps the
@@ -156,21 +155,23 @@ instead of `on_event`).
 finds for it, exactly as the service puts it into the prompt (`retrieval.format_context`). A row
 with documentation must be answerable with it or show that it does not help.
 
-To add training data:
+The training rows come from the "Write training rows" workflow (`rows.yml`): an open model
+writes questions and answers from the FastAPI documentation, and programs decide which of them
+become rows. [The model pipeline](docs/architecture/MODEL_PIPELINE.md#training-rows) describes
+it. To change what the rows look like, change `scripts/rows/` and run the workflow again. A
+wrong row is removed in a pull request; if a rule could have found it, add that rule to
+`scripts/rows/rules.py` with an example in `tests/test_rows_rules.py`.
 
-1. Write rows by hand, or draft them with Claude from the official docs:
-   `pip install -e ".[datagen]"`, then
-   `fastapi-assistant data generate --out drafts.jsonl --pages 20`. This needs your
-   own Anthropic credentials and makes one API request per documentation section.
-2. Review every drafted row yourself. Fix or delete anything that is wrong, unclear,
-   or not supported by the documentation.
-3. Merge reviewed rows with `fastapi-assistant data merge drafts.jsonl --split train`.
-4. Run `fastapi-assistant data validate` and `fastapi-assistant data stats`.
-5. In the pull request, say how the rows were produced (hand-written, or drafted and
-   reviewed) and what you checked.
+To add rows of your own:
+
+1. Write them by hand, in the style above.
+2. Merge them with `fastapi-assistant data merge rows.jsonl --split train`.
+3. Run `fastapi-assistant data validate` and `fastapi-assistant data stats`.
+4. In the pull request, say that you wrote them and what you checked.
 
 Only add content you have the right to contribute. The FastAPI documentation is
-MIT-licensed; do not paste text from sources with other terms.
+MIT-licensed; do not paste text from sources with other terms. Text that an AI service wrote
+belongs in the training data only if the terms of that service allow training a model with it.
 
 ## Evaluation integrity
 

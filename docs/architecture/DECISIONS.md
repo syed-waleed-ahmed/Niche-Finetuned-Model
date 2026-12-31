@@ -60,10 +60,9 @@ Training, evaluation and serving stay in one Python package because they must sh
 **Consequences.**
 - No churn in CI paths, the Docker context, imports, the VM bootstrap URLs or the
   documentation.
-- Training modules (`training.py`, `export.py`, `datagen.py`) ship as source in the
-  serving package. Their heavy dependencies are optional extras (`[train]`,
-  `[datagen]` in `pyproject.toml`), and the production image installs only the
-  `serve` lock.
+- Training modules (`training.py`, `export.py`) ship as source in the serving package.
+  Their heavy dependencies are an optional extra (`[train]` in `pyproject.toml`), and the
+  production image installs only the `serve` lock.
 - Revisit if a second deployable service or a second model family is added.
 
 ---

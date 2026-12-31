@@ -77,7 +77,7 @@ Notes on the TinyLlama models (releases up to 2.2.0):
 | llama-cpp-python | 0.3.38 | MIT | PyPI metadata `License: MIT`; on the installed 0.3.36, `LICENSE.md` ("Copyright (c) 2023 Andrei Betlen"); GitHub API `abetlen/llama-cpp-python`: MIT. |
 | llama.cpp and ggml (compiled into the llama-cpp-python wheel) | as vendored by 0.3.38 | MIT | GitHub API `ggml-org/llama.cpp`: MIT. The installed package (0.3.36, checked on the local installation) ships only llama-cpp-python's own `LICENSE.md`; llama.cpp's license text is **not** included, so it is not expected in the image either. |
 | onnxruntime | 1.32.0 | MIT | PyPI metadata; the installed 1.31.1 shipped `LICENSE` and `ThirdPartyNotices.txt`. |
-| fastembed | 0.10.0 | Apache-2.0 | PyPI metadata; ships `LICENSE` and `NOTICE` ("This product includes software developed by Qdrant"). |
+| fastembed | 0.10.1 | Apache-2.0 | PyPI metadata; ships `LICENSE` and `NOTICE` ("This product includes software developed by Qdrant"). |
 
 ## Python dependencies in the container image (`requirements/serve.txt`)
 
@@ -100,7 +100,7 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 | colorama | 0.4.6 | BSD (classifier) | files; Windows only, not in the Linux image |
 | diskcache | 5.6.4 | Apache-2.0 | files; see SECURITY.md for advisory PYSEC-2026-2447 |
 | fastapi | 0.168.4 | MIT | files |
-| fastembed | 0.10.0 | Apache-2.0 | files, including `NOTICE` |
+| fastembed | 0.10.1 | Apache-2.0 | files, including `NOTICE` |
 | filelock | 4.7.0 | MIT | files |
 | flatbuffers | 26.12.11 | Apache-2.0 | files |
 | fsspec | 2026.9.0 | BSD-3-Clause | files |
@@ -143,7 +143,7 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 | requests | 2.34.2 | Apache-2.0 | files, including `NOTICE` |
 | sentry-sdk | 3.1.0 | MIT | files |
 | starlette | 1.11.2 | BSD-3-Clause | files |
-| tokenizers | 0.23.3 | Apache-2.0 (classifier) | no license file in `dist-info` |
+| tokenizers | 1.0.1 | Apache-2.0 | metadata of the wheel: `License-Expression: Apache-2.0` and `License-File: LICENSE` |
 | tqdm | 4.70.2 | MPL-2.0 AND MIT | files |
 | truststore | 0.10.5 | MIT | files |
 | typing-extensions | 4.16.0 | PSF-2.0 | files |
@@ -244,7 +244,7 @@ typescript 7.1.2 (Apache-2.0).
   modification) and writes a `NOTICE` file into the published folder; covered by
   `tests/test_export.py`.
 - **Python packages:** their `LICENSE` and `NOTICE` files are carried in `dist-info`
-  inside the image, except `tokenizers` (metadata only).
+  inside the image.
 
 ### MIT, BSD and ISC (notice-preserving licenses)
 

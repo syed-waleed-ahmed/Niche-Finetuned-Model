@@ -28,6 +28,7 @@ last row under Later), so the deployed model stays and the other items come firs
 | Item | Why |
 | --- | --- |
 | Faster generation | The image uses AVX2 at most. llama.cpp can carry several CPU variants and choose at the start; to be measured on Cloud Run first. |
+| Documentation search and the API check as MCP tools | Other assistants could use them, whatever model they run. |
 
 ## Later
 

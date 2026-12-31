@@ -63,6 +63,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- The `arm64` image uses the dot product instructions of the CPU, which makes it write answers
+  twice as fast. It needs ARMv8.2 with them, so it no longer runs on a Raspberry Pi 4 or an
+  AWS Graviton of the first generation.
+- The image is about 160 MB smaller to download: it no longer stores the wheels of its packages
+  and a second copy of the documentation index.
 - The training rows are written by an open model and chosen by programs: Qwen2.5-Coder-32B
   writes questions and answers from the documentation of FastAPI 0.168.4 on Kaggle
   (`rows.yml`, `kaggle/rows.py`, `scripts/rows/`). A first answer becomes a row if the

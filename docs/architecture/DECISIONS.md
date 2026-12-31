@@ -94,8 +94,16 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
   necessary (ADR-006).
 - Quantisation changes outputs, so the release gate scores the GGUF on llama.cpp,
   not the fp16 adapter (`eval.yml`).
-- llama.cpp is built with `GGML_NATIVE=OFF`, so one image runs on any CPU of its
-  architecture. It gives up host-specific CPU tuning.
+- llama.cpp is built with `GGML_NATIVE=OFF`, so that an image does not depend on the CPU
+  of the machine that built it. What it may use is fixed for each architecture:
+  - `amd64`: up to AVX2, which Cloud Run promises. With AVX-512 as well, an answer was
+    written only 1 to 6% faster on GitHub's runners (EPYC 9V45 and 9V74, Xeon 6975P-C, two
+    threads, December 2026), and a prompt was read 1.2 to 1.8 times as fast. The answers
+    were others than those that the release gate had scored, so it stays off.
+  - `arm64`: the dot product instructions (`armv8.2-a+dotprod`). On a Neoverse V3 they made
+    writing twice as fast (9.8 to 19.5 tokens/s) and reading a prompt three times. Ampere A1,
+    Graviton2 and later, Apple silicon and the Raspberry Pi 5 have them. A CPU without them,
+    such as that of the Raspberry Pi 4, cannot run the image.
 
 ---
 

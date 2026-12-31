@@ -13,10 +13,12 @@ import sys
 import time
 from pathlib import Path
 
-CONFIG = {"repo": "", "ref": "", "command": "", "minutes": 60}
+# "taken": the questions that earlier passes gave, for a command that names TAKEN.
+CONFIG = {"repo": "", "ref": "", "command": "", "minutes": 60, "taken": []}
 # __CONFIG_OVERRIDES__
 TMP = Path("/kaggle/tmp")
 SRC = TMP / "repo"
+TAKEN = TMP / "taken.json"
 VLLM = "0.32.0"  # the last one built for CUDA 12.9; the driver of Kaggle may not have CUDA 13
 
 
@@ -32,9 +34,11 @@ def sh(*args: str, tries: int = 1) -> None:
 
 
 # Whoever fetches the output can see which commit and which command wrote it.
-Path("/kaggle/working/run.json").write_text(json.dumps(CONFIG), encoding="utf-8")
+run = {key: value for key, value in CONFIG.items() if key != "taken"}
+Path("/kaggle/working/run.json").write_text(json.dumps(run), encoding="utf-8")
 sh("nvidia-smi")
 SRC.mkdir(parents=True)
+TAKEN.write_text(json.dumps(CONFIG["taken"]), encoding="utf-8")
 sh("git", "-C", str(SRC), "init", "--quiet")
 sh("git", "-C", str(SRC), "fetch", "--depth", "1", CONFIG["repo"], CONFIG["ref"], tries=3)
 sh("git", "-C", str(SRC), "checkout", "--quiet", "FETCH_HEAD")

@@ -1,11 +1,13 @@
 """Choose the training rows from what was written: python scripts/rows/choose.py OUT IN...
 
-A row is taken when scripts/rows/rules.py finds nothing in its first answer, its code runs, the model
-that wrote it finds it right in all the ways it is asked (or in all but one, if its code is the
-documentation's) and names a sentence of the documentation that it rests on, and neither the
-question, the answer nor its code is close to one that judges the model or to a row taken before
-it.
+A row is taken when scripts/rows/rules.py finds nothing in its first answer, its code runs, the
+model that wrote it finds it right in all the ways it is asked and names a sentence of the
+documentation that it rests on, and neither the question, the answer nor its code is close to
+one that judges the model or to a row taken before it.
 The rules are applied again here, so that a rule that was written after the rows counts too.
+
+The rows of an earlier pass are looked at before those of a later one, in the order that they
+had alone. A later pass therefore adds rows and takes none away.
 """
 
 import json
@@ -148,7 +150,8 @@ def asks(row: dict) -> tuple[str, str]:
 def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
     """The rows that are taken, and how often each reason kept a row out.
 
-    Of rows that are too much alike only the first is taken.
+    Of rows that are too much alike only the first is taken, and the rows of an earlier pass
+    come before those of a later one.
     """
     reasons: Counter[str] = Counter()
     pages: Counter[str] = Counter()
@@ -157,7 +160,7 @@ def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
     answers: Features = []
     codes: Features = []
     rests_on: set[tuple[str, bool]] = set()
-    for row in rows:
+    for row in sorted(rows, key=number_of_pass):  # keeps the order within a pass
         words = content_words(asks(row)[0])
         code = code_of(row)
         reason = why_not(row)
@@ -185,6 +188,11 @@ def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
     return taken, reasons
 
 
+def number_of_pass(row: dict) -> int:
+    """Which pass wrote the row. The first one did not write its number down."""
+    return row.get("pass", 1)
+
+
 def code_of(row: dict) -> frozenset[str]:
     return shingles("\n".join(extract_code_blocks(row["answer"])), 3)
 
@@ -204,8 +212,10 @@ def main(out: str, paths: list[str]) -> None:
     print(
         f"with code in the question: {sum(bool(r['code'].strip()) for r in taken)} - "
         f"without Python in the answer: {sum(not extract_code_blocks(r['answer']) for r in taken)}"
-        f" - repaired: {sum(r['repaired'] for r in taken)}"
     )
+    passes = Counter(number_of_pass(row) for row in rows)
+    took = Counter(number_of_pass(row) for row in taken)
+    print(" - ".join(f"pass {n}: {took[n]} of {passes[n]} answers" for n in sorted(passes)))
     print(
         f"pages: {len(pages)}, the most rows of one: {max(pages.values())} - characters of an "
         f"answer: median {sizes[len(sizes) // 2]}, most {sizes[-1]}"

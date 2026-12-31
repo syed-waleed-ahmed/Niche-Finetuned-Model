@@ -110,6 +110,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
   release pull request of the training workflow updates them. The other documents link to
   the model card instead of repeating the numbers.
+- The serving lock has fastembed 0.10.1 and tokenizers 1.0.1. fastembed 0.10.0 did not allow
+  tokenizers 1, so the two move together.
 
 ### Removed
 

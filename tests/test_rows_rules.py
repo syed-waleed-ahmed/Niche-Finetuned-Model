@@ -79,6 +79,10 @@ CASES = [
     ("foreign package", "", answer("import requests\nprint(requests)"), ["main", "pytest"], None, ["does not use here: requests"], []),
     ("foreign but in the question", "import requests\nprint(1)", answer("import requests\nprint(requests.get)"), ["pytest"], None, [], ["does not use here"]),
     ("same as question", "x = 1", answer("x = 1  # same"), None, None, ["the same as in the question"], []),
+    ("the question's code with Annotated", APP + "from fastapi import Depends\n\ndef dep():\n    return 1\n\n@app.get('/')\ndef f(d: int = Depends(dep)):\n    return d", answer(APP + "from typing import Annotated\n\nfrom fastapi import Depends\n\ndef dep():\n    return 1\n\n@app.get('/')\ndef f(d: Annotated[int, Depends(dep)]):\n    return d"), None, None, ["changes only how the question's code declares parameters"], ["the same as in the question"]),
+    ("the question's code with the default in Query", APP + "from fastapi import Query\n\n@app.get('/')\ndef f(q: str | None = Query(None, max_length=5)):\n    return q", answer(APP + "from typing import Annotated\n\nfrom fastapi import Query\n\n@app.get('/')\ndef f(q: Annotated[str | None, Query(max_length=5)] = None):\n    return q"), None, None, ["changes only how the question's code declares parameters"], []),
+    ("the question's code with Annotated and a change", APP + "from fastapi import Depends\n\ndef dep():\n    return 1\n\n@app.get('/')\ndef f(d: int = Depends(dep)):\n    return d", answer(APP + "from typing import Annotated\n\nfrom fastapi import Depends\n\ndef dep():\n    return 1\n\n@app.get('/')\ndef f(d: Annotated[int, Depends(dep)]):\n    return d + 1"), None, None, [], ["changes only how", "the same as in the question"]),
+    ("the question's code with another limit in Query", APP + "from fastapi import Query\n\n@app.get('/')\ndef f(q: str | None = Query(None, max_length=5)):\n    return q", answer(APP + "from typing import Annotated\n\nfrom fastapi import Query\n\n@app.get('/')\ndef f(q: Annotated[str | None, Query(max_length=9)] = None):\n    return q"), None, None, [], ["changes only how"]),
     ("good", "", answer(APP + "@app.get('/items/{item_id}')\nasync def read_item(item_id: int):\n    return {'item_id': item_id}", tail="\n\nThe value is converted to an int."), ["fastapi"], "```python\napp = FastAPI()\n```", [], ["", ]),
     ("undefined name", "", answer(APP + "@app.get('/')\ndef f():\n    return helper()"), None, None, ["uses names that it does not import or define"], []),
     ("unused import", "", answer("from fastapi import FastAPI, Query\n\napp = FastAPI(title='x')"), None, None, ["imports names that it does not use"], []),
@@ -136,6 +140,23 @@ def test_rules(case):
         assert not found
     for part in must_not:
         assert not part or not any(part in finding for finding in found), found
+
+
+def test_code_that_is_written_with_annotated_because_that_was_asked():
+    given = (
+        APP
+        + "from fastapi import Depends\n\ndef dep():\n    return 1\n\n@app.get('/')\ndef f(d: int = Depends(dep)):\n    return d"
+    )
+    code = (
+        APP
+        + "from typing import Annotated\n\nfrom fastapi import Depends\n\ndef dep():\n    return 1\n\n"
+    )
+    code += "@app.get('/')\ndef f(d: Annotated[int, Depends(dep)]):\n    return d"
+    part = "changes only how the question's code declares parameters"
+    asked = rules.look_at(given, answer(code), None, None, "How do I write this with Annotated?")
+    other = rules.look_at(given, answer(code), None, None, "Why do I get an error here?")
+    assert not any(part in finding for finding in asked[0])
+    assert any(part in finding for finding in other[0])
 
 
 def test_tags_of_code_blocks():

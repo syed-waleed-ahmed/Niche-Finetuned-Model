@@ -84,6 +84,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   one of the serving lock) instead of 0.162.5. It no longer contains pages about the project
   and its community, such as the lists of contributors and sponsors, nor the reference pages,
   which are empty outside the website.
+- The serving lock has FastAPI 0.169.1, and with it the image, its documentation index and
+  the container that runs the code of the answers (`eval/sandbox/requirements.txt`).
 - No code block is cut in half any more, neither in the index nor in the prompt. A passage
   that does not fit into the prompt loses whole paragraphs and code blocks from its end, and
   one of which too little would remain is left out.

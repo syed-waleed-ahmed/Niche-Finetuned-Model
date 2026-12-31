@@ -68,7 +68,7 @@ Notes on the TinyLlama models (releases up to 2.2.0):
 
 | Component | Role | Distributed? | License | How verified |
 | --- | --- | --- | --- | --- |
-| FastAPI documentation (`docs/en/docs` and `docs_src`), downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus, and the text that the training rows are written from (`scripts/rows/`), both at the tag of the FastAPI version in `requirements/serve.txt` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tags `0.162.5` and `0.168.4`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata and PyPI for 0.168.4: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
+| FastAPI documentation (`docs/en/docs` and `docs_src`), downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus, and the text that the training rows are written from (`scripts/rows/`), both at the tag of the FastAPI version in `requirements/serve.txt` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tags `0.162.5`, `0.168.4` and `0.169.1`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata and PyPI for 0.168.4: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
 
 ## Inference runtime
 
@@ -92,14 +92,14 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 | Package | Version checked | License | Notes |
 | --- | --- | --- | --- |
 | annotated-doc | 0.0.7 | MIT | files |
-| annotated-types | 0.8.0 | MIT | files |
+| annotated-types | 0.9.0 | MIT | files |
 | anyio | 4.16.0 | MIT | files |
 | certifi | 2026.11.20 | MPL-2.0 | files; file-level copyleft (see the [obligations](#obligations-and-open-items)) |
 | charset-normalizer | 3.5.3 | MIT | files |
 | click | 8.5.1 | BSD-3-Clause | files |
 | colorama | 0.4.6 | BSD (classifier) | files; Windows only, not in the Linux image |
 | diskcache | 5.6.4 | Apache-2.0 | files; see SECURITY.md for advisory PYSEC-2026-2447 |
-| fastapi | 0.168.4 | MIT | files |
+| fastapi | 0.169.1 | MIT | files |
 | fastembed | 0.10.0 | Apache-2.0 | files, including `NOTICE` |
 | filelock | 4.7.0 | MIT | files |
 | flatbuffers | 26.12.11 | Apache-2.0 | files |
@@ -109,10 +109,10 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 | hf-xet | 1.8.2 | Apache-2.0 | files |
 | hpack | 4.2.0 | MIT | files |
 | httpcore | 1.0.9 | BSD-3-Clause | files |
-| httpcore2 | 2.18.1 | BSD-3-Clause | files |
+| httpcore2 | 2.18.2 | BSD-3-Clause | files |
 | httptools | 0.9.0 | MIT | files, including vendored http-parser (MIT) and llhttp licenses |
 | httpx | 0.29.0 | BSD-3-Clause | files |
-| httpx2 | 2.18.1 | BSD-3-Clause | files |
+| httpx2 | 2.18.2 | BSD-3-Clause | files |
 | httpx2-jsfetch | 1.0 | BSD-3-Clause | files; for WebAssembly only, not in the Linux image |
 | huggingface-hub | 2.8.0 | Apache-2.0 | files |
 | hypercorn | 0.18.0 | MIT | files |
@@ -131,14 +131,14 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 | priority | 2.0.0 | MIT | files |
 | prometheus-client | 0.27.0 | Apache-2.0 AND BSD-2-Clause | files, including `NOTICE` |
 | protobuf | 7.37.1 | BSD-3-Clause | files; checked on 7.37.0, because the metadata does not name them |
-| psycopg | 3.3.10 | LGPL-3.0-only | files; see the [obligations](#obligations-and-open-items) |
-| psycopg-binary | 3.3.10 | LGPL-3.0-only | files; bundles native libraries (see the [obligations](#obligations-and-open-items)) |
+| psycopg | 3.3.11 | LGPL-3.0-only | files; see the [obligations](#obligations-and-open-items) |
+| psycopg-binary | 3.3.11 | LGPL-3.0-only | files; bundles native libraries (see the [obligations](#obligations-and-open-items)) |
 | psycopg-pool | 3.3.4 | LGPL-3.0-only | files |
 | py-rust-stemmers | 0.1.8 | MIT | no license field in metadata; `LICENSE` file reads "MIT License, Copyright (c) 2024 qdrant" |
 | pydantic | 2.14.4 | MIT | files |
 | pydantic-core | 2.50.5 | MIT | files |
 | pydantic-settings | 2.16.4 | MIT | files |
-| python-dotenv | 1.2.4 | BSD-3-Clause | files |
+| python-dotenv | 1.2.5 | BSD-3-Clause | files |
 | pyyaml | 6.0.5 | MIT | files |
 | requests | 2.34.2 | Apache-2.0 | files, including `NOTICE` |
 | sentry-sdk | 3.1.0 | MIT | files |

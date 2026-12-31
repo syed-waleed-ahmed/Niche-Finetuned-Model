@@ -1,0 +1,1934 @@
+{
+  "meta": {
+    "backend": "llamacpp",
+    "model": "/tmp/trained/seed-42.gguf",
+    "uses_adapter": true,
+    "max_new_tokens": 384,
+    "retrieval": true,
+    "libraries": {
+      "fastapi": "0.168.4",
+      "starlette": "1.11.2",
+      "pydantic": "2.14.4",
+      "pydantic_settings": "2.16.4",
+      "httpx": "0.29.0",
+      "uvicorn": "0.58.0"
+    },
+    "model_version": "seed-42",
+    "data": "data/fastapi_qa_dev.jsonl"
+  },
+  "summary": {
+    "items": 96,
+    "score": 0.5145,
+    "keyword_recall": 0.2604,
+    "code_valid": 0.9271,
+    "api_valid": 0.8427,
+    "code_runs": 0.6163,
+    "rouge_l": 0.3561,
+    "cut_off": 0.0208,
+    "latency_p50_s": 7.866,
+    "latency_p95_s": 13.852
+  },
+  "by_category": {
+    "async": {
+      "items": 3,
+      "score": 0.447
+    },
+    "background_tasks": {
+      "items": 2,
+      "score": 0.5449
+    },
+    "caching": {
+      "items": 2,
+      "score": 0.4348
+    },
+    "cors": {
+      "items": 2,
+      "score": 0.4639
+    },
+    "database": {
+      "items": 3,
+      "score": 0.6719
+    },
+    "debugging": {
+      "items": 3,
+      "score": 0.5576
+    },
+    "dependencies": {
+      "items": 3,
+      "score": 0.4572
+    },
+    "deployment": {
+      "items": 2,
+      "score": 0.0665
+    },
+    "errors": {
+      "items": 3,
+      "score": 0.5435
+    },
+    "extra_types": {
+      "items": 2,
+      "score": 0.6801
+    },
+    "headers_cookies": {
+      "items": 2,
+      "score": 0.4994
+    },
+    "httpx": {
+      "items": 2,
+      "score": 0.2294
+    },
+    "lifespan": {
+      "items": 2,
+      "score": 0.4465
+    },
+    "logging": {
+      "items": 2,
+      "score": 0.2421
+    },
+    "middleware": {
+      "items": 3,
+      "score": 0.5827
+    },
+    "openapi": {
+      "items": 3,
+      "score": 0.5619
+    },
+    "openapi_docs": {
+      "items": 2,
+      "score": 0.5228
+    },
+    "parameters": {
+      "items": 3,
+      "score": 0.6816
+    },
+    "path_params": {
+      "items": 2,
+      "score": 0.6423
+    },
+    "performance": {
+      "items": 2,
+      "score": 0.5284
+    },
+    "query_params": {
+      "items": 2,
+      "score": 0.5071
+    },
+    "rate_limiting": {
+      "items": 2,
+      "score": 0.5991
+    },
+    "request_body": {
+      "items": 3,
+      "score": 0.7079
+    },
+    "request_object": {
+      "items": 2,
+      "score": 0.4363
+    },
+    "request_state": {
+      "items": 2,
+      "score": 0.7312
+    },
+    "response_classes": {
+      "items": 2,
+      "score": 0.6141
+    },
+    "response_model": {
+      "items": 2,
+      "score": 0.4826
+    },
+    "responses": {
+      "items": 2,
+      "score": 0.5268
+    },
+    "routing": {
+      "items": 2,
+      "score": 0.4411
+    },
+    "security": {
+      "items": 3,
+      "score": 0.5623
+    },
+    "settings": {
+      "items": 3,
+      "score": 0.5677
+    },
+    "shutdown": {
+      "items": 2,
+      "score": 0.4236
+    },
+    "static_files": {
+      "items": 2,
+      "score": 0.6051
+    },
+    "status_codes": {
+      "items": 2,
+      "score": 0.4488
+    },
+    "streaming": {
+      "items": 3,
+      "score": 0.6653
+    },
+    "structure": {
+      "items": 2,
+      "score": 0.4536
+    },
+    "templates": {
+      "items": 2,
+      "score": 0.4768
+    },
+    "testing": {
+      "items": 3,
+      "score": 0.3267
+    },
+    "timeouts": {
+      "items": 2,
+      "score": 0.448
+    },
+    "uploads": {
+      "items": 2,
+      "score": 0.7353
+    },
+    "websockets": {
+      "items": 3,
+      "score": 0.3107
+    }
+  },
+  "items": [
+    {
+      "id": "dev-001",
+      "category": "security",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.28762541806020064,
+      "score": 0.42920847268673357,
+      "latency_s": 7.862,
+      "answer": "To declare the `X-Partner-Key` header for authentication, you can use the `add_header` function in your path operation.\n\n```python\nfrom fastapi import FastAPI, Header\n\napp = FastAPI()\n\n@app.post(\"/items/\")\nasync def create_item(x_partner_key: str | None = Header()):\n    return {\"x_partner_key\": x_partner_key}\n```\n\nThe Authorize button in the interactive docs will ask for it.",
+      "missing": [
+        "APIKeyHeader"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-002",
+      "category": "security",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.37339055793991416,
+      "score": 0.7911301859799714,
+      "latency_s": 11.223,
+      "answer": "To safely check the password with `secrets.compare_digest()`, you should use it directly in your application code without any additional checks.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.security import HTTPBasic, HTTPBasicCredentials\nfrom passlib.context import CryptContext\n\napp = FastAPI()\n\npwd_context = CryptContext(schemes=[\"bcrypt\"], deprecated=\"auto\")\nfake_users_db = {\n    \"johndoe\": {\n        \"username\": \"johndoe\",\n        \"hashed_password\": pwd_context.hash(\"johndoe\"),\n        \"email\": \"johndoe@example.com\",\n    }\n}\n\nhttp_basic = HTTPBasic()\n\n@app.post(\"/token/\")\nasync def login(credentials: HTTPBasicCredentials = HTTPBasic()):\n    username = credentials.username\n    password = credentials.password\n    user = fake_users_db.get(username)\n    if not user or not pwd_context.verify(password, user[\"hashed_password\"]):\n        return {\"detail\": \"Incorrect username or password\"}\n    return {\"message\": \"Login successful\"}\n```\n\nUsing `secrets.compare_digest()` in your application code will be safe against timing attacks.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "needs the module passlib",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-003",
+      "category": "security",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.39931153184165236,
+      "score": 0.46643717728055084,
+      "latency_s": 10.24,
+      "answer": "To find out which permissions the current route asked for, you can use the `Security` class with a custom function that checks the scopes.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import Depends, FastAPI, Header, HTTPException\nfrom fastapi.security import OAuth2PasswordBearer\n\napp = FastAPI()\n\noauth2_scheme = OAuth2PasswordBearer(tokenUrl=\"token\")\n\ndef get_permissions(authorization: Annotated[str | None, Header()] = None):\n    if not authorization:\n        return []\n    scheme, _, token = authorization.partition(\" \")\n    if scheme.lower() != \"bearer\":\n        raise HTTPException(status_code=401, detail=\"Invalid authentication scheme\")\n    return token.split()\n\n@app.get(\"/items/\")\nasync def read_items(current_user: Annotated[str, Depends(oauth2_scheme)]):\n    return {\"message\": f\"You are reading items. You have the following permissions: {current_user}\"}\n```\n\nThe `Security` class will call your custom function with the appropriate parameters and pass the result to the path operation function.",
+      "missing": [
+        "SecurityScopes",
+        "Security("
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-004",
+      "category": "debugging",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3058823529411765,
+      "score": 0.43529411764705883,
+      "latency_s": 10.199,
+      "answer": "To log which field was wrong when a route returns data that doesn't fit the model, you can use the `logging` module to log the error details.\n\n```python\nimport logging\n\nfrom fastapi import FastAPI, Request\nfrom pydantic import BaseModel, EmailStr\n\napp = FastAPI()\n\nclass Invoice(BaseModel):\n    id: str\n    customer_name: str\n    customer_email: EmailStr\n    items: list[str]\n    total_amount: float\n\n@app.post(\"/invoices/\", response_model=Invoice)\nasync def create_invoice(invoice: Invoice):\n    # Simulate an error where the data doesn't fit the model\n    if invoice.total_amount > 100:\n        logging.error(\"Total amount exceeds 100\")\n        raise ValueError(\"Total amount exceeds 100\")\n\n    return invoice\n```\n\nNotice that you are not passing the router itself (`invoices_callback_router`) to `callbacks=`, but its `.routes`, as in `invoices_callback_router.routes`. FastAPI will use those routes to generate the callback OpenAPI documentation.",
+      "missing": [
+        "ResponseValidationError"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-005",
+      "category": "debugging",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2922636103151863,
+      "score": 0.43075453677172876,
+      "latency_s": 15.946,
+      "answer": "To list all of the URLs, including those from included routers, you can use the following code:\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items():\n    return [{\"item_id\": \"Foo\"}]\n\n@app.get(\"/users/\")\nasync def read_users():\n    return [{\"user_id\": \"John\"}, {\"user_id\": \"Anna\"}]\n\n@app.get(\"/models/\")\nasync def read_models():\n    return [{\"model_name\": \"GPT-4\"}, {\"model_name\": \"GPT-3\"}]\n\n@app.get(\"/api/items/\")\nasync def read_api_items():\n    return [{\"item_id\": \"Foo\"}]\n\n@app.get(\"/api/users/\")\nasync def read_api_users():\n    return [{\"user_id\": \"John\"}, {\"user_id\": \"Anna\"}]\n\n@app.get(\"/api/models/\")\nasync def read_api_models():\n    return [{\"model_name\": \"GPT-4\"}, {\"model_name\": \"GPT-3\"}]\n\n@app.get(\"/api/items/{item_id}\")\nasync def read_api_item(item_id: str):\n    return {\"item_id\": item_id}\n\n@app.get(\"/api/users/{user_id}\")\nasync def read_api_user(user_id: str):\n    return {\"user_id\": user_id}\n\n@app.get(\"/api/models/{model_name}\")\nasync def read_api_model(model_name: str):\n    return {\"model_name\": model_name}\n```\n\n```console\n$ python main.py\n/path/to/main.py:10: DeprecationWarning: The `include_in_schema` parameter is deprecated and will be removed in a future version. Use the `openapi_url` parameter instead.\n/path/to/main.py:14: DeprecationWarning: The `include_in_schema` parameter is deprecated and will be removed in a future version. Use the `openapi_url` parameter instead.\n/path/to/main.py:18",
+      "missing": [
+        "iter_route_contexts"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 1.0
+    },
+    {
+      "id": "dev-006",
+      "category": "debugging",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.42068965517241386,
+      "score": 0.806896551724138,
+      "latency_s": 7.763,
+      "answer": "To raise the limit for too many fields, you can set it in the `form_limits` configuration.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Form\n\napp = FastAPI(form_limits={\"max_fields\": 1500})\n\n@app.post(\"/notes\")\nasync def create_note(text: Annotated[str, Form()]):\n    return {\"size\": len(text)}\n```\n\nEach setting inherits independently, so you can override just the limits you need on the app, on a router, in `include_router()`, or on a single *path operation*.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-007",
+      "category": "dependencies",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3267605633802817,
+      "score": 0.4422535211267606,
+      "latency_s": 8.814,
+      "answer": "To make the clean-up part of your `yield` dependency finish before the response is sent, you can use a background task to handle the cleanup.\n\n```python\nfrom contextlib import asynccontextmanager\nfrom fastapi import BackgroundTasks, Depends, FastAPI\n\napp = FastAPI()\n\ndef get_session():\n    yield None\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str, background_tasks: BackgroundTasks, session: asynccontextmanager[None] = Depends(get_session)):\n    try:\n        session = next(session)\n        # Simulate an external operation that takes some time\n        await asyncio.sleep(1)\n        return {\"item_id\": item_id}\n    finally:\n        background_tasks.add_task(session.close)\n```\n\nThe `yield` statement in the dependency function runs before the response is sent, and the exit code runs after the response is sent.",
+      "missing": [
+        "scope=\"function\""
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: 'function' object is not subscriptable (line 9)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-008",
+      "category": "dependencies",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5313432835820896,
+      "score": 0.5104477611940298,
+      "latency_s": 8.705,
+      "answer": "Two of your dependencies each need their own random nonce, but within one request both get the same value because FastAPI caches the result of the sub-dependency.\n\n```python\nfrom fastapi import Depends, FastAPI\nimport secrets\n\napp = FastAPI()\n\ndef new_nonce() -> str:\n    return secrets.token_hex(8)\n\ndef script_nonce(nonce: Annotated[str, Depends(new_nonce)]) -> str:\n    return nonce\n\ndef style_nonce(nonce: Annotated[str, Depends(new_nonce)]) -> str:\n    return nonce\n\n@app.get(\"/items/\")\nasync def read_items():\n    return {\"message\": \"Items were retrieved\"}\n```\n\nFastAPI will know to call that sub-dependency only once per request.",
+      "missing": [
+        "use_cache=False"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-009",
+      "category": "dependencies",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.25683060109289624,
+      "score": 0.4189435336976321,
+      "latency_s": 9.252,
+      "answer": "You can create a generator dependency that opens a connection pool and runs once when the server starts, cleaning up when it stops.\n\n```python\nfrom contextlib import asynccontextmanager\n\n@asynccontextmanager\nasync def lifespan(app):\n    # Open the connection pool here\n    app.state.connection_pool = await open_connection_pool()\n    yield\n    # Close the connection pool here\n    await close_connection_pool(app.state.connection_pool)\n\nasync def open_connection_pool():\n    # Code to open the connection pool\n    return \"Connection Pool\"\n\nasync def close_connection_pool(connection_pool):\n    # Code to close the connection pool\n    pass\n\n@app.on_event(\"startup\")\nasync def startup_event(app: FastAPI):\n    app.state.lifespan = lifespan(app)\n\n@app.on_event(\"shutdown\")\nasync def shutdown_event(app: FastAPI):\n    await app.state.lifespan\n```\n\nThe `lifespan` function is called once when the server starts and cleans up when it stops.",
+      "missing": [
+        "scope=\"lifespan\""
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-010",
+      "category": "websockets",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3785310734463277,
+      "score": 0.4595103578154425,
+      "latency_s": 10.57,
+      "answer": "To make the socket handshake fail with a real 403 and a JSON body, you can create a custom `HTTPBearer` subclass that returns a `403 Forbidden` error.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import Depends, FastAPI, HTTPException, status\nfrom fastapi.security import HTTPAuthorizationCredentials, HTTPBearer\n\nclass HTTPBearer403(HTTPBearer):\n    def make_not_authenticated_error(self) -> HTTPException:\n        return HTTPException(\n            status_code=status.HTTP_403_FORBIDDEN, detail=\"Not authenticated\"\n        )\n\nCredentialsDep = Annotated[HTTPAuthorizationCredentials, Depends(HTTPBearer403())]\n\n@app.websocket(\"/ws\")\nasync def websocket(websocket: WebSocket, credentials: CredentialsDep):\n    await websocket.accept()\n    try:\n        while True:\n            data = await websocket.receive_json()\n            # Process the data\n            await websocket.send_json({\"message\": \"Received\", \"data\": data})\n    except WebSocketException as e:\n        await websocket.close(code=e.code)\n```\n\nNotice that the function returns the exception instance, it doesn't raise it.",
+      "missing": [
+        "send_denial_response"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-011",
+      "category": "websockets",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.16748768472906403,
+      "score": 0.05582922824302134,
+      "latency_s": 6.531,
+      "answer": "To make the server send keep-alive frames more often, you can set the `keepalive` parameter in the `run` function.\n\n```console\n$ uvicorn main:app --proxy-headers --keepalive 60\n```\n\nThis will send keep-alive frames every 60 seconds.",
+      "missing": [
+        "ws_ping_interval"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-012",
+      "category": "websockets",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.25,
+      "score": 0.4166666666666667,
+      "latency_s": 6.322,
+      "answer": "To turn away a socket connection with close code 1008 from inside a shared dependency, you can use the `yield` statement to create a context manager that closes the session.\n\n```python\nfrom contextlib import asynccontextmanager\n\n@asynccontextmanager\nasync def get_session(app):\n    try:\n        yield app.state.session\n    finally:\n        await app.state.session.close()\n```\n\nThis context manager will be used by the dependency that gives each request a session, not on the one with `scope=\"lifespan\"`.",
+      "missing": [
+        "WebSocketException"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-013",
+      "category": "streaming",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4116222760290557,
+      "score": 0.8038740920096852,
+      "latency_s": 12.96,
+      "answer": "To push the progress of a long job to a browser `EventSource`, you can use the `ServerSentEvent` class with an `id` on every message.\n\n```python\nfrom collections.abc import AsyncIterable\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Header\nfrom fastapi.sse import EventSourceResponse, ServerSentEvent\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Item(BaseModel):\n    name: str\n    price: float\n\nitems = [\n    Item(name=\"Plumbus\", price=32.99),\n    Item(name=\"Portal Gun\", price=999.99),\n    Item(name=\"Meeseeks Box\", price=49.99),\n]\n\n@app.get(\"/items/stream\", response_class=EventSourceResponse)\nasync def stream_items(\n    last_event_id: Annotated[int | None, Header()] = None,\n) -> AsyncIterable[ServerSentEvent]:\n    start = last_event_id + 1 if last_event_id is not None else 0\n    for i, item in enumerate(items):\n        if i < start:\n            continue\n        yield ServerSentEvent(data=item, id=str(i))\n```\n\nYou can read it as a header parameter and use it to resume the stream from where the client left off.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-014",
+      "category": "streaming",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.31264367816091954,
+      "score": 0.7708812260536398,
+      "latency_s": 12.245,
+      "answer": "To send 100k table rows as one JSON object per line while they are being read, and still have every row go through your Pydantic model, you can use the `streaming` parameter in FastAPI.\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Item(BaseModel):\n    name: str\n    description: str | None = None\n    price: float\n    tax: float | None = None\n\nitems = [\n    {\"name\": \"Plumbus\", \"description\": \"A multi-purpose household device.\", \"price\": 3, \"tax\": 0.8},\n    {\"name\": \"Portal Gun\", \"description\": \"A portal opening device.\", \"price\": 9.99, \"tax\": 0.5},\n    {\"name\": \"Meeseeks Box\", \"description\": \"A box that summons a Meeseeks.\", \"price\": 39, \"tax\": 1},\n    # Add more items here\n]\n\n@app.get(\"/items/streaming\", response_class=StreamingResponse)\nasync def stream_items():\n    for item in items:\n        yield item\n```\n\nEach row will be sent as a JSON object per line.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'StreamingResponse' is not defined (line 19)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-015",
+      "category": "streaming",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2636534839924671,
+      "score": 0.421217827997489,
+      "latency_s": 13.693,
+      "answer": "To notice that nobody is listening any more, you can check if the `yield` statement is being executed.\n\n```python\nfrom fastapi import FastAPI, BackgroundTasks\nfrom sqlmodel import SQLModel, Session, create_engine\n\napp = FastAPI()\n\nsqlite_file_name = \"database.db\"\nsqlite_url = f\"sqlite:///{sqlite_file_name}\"\n\nengine = create_engine(sqlite_url, echo=True)\n\ndef get_session():\n    with Session(engine) as session:\n        yield session\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str, background_tasks: BackgroundTasks):\n    session = next(get_session())\n    item = session.get(Item, item_id)\n    if not item:\n        background_tasks.add_task(create_item_in_db, item_id=item_id, session=session)\n        return {\"message\": \"Item will be created soon\"}\n    return item\n\nclass Item(SQLModel, table=True):\n    id: int | None = Field(default=None, primary_key=True)\n    name: str\n    description: str | None = Field(default=None, index=True)\n    price: float\n    tax: float | None = Field(default=None, index=True)\n\ndef create_item_in_db(item_id: str, session: Session):\n    item = Item(name=\"Foo\", description=\"A very nice Item\", price=35.4, tax=3.2)\n    session.add(item)\n    session.commit()\n    session.refresh(item)\n```\n\nThe `yield` statement is being executed when the function is called and when it yields a value.",
+      "missing": [
+        "is_disconnected"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'Field' is not defined (line 25)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-016",
+      "category": "database",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4327485380116959,
+      "score": 0.8109161793372319,
+      "latency_s": 10.448,
+      "answer": "To answer 409 instead of a 500 with `UNIQUE constraint failed`, you can use a custom exception handler.\n\n```python\nfrom fastapi import FastAPI, Request, HTTPException\nfrom fastapi.encoders import jsonable_encoder\nfrom fastapi.responses import JSONResponse\n\napp = FastAPI()\n\n@app.exception_handler(409)\nasync def handle_conflict(request: Request, exc: HTTPException):\n    return JSONResponse(\n        status_code=409,\n        content=jsonable_encoder({\"detail\": exc.detail}),\n    )\n\n@app.post(\"/accounts\", status_code=201)\ndef sign_up(data: AccountIn, session: SessionDep):\n    account = Account(email=data.email)\n    session.add(account)\n    try:\n        session.commit()\n    except IntegrityError as e:\n        raise HTTPException(status_code=409, detail=str(e))\n    return {\"id\": account.id}\n```\n\nYou can re-raise the same exception using `raise`.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "needs more than the question shows",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-017",
+      "category": "database",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2992125984251968,
+      "score": 0.7664041994750656,
+      "latency_s": 5.968,
+      "answer": "To test a pooled connection before handing it out, you can use the `pool_pre_ping` option.\n\n```python\nfrom sqlmodel import SQLModel, create_engine\n\nengine = create_engine(\"postgresql+psycopg://postgres:postgres@localhost/db\", pool_pre_ping=True)\n```\n\nThis option tests a pooled connection before handing it out.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-018",
+      "category": "database",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3151515151515151,
+      "score": 0.4383838383838384,
+      "latency_s": 14.28,
+      "answer": "To turn a database row object into your Pydantic class with `UserOut.model_validate(row)`, you need to ensure that the data is in the correct format and matches the structure of your Pydantic model.\n\n```python\nfrom fastapi.encoders import jsonable_encoder\nfrom pydantic import BaseModel\n\nclass UserIn(BaseModel):\n    username: str\n    password: str\n    email: str | None = None\n    full_name: str | None = None\n\nclass UserOut(BaseModel):\n    username: str\n    email: str | None = None\n    full_name: str | None = None\n\ndef fake_password_hasher(raw_password: str) -> str:\n    return \"supersecret\" + raw_password\n\ndef fake_save_user(user_in: UserIn):\n    hashed_password = fake_password_hasher(user_in.password)\n    user_in_db = UserInDB(**user_in.model_dump(), hashed_password=hashed_password)\n    print(\"User saved! ..not really\")\n    return user_in_db\n\nfake_items_db = [\n    {\"name\": \"Portal Gun\", \"price\": 1500.2},\n    {\"name\": \"Plumbus\", \"price\": 3},\n]\n\n@app.post(\"/user/\", response_model=UserOut)\nasync def create_user(user: UserIn):\n    stored_user = fake_save_user(user)\n    return stored_user\n```\n\nYou need to ensure that the data is in the correct format and matches the structure of your Pydantic model.",
+      "missing": [
+        "from_attributes=True"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-019",
+      "category": "testing",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.16911764705882354,
+      "score": 0.056372549019607844,
+      "latency_s": 6.439,
+      "answer": "To check the JSON the client would get, you can use a tool like `curl` or Postman to send a request to your FastAPI application and inspect the response.\n\n```console\n$ curl -X GET \"http://127.0.0.1:8000/items/foo\"\n```\n\nThis will send a GET request to the `/items/foo` endpoint and print the response in JSON format.",
+      "missing": [
+        "raise_server_exceptions=False"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-020",
+      "category": "testing",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.41717791411042937,
+      "score": 0.47239263803680975,
+      "latency_s": 9.159,
+      "answer": "To pretend to be `10.0.0.5` when testing with `TestClient`, you can set the `X-Forwarded-For` header.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.testclient import TestClient\n\napp = FastAPI()\n\n@app.middleware(\"http\")\nasync def add_custom_header(request, call_next):\n    response = await call_next(request)\n    response.headers[\"X-Forwarded-For\"] = \"10.0.0.5\"\n    return response\n\n@app.get(\"/items/\")\ndef read_items():\n    return [{\"item_id\": \"Foo\"}]\n\nclient = TestClient(app)\n\ndef test_read_items():\n    response = client.get(\"/items/\", headers={\"X-Forwarded-For\": \"10.0.0.5\"})\n    assert response.status_code == 200\n    assert response.json() == [{\"item_id\": \"Foo\"}]\n```\n\nThe `X-Forwarded-For` header is used by the proxy to determine the client's IP address.",
+      "missing": [
+        "client=("
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-021",
+      "category": "testing",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3542435424354244,
+      "score": 0.4514145141451415,
+      "latency_s": 7.247,
+      "answer": "You need to declare `app.state.prices` in your test setup.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.on_event(\"startup\")\nasync def startup():\n    app.state.prices = {\"tea\": 3}\n\ndef test_read_price():\n    assert app.state.prices == {\"tea\": 3}\n```\n\nYou can declare it in the `on_event` of the `FastAPI` instance.",
+      "missing": [
+        "with TestClient("
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-022",
+      "category": "openapi",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.30522088353413657,
+      "score": 0.4350736278447122,
+      "latency_s": 7.496,
+      "answer": "To get plain names made of the tag and the function name, you can use the `custom_tagged_operation_ids` parameter in your OpenAPI configuration.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI(\n    openapi_tags=[\n        {\"name\": \"items\", \"description\": \"Operations related to items\"},\n        {\"name\": \"users\", \"description\": \"Operations related to users\"},\n    ],\n    custom_tagged_operation_ids=True,\n)\n```\n\nThe generated method names will now have the tag and then the function name.",
+      "missing": [
+        "generate_unique_id_function"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI() has no argument 'custom_tagged_operation_ids'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.__init__() got an unexpected keyword argument 'custom_tagged_operation_ids' (line 3)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-023",
+      "category": "openapi",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3737024221453287,
+      "score": 0.45790080738177624,
+      "latency_s": 8.104,
+      "answer": "To describe an outgoing message and its body in your API docs, you can use the `OpenAPI` callback feature.\n\n```python\nfrom fastapi import FastAPI, Request\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\n@app.post(\"/send-order/{order_id}\")\nasync def send_order(order_id: str, request: Request):\n    data = await request.json()\n    # Send the data to the customer's URL\n    callback_url = data[\"callback_url\"]\n    return {\"callback_url\": callback_url}\n```\n\nTo declare a request body, you use Pydantic models with all their power and benefits.",
+      "missing": [
+        "webhooks"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-024",
+      "category": "openapi",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.37851662404092073,
+      "score": 0.7928388746803069,
+      "latency_s": 7.352,
+      "answer": "To add ready-made request bodies in a dropdown for the docs, you can use the `openapi_examples` parameter.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.post(\"/items/\", openapi_examples={\"normal\": {\"content\": {\"application/json\": {\"examples\": {\"normal\": {\"value\": {\"name\": \"John\", \"age\": 30}}}}}}})\nasync def create_item(item: dict):\n    return item\n```\n\nYou can use the same technique to extend the JSON Schema and add your own custom extra info.",
+      "missing": [],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI.post() has no argument 'openapi_examples'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.post() got an unexpected keyword argument 'openapi_examples' (line 5)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-025",
+      "category": "parameters",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5256410256410257,
+      "score": 0.8418803418803419,
+      "latency_s": 7.774,
+      "answer": "To put the same eight list filters into one Pydantic class that is filled from the URL and refuse names it doesn't know, you can create a custom model with `extra=\"forbid\"`.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Query\nfrom pydantic import BaseModel, Extra\n\napp = FastAPI()\n\nclass Filters(BaseModel, extra=Extra.FORBID):\n    tags: list[str] = []\n\n@app.get(\"/items/\")\ndef read_items(filters: Annotated[Filters, Query()]):\n    return {\"filters\": filters}\n```\n\nThe request parameters stay at the same level.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "AttributeError: type object 'Extra' has no attribute 'FORBID' (line 8)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-026",
+      "category": "parameters",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.24158415841584158,
+      "score": 0.41386138613861384,
+      "latency_s": 15.666,
+      "answer": "To keep accepting the `?trace=1` flag but leave it out of the public docs, you can use a custom OpenAPI schema and a custom OpenAPI generator.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.openapi.utils import get_openapi\n\napp = FastAPI()\n\ndef custom_openapi():\n    if app.openapi_schema:\n        return app.openapi_schema\n    openapi_schema = get_openapi(\n        title=\"FastAPI + Custom OpenAPI\",\n        version=\"0.0.1\",\n        routes=app.routes,\n        servers=[\n            {\n                \"url\": \"/api/v1\",\n                \"description\": \"Staging environment\"\n            }\n        ],\n        tags=[\n            {\n                \"name\": \"Items\",\n                \"description\": \"Operations related to items.\",\n                \"externalDocs\": {\n                    \"description\": \"External Docs\",\n                    \"url\": \"https://fastapi.tiangolo.com/\"\n                }\n            },\n            {\n                \"name\": \"Users\",\n                \"description\": \"Operations related to users.\",\n                \"externalDocs\": {\n                    \"description\": \"External Docs\",\n                    \"url\": \"https://fastapi.tiangolo.com/\"\n                }\n            }\n        ],\n        contact={\n            \"name\": \"FastAPI\",\n            \"url\": \"https://fastapi.tiangolo.com/\",\n            \"email\": \"fastapi@fastapi.tiangolo.com\",\n        },\n        license_info={\n            \"name\": \"Apache 2.0\",\n            \"url\": \"https://github.com/tiangolo/fastapi/blob/main/LICENSE\",\n        },\n        openapi_version=\"3.1.0\",\n    )\n    app.openapi_schema = openapi_schema\n    return app.openapi_schema\n\napp.openapi = custom_openapi\n```\n\nThe `servers` property in the OpenAPI specification is optional.",
+      "missing": [
+        "include_in_schema=False"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-027",
+      "category": "parameters",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.36745406824146987,
+      "score": 0.7891513560804899,
+      "latency_s": 10.151,
+      "answer": "To run your own checksum function on an `isbn` value from the URL, you can use a custom validator function.\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel, Field, AfterValidator\n\napp = FastAPI()\n\ndef check_isbn(isbn: str):\n    # Implement your checksum function here\n    return isbn\n\nclass Item(BaseModel):\n    isbn: str = Field(\n        min_length=10,\n        max_length=13,\n        example=\"978-3-16-148410-0\",\n        description=\"The ISBN of the item, with or without checksum.\",\n        after_validators=[AfterValidator(check_isbn)],\n    )\n\n@app.get(\"/items/{isbn}\")\nasync def read_item(isbn: Item):\n    return {\"item_id\": isbn.isbn}\n```\n\nPydantic will use your custom validator function to validate the `isbn` parameter.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "AssertionError: Path params must be of one of the supported types (line 19)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-028",
+      "category": "errors",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5682451253481895,
+      "score": 0.5227483751160632,
+      "latency_s": 8.314,
+      "answer": "The handler is skipped there because the request to a URL that doesn't exist still returns `{\"detail\": \"Not Found\"}`.\n\n```python\nfrom fastapi import FastAPI, HTTPException\n\napp = FastAPI()\n\n@app.exception_handler(HTTPException)\nasync def http_error(request, exc):\n    return JSONResponse({\"error\": exc.detail}, status_code=exc.status_code)\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str):\n    if item_id == \"foo\":\n        raise HTTPException(status_code=404, detail=\"Item not found\")\n    return {\"item_id\": item_id}\n```\n\nAll we need to do is handle the request inside a `try`/`except` block.",
+      "missing": [
+        "starlette.exceptions"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-029",
+      "category": "errors",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.46004842615012104,
+      "score": 0.6533494753833736,
+      "latency_s": 10.223,
+      "answer": "You do not have to rebuild that JSON yourself. FastAPI will send the default 422 response with the `body` it received.\n\n```python\nfrom fastapi import FastAPI, Request\nfrom fastapi.encoders import jsonable_encoder\nfrom fastapi.exceptions import RequestValidationError\nfrom fastapi.responses import JSONResponse\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\n@app.exception_handler(RequestValidationError)\nasync def validation_exception_handler(request: Request, exc: RequestValidationError):\n    return JSONResponse(\n        status_code=422,\n        content=jsonable_encoder({\"detail\": exc.errors(), \"body\": exc.body}),\n    )\n\nclass Item(BaseModel):\n    title: str\n    size: int\n\n@app.post(\"/items/\")\nasync def create_item(item: Item):\n    return item\n```\n\nNow try sending an invalid item like:\n\n```json\n{\n  \"title\": \"towel\",\n  \"size\": \"XL\"\n}\n```\n\nYou will receive a response telling you that the data is invalid containing the received body.",
+      "missing": [
+        "request_validation_exception_handler"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-030",
+      "category": "errors",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.36298932384341637,
+      "score": 0.4543297746144721,
+      "latency_s": 8.069,
+      "answer": "To hand your `OutOfStock` \u2192 409 mapping over at creation instead of using decorators, you can define a custom exception handler in another module.\n\n```python\nfrom fastapi import FastAPI, Request\n\napp = FastAPI()\n\n@app.exception_handler(OutOfStock)\nasync def handle_out_of_stock(request: Request, exc: OutOfStock):\n    return {\"message\": \"Item is out of stock\", \"code\": 409}\n```\n\nYou can also use the other operations (HTTP methods) as you wish.",
+      "missing": [
+        "exception_handlers="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'OutOfStock' is not defined (line 5)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-031",
+      "category": "request_body",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3482142857142857,
+      "score": 0.7827380952380952,
+      "latency_s": 5.422,
+      "answer": "The server can accept the requests again by setting `strict_content_type=False`.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI(strict_content_type=False)\n\n@app.post(\"/items/\")\nasync def create_item(item: dict):\n    return item\n```\n\nStrict Content-Type Checking will reject requests with a `Content-Type` that doesn't match the declared type.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-032",
+      "category": "request_body",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5403726708074534,
+      "score": 0.8467908902691512,
+      "latency_s": 8.666,
+      "answer": "To get errors only for the right one, you can use an optional union of models with a discriminator.\n\n```python\nfrom typing import Annotated, Literal\n\nfrom fastapi import FastAPI, Form\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Card(BaseModel):\n    kind: Literal[\"card\"]\n    number: str\n\nclass Transfer(BaseModel):\n    kind: Literal[\"transfer\"]\n    account_number: str\n\n@app.post(\"/payments/\")\nasync def create_payment(\n    payment: Annotated[Card | Transfer, Form(discriminator=\"kind\")] = None,\n):\n    return payment\n```\n\nIf no form fields are sent, `payment` is `None`.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-033",
+      "category": "request_body",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4824561403508772,
+      "score": 0.49415204678362573,
+      "latency_s": 6.864,
+      "answer": "You can accept the `Ticket` model without a wrapper class by using the `response_model` parameter.\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Ticket(BaseModel):\n    id: int\n    name: str\n\n@app.get(\"/tickets/{ticket_id}\", response_model=Ticket)\nasync def get_ticket(ticket_id: int):\n    return Ticket(id=ticket_id, name=\"Example Ticket\")\n```\n\nFastAPI will expect the data in the request body to be a JSON object with the same structure as `Ticket`.",
+      "missing": [
+        "embed=True"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-034",
+      "category": "middleware",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5680933852140078,
+      "score": 0.8560311284046692,
+      "latency_s": 9.006,
+      "answer": "To refuse requests whose `Host` is not `api.acme.test` or one of the subdomains of `shops.acme.test`, you can use the `TrustedHostMiddleware` with a custom list of allowed hosts.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.middleware.trustedhost import TrustedHostMiddleware\n\napp = FastAPI()\n\nallowed_hosts = [\"api.acme.test\", \"*.shops.acme.test\"]\napp.add_middleware(\n    TrustedHostMiddleware, allowed_hosts=allowed_hosts\n)\n\n@app.get(\"/\")\nasync def main():\n    return {\"message\": \"Hello World\"}\n```\n\nThe `TrustedHostMiddleware` will check the `Host` header and refuse requests that don't match any of the allowed hosts.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-035",
+      "category": "middleware",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.331002331002331,
+      "score": 0.4436674436674437,
+      "latency_s": 8.951,
+      "answer": "To replace a `BaseHTTPMiddleware` subclass with a plain ASGI class that adds a header to each response, you can create a custom ASGI class and use it in the `response_class` parameter.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.responses import Response\n\nclass CustomHeaderResponse(Response):\n    def __init__(self, *args, **kwargs):\n        super().__init__(*args, **kwargs)\n        self.headers[\"X-Custom-Header\"] = \"CustomValue\"\n\napp = FastAPI()\n\n@app.api_route(\"/custom-header\", response_class=CustomHeaderResponse)\nasync def custom_header():\n    return \"This will have a custom header added to it.\"\n```\n\nThe contents that you return from your *path operation function* will be put inside of that `Response`.",
+      "missing": [
+        "http.response.start"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "UnboundLocalError: cannot access local variable 'status_code' where it is not associated with a value",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-036",
+      "category": "middleware",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3451327433628319,
+      "score": 0.448377581120944,
+      "latency_s": 6.306,
+      "answer": "To compress everything above 2 kB but with less CPU use than the default level, you can set the `compress_level` parameter to a lower value.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.responses import JSONResponse\n\napp = FastAPI()\n\n@app.post(\"/items/\", response_class=JSONResponse, compress_level=5)\nasync def create_item(item: dict):\n    return item\n```\n\nThe `compress_level` parameter controls the level of compression. Higher values result in smaller files but take more CPU.",
+      "missing": [
+        "GZipMiddleware",
+        "minimum_size",
+        "compresslevel"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI.post() has no argument 'compress_level'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.post() got an unexpected keyword argument 'compress_level' (line 6)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-037",
+      "category": "async",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.41216216216216217,
+      "score": 0.47072072072072074,
+      "latency_s": 8.381,
+      "answer": "To call a slow function of a blocking PDF library while the whole server stands still, you can use FastAPI's `BackgroundTasks`.\n\n```python\nfrom fastapi import BackgroundTasks, FastAPI\n\napp = FastAPI()\n\ndef process_pdf(pdf_path: str):\n    # Simulate a slow operation\n    import time\n    time.sleep(5)\n    print(f\"Processed PDF: {pdf_path}\")\n\n@app.post(\"/uploadfile/\")\nasync def create_upload_file(file: UploadFile, background_tasks: BackgroundTasks):\n    background_tasks.add_task(process_pdf, file.filename)\n    return {\"filename\": file.filename}\n```\n\nFastAPI will run the `BackgroundTasks` in a separate thread.",
+      "missing": [
+        "run_in_threadpool"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "PydanticUserError: `TypeAdapter[typing.Annotated[ForwardRef('UploadFile'), FieldInfo(annotation=NoneType, required=True, alias='file', alias_priority=2)]]` is not fully defined; you should define `typing.Annotated[Forwa",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-038",
+      "category": "async",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.26399999999999996,
+      "score": 0.42133333333333334,
+      "latency_s": 6.196,
+      "answer": "To allow more worker threads, you can set the `max_concurrency` parameter in `Depends()` for your dependency.\n\n```python\nfrom fastapi import Depends, FastAPI\n\napp = FastAPI()\n\ndef get_session():\n    return Session()\n\nSessionDep = Annotated[Session, Depends(get_session, max_concurrency=10)]\n```\n\nWhile waiting, it doesn't occupy a worker thread, so those threads are available to run other code.",
+      "missing": [
+        "current_default_thread_limiter",
+        "total_tokens"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'Annotated' is not defined (line 8)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-039",
+      "category": "async",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.34683954619124796,
+      "score": 0.44894651539708263,
+      "latency_s": 15.061,
+      "answer": "To call `await manager.broadcast(...)` from the worker thread, you can use `asyncio.run()` inside an async function.\n\n```python\nimport asyncio\n\nfrom fastapi import FastAPI, Request\nfrom fastapi.sse import EventSourceResponse\n\napp = FastAPI()\n\nmanager = AsyncioManager()\n\n@app.get(\"/items/stream\", response_class=EventSourceResponse)\nasync def sse_items(request: Request) -> Iterable[Item]:\n    async with manager.subscribe(request) as stream:\n        async for item in stream:\n            yield item\n```\n\n```python\nimport asyncio\n\nfrom fastapi import FastAPI, Request\nfrom fastapi.sse import EventSourceResponse\n\napp = FastAPI()\n\nmanager = AsyncioManager()\n\nasync def broadcast_message(message: str):\n    await manager.broadcast({\"message\": message})\n\n@app.get(\"/items/stream\", response_class=EventSourceResponse)\nasync def sse_items(request: Request) -> Iterable[Item]:\n    async with manager.subscribe(request) as stream:\n        async for item in stream:\n            yield item\n```\n\n```python\nimport asyncio\n\nfrom fastapi import FastAPI, Request\nfrom fastapi.sse import EventSourceResponse\n\napp = FastAPI()\n\nmanager = AsyncioManager()\n\nasync def broadcast_message(message: str):\n    await manager.broadcast({\"message\": message})\n\n@app.get(\"/items/stream\", response_class=EventSourceResponse)\nasync def sse_items(request: Request) -> Iterable[Item]:\n    async with manager.subscribe(request) as stream:\n        async for item in stream:\n            yield item\n```\n\n```python\nimport asyncio\n\nfrom fastapi import FastAPI, Request\nfrom fastapi.sse import EventSourceResponse\n\napp = FastAPI()\n\nmanager = AsyncioManager()\n\nasync def broadcast_message(message: str):\n    await manager.broadcast({\"message\": message})\n\n@app.get(\"/items/stream\", response_class=EventSourceResponse)",
+      "missing": [
+        "from_thread"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'AsyncioManager' is not defined (line 8)",
+      "cut_off": 1.0
+    },
+    {
+      "id": "dev-040",
+      "category": "settings",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5353846153846153,
+      "score": 0.8451282051282051,
+      "latency_s": 8.6,
+      "answer": "To load the settings once and still swap it in tests, you can use `lru_cache` with a custom key function.\n\n```python\nfrom functools import lru_cache\nfrom typing import Annotated\n\nfrom fastapi import Depends, FastAPI\n\nfrom . import config\n\napp = FastAPI()\n\n@lru_cache(key=lambda *args: \"settings\")\ndef get_settings():\n    return config.Settings()\n\n@app.get(\"/info\")\nasync def info(settings: Annotated[config.Settings, Depends(get_settings)]):\n    return {\n        \"app_name\": settings.app_name,\n        \"admin_email\": settings.admin_email,\n        \"items_per_user\": settings.items_per_user,\n    }\n```\n\nThe `key` function is used to determine the cache key for each call to the function.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "ImportError: attempted relative import with no known parent package (line 6)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-041",
+      "category": "settings",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.32484076433121023,
+      "score": 0.44161358811040347,
+      "latency_s": 8.227,
+      "answer": "To fill a nested settings class from environment variables like `MAIL__HOST` and `MAIL__PORT`, you can use the `Field()` function with `env=True`.\n\n```python\nfrom pydantic import BaseSettings, Field\n\nclass MailSettings(BaseSettings):\n    host: str = Field(env=\"MAIL_HOST\")\n    port: int = Field(env=\"MAIL_PORT\")\n\nclass Settings(BaseSettings):\n    app_name: str = \"Awesome API\"\n    admin_email: str\n    items_per_user: int = 50\n    mail_settings: MailSettings\n\nsettings = Settings()\n```\n\nPydantic will read the environment variables in a case-insensitive way, so, an upper-case variable `MAIL_HOST` will still be read for the attribute `host`.",
+      "missing": [
+        "env_nested_delimiter"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "pydantic.BaseSettings does not exist"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "PydanticImportError: `BaseSettings` has been moved to the `pydantic-settings` package. See https://pydantic.dev/docs/validation/2.14/migration/#basesettings-has-moved-to-pydantic-settings for more details. For further inf (line 1)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-042",
+      "category": "settings",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.24925816023738873,
+      "score": 0.4164193867457962,
+      "latency_s": 6.744,
+      "answer": "To declare a field that prints as asterisks but can still send the real value, you can use the `env` parameter with `env_mode=\"secret\"`.\n\n```python\nfrom pydantic import BaseSettings, Field\n\nclass Settings(BaseSettings):\n    sms_provider_token: str = Field(\n        env=\"SMS_PROVIDER_TOKEN\", env_mode=\"secret\", description=\"Your SMS provider token\"\n    )\n\nsettings = Settings()\n```\n\nThis will print the value as asterisks in the logs but send it as is when you use it.",
+      "missing": [
+        "SecretStr",
+        "get_secret_value"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "pydantic.BaseSettings does not exist"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "PydanticImportError: `BaseSettings` has been moved to the `pydantic-settings` package. See https://pydantic.dev/docs/validation/2.14/migration/#basesettings-has-moved-to-pydantic-settings for more details. For further inf (line 1)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-043",
+      "category": "structure",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3451776649746193,
+      "score": 0.4483925549915398,
+      "latency_s": 5.622,
+      "answer": "To get at the `app` without importing it, you can use the `get_state` function from `main.py`.\n\n```python\nfrom . import main\n\ndef get_state():\n    return main.app.state\n\nstate = get_state()\n```\n\nThis is a common pattern in FastAPI to access the state of the app.",
+      "missing": [
+        "request.app"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "ImportError: attempted relative import with no known parent package (line 1)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-044",
+      "category": "structure",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3766233766233766,
+      "score": 0.4588744588744589,
+      "latency_s": 7.336,
+      "answer": "The back-office part of your project can have its own docs page and its own schema, separate from the public API, while both run in one process.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/items/\", tags=[\"items\"])\nasync def read_items():\n    return [{\"name\": \"Foo\"}]\n\n@app.get(\"/back-office-items/\", tags=[\"back-office-items\"])\nasync def read_back_office_items():\n    return [{\"name\": \"Bar\"}]\n```\n\nYou can reuse FastAPI's internal functions to create the HTML pages for the docs, and pass them the needed arguments.",
+      "missing": [
+        "mount("
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-045",
+      "category": "deployment",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.2476190476190476,
+      "score": 0.08253968253968254,
+      "latency_s": 6.473,
+      "answer": "To fix the issue with `/shop/docs` not loading the schema, you need to pass `proxy_headers=True` to `uvicorn.run()`.\n\n```console\n$ uvicorn run:app --proxy-headers\n```\n\nThis tells Uvicorn to pass the proxy headers to the server.",
+      "missing": [
+        "root_path"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-046",
+      "category": "deployment",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.15162454873646208,
+      "score": 0.05054151624548736,
+      "latency_s": 6.371,
+      "answer": "To fix the issue where links generated by your API begin with `http://` and the client address is always the balancer's, you need to use the `--proxy-headers` option with `uvicorn`.\n\n```console\n$ uvicorn run:app --proxy-headers\n```\n\nThis tells Uvicorn to trust the headers sent by the proxy telling it that the application is running behind HTTPS.",
+      "missing": [
+        "forwarded_allow_ips"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-047",
+      "category": "responses",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.39999999999999997,
+      "score": 0.6333333333333333,
+      "latency_s": 7.496,
+      "answer": "To make the PDF open in the tab but keep a proper name for saving, you can use the `Content-Disposition` header with the `attachment` parameter.\n\n```python\nfrom fastapi import FastAPI, File, UploadFile\nfrom fastapi.responses import FileResponse\n\napp = FastAPI()\n\n@app.post(\"/upload/\")\nasync def upload_file(file: UploadFile):\n    return FileResponse(file.file, media_type=file.content_type, headers={\"Content-Disposition\": \"attachment; filename=invoice.pdf\"})\n```\n\nThe `Content-Disposition` header with the `attachment` parameter tells the browser to open the file in a new tab.",
+      "missing": [
+        "inline"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-048",
+      "category": "responses",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.26050420168067223,
+      "score": 0.42016806722689076,
+      "latency_s": 12.114,
+      "answer": "To make the browser load the page normally without sending a second request, you can use JavaScript to prevent the default form submission behavior.\n\n```python\nfrom fastapi import FastAPI, Request\n\napp = FastAPI()\n\n@app.post(\"/token\")\nasync def login_for_access_token(form: Request):\n    form_data = await form.form()\n    return {\"username\": form_data[\"username\"], \"token\": \"fake_token\"}\n\n@app.post(\"/welcome\")\nasync def welcome():\n    return {\"message\": \"Welcome to the app!\"}\n\n@app.post(\"/login\", include_in_schema=False)\nasync def login(request: Request):\n    form = await request.form()\n    return {\"username\": form[\"username\"], \"token\": \"fake_token\"}\n```\n\n```html\n<!DOCTYPE html>\n<html>\n<head>\n    <title>Login</title>\n</head>\n<body>\n    <form action=\"/login\" method=\"post\">\n        <label for=\"username\">Username:</label>\n        <input type=\"text\" id=\"username\" name=\"username\"><br><br>\n        <label for=\"password\">Password:</label>\n        <input type=\"password\" id=\"password\" name=\"password\"><br><br>\n        <button type=\"submit\">Login</button>\n    </form>\n</body>\n</html>\n```\n\nThe browser posts the form a second time to that page because it thinks it needs to send the data again.",
+      "missing": [
+        "RedirectResponse",
+        "303"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-049",
+      "category": "routing",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.35842293906810035,
+      "score": 0.4528076463560335,
+      "latency_s": 7.502,
+      "answer": "You can register a function with multiple methods using a single decorator.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/\", responses={\"200\": {\"description\": \"Returns the root message\"}})\n@app.put(\"/\", responses={\"200\": {\"description\": \"Returns the root message\"}})\n@app.patch(\"/\", responses={\"200\": {\"description\": \"Returns the root message\"}})\nasync def root():\n    return {\"message\": \"Hello World\"}\n```\n\nYou can also use each operation (HTTP method) as you wish.",
+      "missing": [
+        "api_route",
+        "methods="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-050",
+      "category": "routing",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2882882882882883,
+      "score": 0.4294294294294294,
+      "latency_s": 7.001,
+      "answer": "To switch off the behavior of dropping the `Authorization` header, you can set the `forward_authorization_headers` parameter to `False`.\n\n```python\nfrom fastapi import FastAPI, Header\n\napp = FastAPI(\n    headers={\n        \"X-Forwarded-For\": \"192.0.2.1\",\n        \"X-Forwarded-Proto\": \"https\",\n    },\n    forward_authorization_headers=False,\n)\n```\n\nThis will keep the `Authorization` header in the request.",
+      "missing": [
+        "redirect_slashes=False"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI() has no argument 'headers'",
+        "FastAPI() has no argument 'forward_authorization_headers'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.__init__() got an unexpected keyword argument 'headers' (line 3)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-051",
+      "category": "static_files",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3044982698961937,
+      "score": 0.7681660899653978,
+      "latency_s": 6.66,
+      "answer": "You can serve the `dist` folder next to your API routes without a catch-all route by using `app.frontend()` with the `fallback=\"auto\"` option.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\napp.frontend(\"/\", directory=\"dist\", fallback=\"auto\")\n```\n\nWith this setup, the `dist` folder will be served for all paths that don't match any normal route.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "RuntimeError: Frontend directory 'dist' does not exist. Resolved absolute path: '/work/dist' (line 5)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-052",
+      "category": "static_files",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3263598326359832,
+      "score": 0.44211994421199446,
+      "latency_s": 6.981,
+      "answer": "To serve the CSS and JS of your widgets without working out where the package sits on disk, you can use the `app.frontend()` method with the `directory` parameter set to the path of the directory containing the files.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\napp.frontend(\"/\", directory=\"dist\")\n```\n\nWith this, a request for `/assets/app.js` can serve `dist/assets/app.js`.",
+      "missing": [
+        "StaticFiles",
+        "packages="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "RuntimeError: Frontend directory 'dist' does not exist. Resolved absolute path: '/work/dist' (line 5)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-053",
+      "category": "path_params",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3955223880597015,
+      "score": 0.7985074626865671,
+      "latency_s": 7.31,
+      "answer": "To capture everything after `/files/` in one variable, slashes included, you can use the `Path` class from the `pathlib` module.\n\n```python\nfrom fastapi import FastAPI\nfrom pathlib import Path\n\napp = FastAPI()\n\n@app.get(\"/files/{path:path}\")\nasync def read_file(path: Path):\n    return {\"message\": \"File content\", \"path\": path}\n```\n\nThis will capture everything after `/files/` in one variable, slashes included.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-054",
+      "category": "path_params",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4583333333333333,
+      "score": 0.4861111111111111,
+      "latency_s": 7.995,
+      "answer": "You can teach the router that the first variable only matches something like `2026-12-29` by using a regular expression in the path parameter.\n\n```python\nfrom datetime import date\n\nfrom fastapi import FastAPI, Path\n\napp = FastAPI()\n\n@app.get(\"/menus/{day}\")\ndef menu_of_day(day: date):\n    return {\"day\": day}\n\n@app.get(\"/menus/{slug}\")\ndef menu_by_name(slug: str):\n    return {\"slug\": slug}\n```\n\nThe first variable only matches something like `2026-12-29`.",
+      "missing": [
+        "register_url_convertor"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-055",
+      "category": "query_params",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5327510917030567,
+      "score": 0.5109170305676856,
+      "latency_s": 6.89,
+      "answer": "One parameter can accept both spellings by using a union type with `Query` and specifying the default value.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Query\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items(per_page: Annotated[int, Query(gt=0, le=100)] = 10):\n    return {\"per_page\": per_page}\n```\n\nThis parameter will accept both `?per_page=` and `?limit=`.",
+      "missing": [
+        "AliasChoices",
+        "validation_alias"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-056",
+      "category": "query_params",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5098039215686274,
+      "score": 0.5032679738562091,
+      "latency_s": 6.931,
+      "answer": "To declare a query parameter that can receive multiple values, you can use `Query` with a list type.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Query\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items(froms: Annotated[list[str], Query()] = None):\n    query_items = {\"froms\": froms}\n    return query_items\n```\n\nThe interactive API docs will update accordingly, to allow multiple values.",
+      "missing": [
+        "alias="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-057",
+      "category": "extra_types",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.33976833976833976,
+      "score": 0.77992277992278,
+      "latency_s": 6.655,
+      "answer": "To parse both `PT1H30M` and a number of seconds, you can use the `timedelta` type.\n\n```python\nfrom datetime import timedelta\n\ndef parse_duration(value: str):\n    if \"PT\" in value:\n        return timedelta.parse(value)\n    else:\n        return timedelta(seconds=int(value))\n\n@app.get(\"/events\")\nasync def stream_events():\n    yield \"ping\"\n    for i in range(10):\n        yield f\"data: {i}\\n\\n\"\n        await asyncio.sleep(1)\n```\n\nThe `timedelta` type parses both `PT1H30M` and a number of seconds.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-058",
+      "category": "extra_types",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.24107142857142858,
+      "score": 0.5803571428571429,
+      "latency_s": 5.405,
+      "answer": "To keep prices exact and allow at most two digits after the point, you can use `Decimal`.\n\n```python\nfrom decimal import Decimal\n\nclass Item(BaseModel):\n    name: str\n    description: str | None = None\n    price: Decimal\n    tax: float = 12.5\n```\n\nThis keeps the prices exact and allows at most two digits after the point.",
+      "missing": [
+        "decimal_places"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'BaseModel' is not defined (line 3)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-059",
+      "category": "response_model",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5605536332179931,
+      "score": 0.5201845444059977,
+      "latency_s": 8.203,
+      "answer": "To keep the annotation and get the app to start, you can use a custom request class that inherits from `BaseModel` and includes the `request` attribute.\n\n```python\nfrom fastapi import APIRouter, Body, Request, Response\nfrom pydantic import BaseModel\n\nclass CustomRequest(BaseModel):\n    request: Request\n\nrouter = APIRouter()\n\n@router.post(\"/products/{slug}\")\nasync def show_product(slug: str, request: CustomRequest) -> dict[str, str]:\n    if slug in MOVED:\n        return RedirectResponse(f\"/products/{MOVED[slug]}\")\n    return {\"slug\": slug}\n```\n\nThis way, the `request` attribute will be available in your custom request class.",
+      "missing": [
+        "response_model=None"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "PydanticSchemaGenerationError: Unable to generate pydantic-core schema for <class 'starlette.requests.Request'>. Set `arbitrary_types_allowed=True` in the model_config to ignore this error or implement `__get_pydantic_core_schema__ (line 4)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-060",
+      "category": "response_model",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.33529411764705885,
+      "score": 0.4450980392156863,
+      "latency_s": 10.554,
+      "answer": "To add the `total` field to the output class and have it included in the docs, you can use the `model_config` attribute with `json_schema_extra`.\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass Item(BaseModel):\n    name: str\n    description: str | None = None\n    price: float\n    tax: float | None = None\n\n    model_config = {\n        \"json_schema_extra\": {\n            \"examples\": [\n                {\n                    \"name\": \"Foo\",\n                    \"description\": \"A very nice Item\",\n                    \"price\": 35.4,\n                    \"tax\": 3.2,\n                    \"total\": 38.6,\n                }\n            ]\n        }\n    }\n\n@app.put(\"/items/{item_id}\")\nasync def update_item(item_id: int, item: Item):\n    results = {\"item_id\": item_id, \"item\": item}\n    return results\n```\n\nThat extra info will be added as-is to the output JSON Schema for that model, and it will be used in the API docs.",
+      "missing": [
+        "computed_field"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-061",
+      "category": "headers_cookies",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3651452282157676,
+      "score": 0.45504840940525587,
+      "latency_s": 6.395,
+      "answer": "To store the session ID in the browser and still return an ordinary dictionary, you can use cookies.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import Cookie, FastAPI\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items(ads_id: Annotated[str | None, Cookie()] = None):\n    return {\"ads_id\": ads_id}\n```\n\nCookies are sent to the browser and stored there, but they can't be read by JavaScript.",
+      "missing": [
+        "set_cookie",
+        "httponly=True"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-062",
+      "category": "headers_cookies",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.6311111111111112,
+      "score": 0.5437037037037037,
+      "latency_s": 7.866,
+      "answer": "The header parameter `tenant_code` is always reported as missing because the `Header` parameter does not allow extra headers.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Header\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\nclass CommonHeaders(BaseModel):\n    model_config = {\"extra\": \"forbid\"}\n\n    tenant_code: str\n\n@app.get(\"/tenant\")\ndef tenant(tenant_code: Annotated[str, Header()]) -> dict[str, str]:\n    return {\"tenant\": tenant_code}\n```\n\nForbid extra headers.",
+      "missing": [
+        "convert_underscores=False"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-063",
+      "category": "status_codes",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.336,
+      "score": 0.44533333333333336,
+      "latency_s": 10.425,
+      "answer": "To get the 404 error with its fields listed in the docs, you can define a custom error response class and use it in your route.\n\n```python\nfrom fastapi import FastAPI, Request\nfrom fastapi.responses import JSONResponse\n\nclass Custom404Error(Exception):\n    def __init__(self, message, status_code=404):\n        self.message = message\n        self.status_code = status_code\n\napp = FastAPI()\n\n@app.exception_handler(Custom404Error)\nasync def custom_404_handler(request: Request, exc: Custom404Error):\n    return JSONResponse(\n        status_code=exc.status_code,\n        content={\"message\": exc.message},\n    )\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str):\n    if item_id == \"foo\":\n        raise Custom404Error(\"Item not found\")\n    return {\"item_id\": item_id}\n```\n\nFastAPI will use this custom error response class to generate the documentation.",
+      "missing": [
+        "responses="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-064",
+      "category": "status_codes",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3569023569023569,
+      "score": 0.45230078563411896,
+      "latency_s": 9.14,
+      "answer": "To remove the body from the response when using a custom `GzipRequest` class, you can set the `body` attribute to `None`.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.encoders import jsonable_encoder\nfrom fastapi.responses import JSONResponse\n\napp = FastAPI()\n\nclass GzipRequest:\n    def __init__(self, request):\n        self.request = request\n\n    async def body(self):\n        return None  # No body for this custom request\n\n@app.api_route(\"/items/{item_id}\", methods=[\"POST\"])\nasync def create_item(item_id: str, request: GzipRequest):\n    body = await request.body()\n    return JSONResponse(status_code=200, content=jsonable_encoder({\"item_id\": item_id, \"body\": body}))\n```\n\nThe `body` method returns `None`, which means no body will be sent in the response.",
+      "missing": [
+        "204"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "FastAPIError: Invalid args for response field! Hint: check that <class 'main.GzipRequest'> is a valid Pydantic field type. If you are using a return type annotation that is not a valid Pydantic field (e.g. Union[Re (line 14)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-065",
+      "category": "response_classes",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2802303262955854,
+      "score": 0.4267434420985285,
+      "latency_s": 13.852,
+      "answer": "To set the same argument once for the whole router, you can define it in the `APIRouter` class and pass it to each path operation decorator.\n\n```python\nfrom fastapi import APIRouter\n\nrouter = APIRouter(\n    prefix=\"/items\",\n    tags=[\"items\"],\n    responses={404: {\"description\": \"Item not found\"}},\n)\n\n@router.get(\"/{item_id}\", response_class=HTMLResponse)\nasync def read_item(item_id: str):\n    item = {\"item_id\": item_id, \"name\": \"Foo\", \"price\": 42}\n    return HTMLResponse(content=f\"<h1>Item {item_id}</h1><pre>{json.dumps(item, indent=2)}</pre>\", status_code=200)\n\n@router.get(\"/{item_id}\", response_class=HTMLResponse)\nasync def read_item(item_id: str):\n    item = {\"item_id\": item_id, \"name\": \"Foo\", \"price\": 42}\n    return HTMLResponse(content=f\"<h1>Item {item_id}</h1><pre>{json.dumps(item, indent=2)}</pre>\", status_code=200)\n\n@router.get(\"/{item_id}\", response_class=HTMLResponse)\nasync def read_item(item_id: str):\n    item = {\"item_id\": item_id, \"name\": \"Foo\", \"price\": 42}\n    return HTMLResponse(content=f\"<h1>Item {item_id}</h1><pre>{json.dumps(item, indent=2)}</pre>\", status_code=200)\n```\n\nThe `prefix`, `tags`, `responses`, and `dependencies` parameters are just a feature from FastAPI to help you avoid code duplication.",
+      "missing": [
+        "default_response_class"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'HTMLResponse' is not defined (line 9)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-066",
+      "category": "response_classes",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.40449438202247184,
+      "score": 0.801498127340824,
+      "latency_s": 7.116,
+      "answer": "To make a reusable type for the indented JSON that people can read in the browser, you can create a custom response class that inherits from `Response` and uses `orjson` with the `orjson.OPT_INDENT_2` option.\n\n```python\nimport orjson\nfrom fastapi import Response\n\nclass IndentedJSONResponse(Response):\n    media_type = \"application/json\"\n\n    def render(self, content: dict | list) -> bytes:\n        return orjson.dumps(content, indent=2).encode(\"utf-8\")\n```\n\nFastAPI will use this custom response class to handle the indented JSON.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "needs the module orjson",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-067",
+      "category": "request_object",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2687224669603524,
+      "score": 0.42290748898678415,
+      "latency_s": 11.655,
+      "answer": "To write the firmware images of several GB as the raw body to disk without holding them in memory, you can use `openapi_extra` with a custom function to read the raw body and return it as a dictionary.\n\n```python\nfrom fastapi import FastAPI, Request\n\napp = FastAPI()\n\ndef magic_data_reader(raw_body: bytes):\n    return {\n        \"size\": len(raw_body),\n        \"content\": {\n            \"name\": \"Maaaagic\",\n            \"price\": 42,\n            \"description\": \"Just kiddin', no magic here. \u2728\",\n        },\n    }\n\n@app.post(\n    \"/items/\",\n    openapi_extra={\n        \"requestBody\": {\n            \"content\": {\n                \"application/json\": {\n                    \"schema\": {\n                        \"required\": [\"name\", \"price\"],\n                        \"type\": \"object\",\n                        \"properties\": {\n                            \"name\": {\"type\": \"string\"},\n                            \"price\": {\"type\": \"number\"},\n                            \"description\": {\"type\": \"string\"},\n                        },\n                    }\n                }\n            },\n            \"required\": True,\n        },\n    },\n)\nasync def create_item(request: Request):\n    raw_body = await request.body()\n    data = magic_data_reader(raw_body)\n    return data\n```\n\nThe `openapi_extra` parameter allows you to add custom configuration for the OpenAPI schema of the path operation.",
+      "missing": [
+        "request.stream()"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-068",
+      "category": "request_object",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3488372093023256,
+      "score": 0.44961240310077516,
+      "latency_s": 8.239,
+      "answer": "You do not have to rebuild the query string by hand. You can use the `Query` class with `deprecated=True` to declare a deprecated parameter.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, Query\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items(\n    q: Annotated[\n        str | None,\n        Query(\n            alias=\"item-query\",\n            title=\"Query string\",\n            description=\"Query string for the items to search in the database that have a good match\",\n            min_length=3,\n            max_length=50,\n            pattern=\"^fixedquery$\",\n            deprecated=True,\n        ),\n    ] = None,\n):\n    results = {\"items\": [{\"item_id\": \"Foo\"}, {\"item_id\": \"Bar\"}]}\n    if q:\n        results.update({\"q\": q})\n    return results\n```\n\nThe docs will show it like this:",
+      "missing": [
+        "include_query_params"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-069",
+      "category": "openapi_docs",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.38095238095238093,
+      "score": 0.626984126984127,
+      "latency_s": 5.386,
+      "answer": "You can change both from Python by setting the `swagger_ui_parameters` in your FastAPI app.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI(swagger_ui_parameters={\"deepLinking\": False})\n\n@app.get(\"/users/{username}\")\nasync def read_user(username: str):\n    return {\"message\": f\"Hello {username}\"}\n```\n\nAnd the same way as with a custom CDN, now you can create the *path operations* for the custom docs.",
+      "missing": [
+        "persistAuthorization"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-070",
+      "category": "openapi_docs",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.256,
+      "score": 0.4186666666666667,
+      "latency_s": 6.134,
+      "answer": "To serve the custom docs UI static assets with your own copies, you can use the `docs_url` parameter in your FastAPI app.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI(docs_url=\"/custom-docs\")\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str):\n    return {\"item_id\": item_id}\n```\n\nAnd even without Internet, you would be able to see the docs for your API and interact with it.",
+      "missing": [
+        "get_swagger_ui_html",
+        "swagger_js_url"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-071",
+      "category": "request_state",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.5061728395061729,
+      "score": 0.8353909465020576,
+      "latency_s": 7.614,
+      "answer": "The route function gets at the value of the tenant from the subdomain using middleware.\n\n```python\nfrom fastapi import FastAPI, Request\n\napp = FastAPI()\n\n@app.middleware(\"http\")\nasync def add_tenant_to_request(request: Request, call_next):\n    subdomain = request.headers.get(\"X-Subdomain\")\n    request.state.tenant = subdomain\n    response = await call_next(request)\n    return response\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str):\n    return {\"item_id\": item_id, \"tenant\": request.app.state.tenant}\n```\n\nThe route function gets at the value of the tenant from the `request.app.state.tenant`.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-072",
+      "category": "request_state",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.38123167155425225,
+      "score": 0.6270772238514174,
+      "latency_s": 7.95,
+      "answer": "To have a lifespan function available on each request without using a global variable and without attaching it to the app object, you can use a custom dependency that returns the client.\n\n```python\nfrom fastapi import Depends, FastAPI\n\napp = FastAPI()\n\ndef get_client():\n    return Client()\n\n@app.lifespan\nasync def lifespan(app: FastAPI):\n    client = get_client()\n    yield client\n    client.close()\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str, client: Client = Depends()):\n    return {\"client\": client, \"item_id\": item_id}\n```\n\nThis way, the client is available on each request without using a global variable and without attaching it to the app object.",
+      "missing": [
+        "request.state"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI has no attribute 'lifespan'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "AttributeError: 'FastAPI' object has no attribute 'lifespan' (line 8)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-073",
+      "category": "rate_limiting",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.26000000000000006,
+      "score": 0.42,
+      "latency_s": 6.115,
+      "answer": "To allow each caller's IP 20 calls a minute on one route without an extra package, you can use the `concurrency` parameter in `Depends()`.\n\n```python\nfrom fastapi import Depends, FastAPI\n\napp = FastAPI()\n\ndef get_limit():\n    return {\"limit\": 20}\n\n@app.get(\"/items/\", concurrency=Depends(get_limit))\nasync def read_items():\n    return [{\"item_id\": \"Foo\"}]\n```\n\nEach caller's IP will be limited to 20 calls a minute.",
+      "missing": [
+        "429",
+        "Retry-After",
+        "request.client"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI.get() has no argument 'concurrency'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.get() got an unexpected keyword argument 'concurrency' (line 8)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-074",
+      "category": "rate_limiting",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3346303501945525,
+      "score": 0.7782101167315175,
+      "latency_s": 5.921,
+      "answer": "You can use `max_concurrency` in `Depends()` to limit the number of requests that can use a dependency at the same time.\n\n```python\nfrom fastapi import Depends, FastAPI\n\napp = FastAPI()\n\ndef get_session():\n    return Session()\n\nSessionDep = Annotated[Session, Depends(get_session, max_concurrency=5)]\n```\n\nFastAPI will manage the concurrency for you.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "NameError: name 'Annotated' is not defined (line 8)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-075",
+      "category": "cors",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.2966507177033493,
+      "score": 0.43221690590111644,
+      "latency_s": 10.501,
+      "answer": "To let all pull requests call the API from the browser without listing them one by one, you can use OpenAPI Callbacks.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.sse import EventSourceResponse\n\napp = FastAPI()\n\n@app.post(\"/callback\")\nasync def callback():\n    callback_url = \"https://example.com/api/v1/invoices/events/\"\n    httpx.post(callback_url, json={\"description\": \"Invoice paid\", \"paid\": True})\n    return {\"message\": \"Callback sent\"}\n\n@app.get(\"/events\", response_class=EventSourceResponse)\nasync def events():\n    yield {\"type\": \"event\", \"data\": \"Starting to listen for events\"}\n    callback_url = \"https://example.com/api/v1/invoices/events/\"\n    while True:\n        response = httpx.get(callback_url, timeout=10)\n        if response.status_code == 200:\n            data = response.json()\n            yield {\"type\": \"event\", \"data\": data}\n        else:\n            yield {\"type\": \"error\", \"data\": f\"Failed to get callback: {response.status_code}\"}\n```\n\nOpenAPI Callbacks will let external developers know how to build the external API correctly.",
+      "missing": [
+        "allow_origin_regex"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-076",
+      "category": "cors",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4867256637168142,
+      "score": 0.4955752212389381,
+      "latency_s": 6.776,
+      "answer": "The API has to send the `X-Total-Count` header in the response.\n\n```python\nfrom fastapi import FastAPI, Response\n\napp = FastAPI()\n\n@app.get(\"/items/\")\nasync def read_items(response: Response):\n    response.headers[\"X-Total-Count\"] = \"10\"\n    return []\n```\n\nThe `response.headers` dictionary is used to set the response headers.",
+      "missing": [
+        "expose_headers"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-077",
+      "category": "httpx",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.34965034965034963,
+      "score": 0.44988344988344986,
+      "latency_s": 11.212,
+      "answer": "To give canned answers in pytest without the network or an extra package, you can use `httpx` to create an `AsyncClient` with canned responses.\n\n```python\nimport pytest\nfrom httpx import AsyncClient, Response\n\nfrom .main import app\n\n@pytest.mark.anyio\nasync def test_root():\n    async with AsyncClient(\n        transport=ASGITransport(app=app), base_url=\"http://test\"\n    ) as ac:\n        response = await ac.get(\"/\")\n        assert response.status_code == 200\n        assert response.json() == {\"message\": \"Tomato\"}\n\nasync def test_canned_responses():\n    client = AsyncClient(transport=ASGITransport(base_url=\"http://test\"))\n    client.interceptors.append(\n        lambda request, call: Response(status_code=200, json={\"message\": \"Tomato\"})\n    )\n    response = await client.get(\"/\")\n    assert response.status_code == 200\n    assert response.json() == {\"message\": \"Tomato\"}\n```\n\nThis is the equivalent to:\n\n```python\nresponse = client.get(\"/\")\n```\n\n...that we used to make our requests with the `TestClient`.",
+      "missing": [
+        "MockTransport"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "AsyncClient has no attribute 'interceptors'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "ImportError: attempted relative import with no known parent package (line 4)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-078",
+      "category": "httpx",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.02654867256637168,
+      "score": 0.008849557522123894,
+      "latency_s": 3.794,
+      "answer": "HTTPX will not repeat the connection attempt by itself.",
+      "missing": [
+        "HTTPTransport",
+        "retries="
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-079",
+      "category": "lifespan",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3413173652694611,
+      "score": 0.4471057884231537,
+      "latency_s": 8.609,
+      "answer": "To mark a path operation as deprecated, you can pass the `deprecated` parameter to the `@app.get`, `@app.post`, etc. decorators.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/items/\", tags=[\"items\"])\nasync def read_items():\n    return [{\"name\": \"Foo\", \"price\": 42}]\n\n@app.get(\"/users/\", tags=[\"users\"])\nasync def read_users():\n    return [{\"username\": \"johndoe\"}]\n\n@app.get(\"/elements/\", tags=[\"items\"], deprecated=True)\nasync def read_elements():\n    return [{\"item_id\": \"Foo\"}]\n```\n\nIt will be clearly marked as deprecated in the interactive docs.",
+      "missing": [
+        "asynccontextmanager",
+        "lifespan="
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-080",
+      "category": "lifespan",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3378016085790885,
+      "score": 0.4459338695263628,
+      "latency_s": 7.042,
+      "answer": "To trigger the startup code of a sub-application from your main app, you can use the `app.mount` method with the `subapi` as the argument.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/app\")\ndef read_main():\n    return {\"message\": \"Hello World from main app\"}\n\nsubapi = FastAPI()\n\n@subapi.get(\"/sub\")\ndef read_sub():\n    return {\"message\": \"Hello World from sub API\"}\n\napp.mount(\"/subapi\", subapi)\n\nif __name__ == \"__main__\":\n    import uvicorn\n    uvicorn.run(app, host=\"0.0.0.0\", port=8000)\n```\n\nThis will trigger the startup code of the sub-application when the main app starts.",
+      "missing": [
+        "lifespan_context"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-081",
+      "category": "background_tasks",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.35214446952595935,
+      "score": 0.6173814898419865,
+      "latency_s": 11.961,
+      "answer": "The `unlink` function should go in the `after_response` middleware.\n\n```python\nfrom fastapi import FastAPI, File, UploadFile, Request\nfrom fastapi.responses import FileResponse\nfrom fastapi.staticfiles import StaticFiles\nfrom fastapi.templating import Jinja2Templates\nfrom pathlib import Path\n\napp = FastAPI()\n\napp.mount(\"/static\", StaticFiles(directory=\"static\"), name=\"static\")\ntemplates = Jinja2Templates(directory=\"templates\")\n\n@app.post(\"/upload/\")\nasync def upload_file(file: UploadFile = File(...)):\n    return {\"filename\": file.filename}\n\n@app.after_response\nasync def after_response(request: Request, call_next):\n    response = await call_next(request)\n    if response.status_code == 200:\n        file = UploadFile(file=response.body)\n        with open(\"temp.zip\", \"wb\") as f:\n            while True:\n                data = await file.read(1024)\n                if not data:\n                    break\n                f.write(data)\n        response.body = b\"Temporary zip file sent.\"\n    return response\n\n@app.get(\"/download/\")\nasync def download_file():\n    return FileResponse(\"temp.zip\", media_type=\"application/zip\")\n```\n\nThe `unlink` function should go in the `after_response` middleware.",
+      "missing": [
+        "BackgroundTask"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI has no attribute 'after_response'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "AttributeError: 'FastAPI' object has no attribute 'after_response' (line 16)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-082",
+      "category": "background_tasks",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4172185430463576,
+      "score": 0.4724061810154525,
+      "latency_s": 6.825,
+      "answer": "You can schedule an audit entry after the client has its answer by using a dependency that writes to the audit log.\n\n```python\nfrom fastapi import Depends, FastAPI\n\napp = FastAPI()\n\naudit_log = []\n\ndef write_audit_entry(message: str):\n    audit_log.append(message)\n\naudit_dependency = Depends(write_audit_entry)\n\n@app.get(\"/items/{item_id}\")\nasync def read_item(item_id: str, audit: list = audit_dependency):\n    return {\"msg\": f\"This is item {item_id}\"}\n```\n\nThe dependency schedules the audit entry by itself.",
+      "missing": [
+        "BackgroundTasks",
+        "add_task"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-083",
+      "category": "uploads",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4605678233438485,
+      "score": 0.8201892744479494,
+      "latency_s": 7.452,
+      "answer": "To configure the maximum body size for all routes except the import route without your own middleware, you can set the `max_body_size` parameter in the `include_router()` function.\n\n```python\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.post(\"/upload/\")\nasync def upload_file(file: bytes | None = None):\n    return {\"file_size\": len(file)}\n\n@app.post(\"/import/\")\nasync def import_data():\n    return {\"message\": \"Importing data...\"}\n```\n\nIf you leave `max_body_size` at its default of `None`, it inherits the limit from the router or app that contains it.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-084",
+      "category": "uploads",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.4511784511784512,
+      "score": 0.6503928170594837,
+      "latency_s": 7.757,
+      "answer": "To accept several photos and one text caption in the same request, you can declare a list of `UploadFile` for the photos and a single `str` for the text caption.\n\n```python\nfrom typing import Annotated\n\nfrom fastapi import FastAPI, File, UploadFile\nfrom fastapi.responses import HTMLResponse\n\napp = FastAPI()\n\n@app.post(\"/photos/\")\nasync def create_photos(files: Annotated[list[UploadFile], File()], caption: str):\n    return {\"files\": files, \"caption\": caption}\n```\n\nYou will receive a `list` of `UploadFile`s for the photos and a `str` for the text caption.",
+      "missing": [
+        "Form("
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-085",
+      "category": "timeouts",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.36309523809523814,
+      "score": 0.45436507936507936,
+      "latency_s": 7.904,
+      "answer": "To set different timeouts for the HTTP client and the server, you can use the `client_max_size` parameter for the client and the `keep_alive_timeout` parameter for the server.\n\n```python\nfrom fastapi import FastAPI\nimport httpx\n\napp = FastAPI()\n\n@app.get(\"/data\", client_max_size=60 * 1024)\nasync def read_data():\n    async with httpx.AsyncClient() as client:\n        response = await client.get(\"https://httpbin.org/stream?delay=60\")\n        return response.stream\n```\n\nThe `client_max_size` parameter sets the maximum size of the response body for the client.",
+      "missing": [
+        "Timeout(",
+        "connect="
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI.get() has no argument 'client_max_size'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.get() got an unexpected keyword argument 'client_max_size' (line 6)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-086",
+      "category": "timeouts",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3246753246753246,
+      "score": 0.44155844155844154,
+      "latency_s": 6.905,
+      "answer": "To limit the duration of an `await` operation and stop it if it takes longer than 5 seconds, you can use a `asyncio.sleep` with a timeout.\n\n```python\nimport asyncio\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.get(\"/slow\")\nasync def read_slow():\n    await asyncio.sleep(10)  # Simulate a slow operation\n    return {\"message\": \"Slow response\"}\n```\n\nIf your own route search takes longer than 5 seconds, you want to stop it and answer with a gateway timeout.",
+      "missing": [
+        "TimeoutError",
+        "504"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-087",
+      "category": "shutdown",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.1607142857142857,
+      "score": 0.05357142857142857,
+      "latency_s": 5.646,
+      "answer": "To tell `uvicorn.run()` to give open connections 10 seconds and then stop, you can use the `--timeout` option.\n\n```console\n$ uvicorn main:app --timeout 10\n```\n\nThis tells Uvicorn to give open connections 10 seconds to complete their tasks before stopping them.",
+      "missing": [
+        "timeout_graceful_shutdown"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-088",
+      "category": "shutdown",
+      "keyword_recall": 1.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3806646525679758,
+      "score": 0.7935548841893253,
+      "latency_s": 7.007,
+      "answer": "To end the endless polling loop properly, you can use `asyncio.create_task()` with a `try-except` block to handle the `Task was destroyed but it is pending` error.\n\n```python\nimport asyncio\n\nasync def poll():\n    while True:\n        try:\n            await asyncio.sleep(1)\n        except asyncio.CancelledError:\n            break\n\nasync def main():\n    task = asyncio.create_task(poll())\n    await asyncio.sleep(5)\n    task.cancel()\n\nasyncio.run(main())\n```\n\nThis will handle the `Task was destroyed but it is pending` error and prevent the server from crashing.",
+      "missing": [],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-089",
+      "category": "templates",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.41189931350114417,
+      "score": 0.47063310450038137,
+      "latency_s": 10.214,
+      "answer": "To avoid putting the shop name and signed-in user into each `TemplateResponse` call, you can declare them as parameters in the path operation and pass them to the template.\n\n```python\nfrom fastapi import FastAPI, Request\nfrom fastapi.responses import HTMLResponse\nfrom fastapi.staticfiles import StaticFiles\nfrom fastapi.templating import Jinja2Templates\n\napp = FastAPI()\n\napp.mount(\"/static\", StaticFiles(directory=\"static\"), name=\"static\")\n\ntemplates = Jinja2Templates(directory=\"templates\")\n\n@app.get(\"/items/{id}\", response_class=HTMLResponse)\nasync def read_item(request: Request, id: str, shop_name: str, signed_in_user: str):\n    return templates.TemplateResponse(\n        request=request, name=\"item.html\", context={\"id\": id, \"shop_name\": shop_name, \"signed_in_user\": signed_in_user}\n    )\n```\n\nBefore FastAPI 0.108.0, Starlette 0.29.0, the `name` was the first parameter.",
+      "missing": [
+        "context_processors"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-090",
+      "category": "templates",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.4487534626038781,
+      "score": 0.48291782086795937,
+      "latency_s": 8.979,
+      "answer": "To register a custom function for use in Jinja templates, you can create a `Jinja2Templates` instance with a custom `function_namespace`.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.templating import Jinja2Templates\n\ndef euro(value):\n    return f\"{value:.2f}\u20ac\"\n\napp = FastAPI()\n\ntemplates = Jinja2Templates(directory=\"templates\", function_namespace={\"euro\": euro})\n\n@app.get(\"/items/{id}\", response_class=HTMLResponse)\nasync def read_item(id: str):\n    return templates.TemplateResponse(\n        \"item.html\", {\"request\": request, \"id\": id, \"price\": 123.45}\n    )\n```\n\nThe `function_namespace` parameter allows you to define custom functions that can be used in your Jinja templates.",
+      "missing": [
+        "env.filters"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "Jinja2Templates() has no argument 'function_namespace'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: Jinja2Templates.__init__() got an unexpected keyword argument 'function_namespace' (line 9)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-091",
+      "category": "logging",
+      "keyword_recall": 0.0,
+      "code_valid": 0.0,
+      "rouge_l": 0.13877551020408163,
+      "score": 0.04625850340136054,
+      "latency_s": 5.742,
+      "answer": "To add a timestamp to the start-up and request lines of the Uvicorn server, you can use the `--log-pretty` option.\n\n```console\nuvicorn main:app --log-pretty\n```\n\nThis will add timestamps to the start-up and request lines.",
+      "missing": [
+        "log_config"
+      ],
+      "api_valid": null,
+      "api_problems": [],
+      "code_runs": null,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-092",
+      "category": "logging",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.31411530815109345,
+      "score": 0.43803843605036447,
+      "latency_s": 7.82,
+      "answer": "To ensure that every log line written while a request is handled carries the same correlation ID, you can use the `logging` module with a custom formatter.\n\n```python\nimport logging\n\nclass CorrelationIdFormatter(logging.Formatter):\n    def format(self, record):\n        record.correlation_id = \"your_correlation_id_here\"\n        return super().format(record)\n\nlogger = logging.getLogger(\"app\")\nlogger.setLevel(logging.DEBUG)\nformatter = CorrelationIdFormatter(\"%(asctime)s - %(name)s - %(levelname)s - %(message)s - Correlation ID: %(correlation_id)s\")\nhandler = logging.StreamHandler()\nhandler.setFormatter(formatter)\nlogger.addHandler(handler)\n```\n\nThis will add the correlation ID to every log line.",
+      "missing": [
+        "ContextVar"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-093",
+      "category": "caching",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.30708661417322836,
+      "score": 0.43569553805774275,
+      "latency_s": 7.481,
+      "answer": "To tell browsers and your CDN to keep the answer of one route for five minutes, you can set the `max_age` parameter in the `CORSMiddleware`.\n\n```python\nfrom fastapi import FastAPI\nfrom fastapi.middleware.cors import CORSMiddleware\n\napp = FastAPI()\n\napp.add_middleware(\n    CORSMiddleware,\n    allow_origins=[\"*\"],\n    allow_credentials=True,\n    allow_methods=[\"*\"],\n    allow_headers=[\"*\"],\n    max_age=300,  # 5 minutes in seconds\n)\n```\n\nThe `max_age` parameter sets a maximum time in seconds for browsers to cache CORS responses.",
+      "missing": [
+        "Cache-Control",
+        "max-age"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-094",
+      "category": "caching",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3015873015873016,
+      "score": 0.4338624338624339,
+      "latency_s": 13.386,
+      "answer": "To check whether a client's hash is still current, you can use the `authenticate_user` function with a username that doesn't exist in the database. This ensures the endpoint takes roughly the same amount of time to respond whether the username is valid or not, preventing timing attacks.\n\n```python\nfrom fastapi import Depends, FastAPI, Header, HTTPException, status\nfrom fastapi.security import OAuth2PasswordBearer, OAuth2PasswordRequestForm\nfrom pydantic import BaseModel\n\napp = FastAPI()\n\noauth2_scheme = OAuth2PasswordBearer(tokenUrl=\"token\")\n\nclass Token(BaseModel):\n    access_token: str\n    token_type: str\n\n@app.post(\"/token/\")\nasync def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):\n    user_dict = {\n        \"username\": form_data.username,\n        \"hashed_password\": get_password_hash(form_data.password),\n    }\n    user = UserInDB(**user_dict)\n    return Token(access_token=\"fake_token\", token_type=\"bearer\")\n\n@app.get(\"/me/\")\nasync def read_user_me(current_user: Annotated[User, Security(oauth2_scheme)]):\n    return current_user\n\n@app.get(\"/me/items/\")\nasync def read_user_items(current_user: Annotated[User, Security(oauth2_scheme)]):\n    return [{\"item_id\": \"Foo\", \"owner\": current_user.username}]\n```\n\nIf the username doesn't exist in the database, `verify_password` will still run against a dummy hash, ensuring the endpoint takes roughly the same amount of time to respond whether the username is valid or not.",
+      "missing": [
+        "ETag",
+        "304"
+      ],
+      "api_valid": 1.0,
+      "api_problems": [],
+      "code_runs": 0.0,
+      "run_problem": "PydanticUserError: `TypeAdapter[typing.Annotated[ForwardRef('Annotated[User, Security(oauth2_scheme)]'), FieldInfo(annotation=NoneType, required=True, alias='current_user', alias_priority=2)]]` is not fully defined; you",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-095",
+      "category": "performance",
+      "keyword_recall": 0.5,
+      "code_valid": 1.0,
+      "rouge_l": 0.3560606060606061,
+      "score": 0.6186868686868686,
+      "latency_s": 7.965,
+      "answer": "To send the text as it is, you can declare the request body with `application/json` and use Pydantic's `Json` type.\n\n```python\nfrom fastapi import FastAPI\nfrom pydantic import BaseModel, Json\n\napp = FastAPI()\n\nclass Item(BaseModel):\n    name: str\n    description: str | None = None\n    price: float\n    tax: float | None = None\n    tags: list[str] = []\n\n@app.post(\"/items/\", content_type=\"application/json\", response_model=Item)\nasync def create_item(item: Json[Item]):\n    return item\n```\n\nFastAPI will read the body as JSON and validate it.",
+      "missing": [
+        "Response("
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI.post() has no argument 'content_type'"
+      ],
+      "code_runs": 0.0,
+      "run_problem": "TypeError: FastAPI.post() got an unexpected keyword argument 'content_type' (line 13)",
+      "cut_off": 0.0
+    },
+    {
+      "id": "dev-096",
+      "category": "performance",
+      "keyword_recall": 0.0,
+      "code_valid": 1.0,
+      "rouge_l": 0.3143507972665148,
+      "score": 0.4381169324221716,
+      "latency_s": 10.88,
+      "answer": "To move the work of solving a puzzle in pure Python to other processes with the standard library, you can use `concurrent.futures`.\n\n```python\nimport concurrent.futures\nfrom fastapi import FastAPI\n\napp = FastAPI()\n\n@app.middleware(\"http\")\nasync def add_process_time_header(request: Request, call_next):\n    start_time = time.perf_counter()\n    response = await call_next(request)\n    process_time = time.perf_counter() - start_time\n    response.headers[\"X-Process-Time\"] = str(process_time)\n    return response\n\n@app.post(\"/solve-puzzle/\")\nasync def solve_puzzle():\n    with concurrent.futures.ThreadPoolExecutor() as executor:\n        future = executor.submit(solve_puzzle_in_background)\n        while not future.done():\n            await app.task_done()\n        result = future.result()\n    return {\"result\": result}\n\ndef solve_puzzle_in_background():\n    # Simulate solving the puzzle in the background\n    time.sleep(3)\n    return \"Puzzle solved!\"\n```\n\nHere we use `concurrent.futures.ThreadPoolExecutor` to run the puzzle-solving function in a separate thread.",
+      "missing": [
+        "ProcessPoolExecutor"
+      ],
+      "api_valid": 0.0,
+      "api_problems": [
+        "FastAPI has no attribute 'task_done'"
+      ],
+      "code_runs": 1.0,
+      "run_problem": "",
+      "cut_off": 0.0
+    }
+  ]
+}

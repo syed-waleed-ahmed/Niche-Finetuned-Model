@@ -323,5 +323,7 @@ to return to, and what to do if the evaluation set is newer than that release.
 The deployed fine-tune names the right APIs more often than its base model, but its answers
 are still often wrong ([model card](../../MODEL_CARD.md#results-deployed-model)). Retrieval
 was measured with it on the 96 development questions: 12 answers are fully right with
-documentation and 9 without, which does not prove a gain (see the
-[roadmap](../project/roadmap.md)).
+documentation and 9 without, which does not prove a gain. Three models trained on the rows
+that the training file has today were not better and were not released
+([model card](../../MODEL_CARD.md#models-trained-on-the-rows-of-today)); what could come after
+that is in the [roadmap](../project/roadmap.md).

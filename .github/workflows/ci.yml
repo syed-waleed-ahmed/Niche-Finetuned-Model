@@ -223,3 +223,46 @@ jobs:
           ignore-unfixed: true
           exit-code: "1"
           skip-dirs: /models/rag_index
+
+  # The release publishes this image too, and it is built with other CPU instructions.
+  image-arm64:
+    name: Container build and smoke test (arm64)
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: today
+        run: echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+      - name: Build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          load: true
+          tags: fastapi-assistant:ci
+          build-args: SECURITY_UPDATES_DATE=${{ steps.today.outputs.date }}
+          cache-from: type=gha,scope=ci-arm64
+          cache-to: type=gha,mode=max,scope=ci-arm64
+      - name: llama.cpp uses the dot product instructions
+        run: |
+          docker run --rm fastapi-assistant:ci python -c "
+          import llama_cpp
+          info = llama_cpp.llama_print_system_info().decode()
+          print(info)
+          assert 'DOTPROD = 1' in info
+          "
+      - name: Boot the image and answer a real question
+        run: |
+          docker run -d --name app -p 8080:8080 -e API_KEY=ci fastapi-assistant:ci
+          for i in $(seq 1 60); do
+            if curl -fsS localhost:8080/ready >/dev/null 2>&1; then break; fi
+            sleep 5
+          done
+          curl -fsS -X POST localhost:8080/generate -H 'X-API-Key: ci' -H 'Content-Type: application/json' \
+            -d '{"question":"How do I declare a path parameter?","max_new_tokens":48,"use_retrieval":true}' | tee answer.json
+          python3 -c "import json; b=json.load(open('answer.json')); assert b['answer'] and b['sources'], b"
+      - name: Container logs
+        if: always()
+        run: docker logs app 2>&1 | tail -50

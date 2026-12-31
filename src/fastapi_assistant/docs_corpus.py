@@ -23,10 +23,6 @@ from pathlib import Path, PurePosixPath
 log = logging.getLogger(__name__)
 
 DOCS_BASE_URL = "https://fastapi.tiangolo.com/"
-# The release that new training rows are drafted from (datagen.py). The index follows the
-# installed version instead, see installed_fastapi_ref().
-DEFAULT_FASTAPI_REF = "0.162.5"
-
 # Longest passage. The prompt has room for one of this size, so none has to be cut there.
 MAX_CHUNK_CHARS = 1200
 

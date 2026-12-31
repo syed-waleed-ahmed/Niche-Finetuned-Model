@@ -54,7 +54,6 @@ llamacpp = ["llama-cpp-python>=0.3.0"]
 postgres = ["psycopg[binary]>=3.2.0", "psycopg-pool>=3.2.0"]
 rag = ["fastembed>=0.4.0"]
 sentry = ["sentry-sdk[fastapi]>=2.0.0"]
-datagen = ["anthropic>=2.8.0"]
 # Everything the production CPU image needs.
 serve = ["fastapi-assistant[llamacpp,postgres,rag,sentry]"]
 dev = [
@@ -64,6 +63,8 @@ dev = [
   "mypy>=2.4.0",
   # examples/openai_sdk.py is run by tests/test_examples.py
   "openai>=1.40.0",
+  # scripts/rows/rules.py uses it, and tests/test_rows_rules.py tests those rules
+  "pyflakes>=4.1.0",
 ]
 
 [project.scripts]
@@ -97,7 +98,7 @@ omit = [
 
 [tool.mypy]
 files = ["src/fastapi_assistant"]
-# Model runtimes (llama.cpp, fastembed, anthropic) are optional extras with partial
+# Model runtimes (llama.cpp, fastembed) are optional extras with partial
 # or no type information; their call sites are typed at the boundary instead.
 ignore_missing_imports = true
 warn_unused_ignores = true

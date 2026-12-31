@@ -118,6 +118,14 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   it (0.022 to 0.160), and the README says that two counts of declined questions are one lower
   in some CI runs.
 
+### Security
+
+- The development tools of the Worker take `ws` 8.23.4 through an override. `miniflare` asks
+  for exactly 8.23.1, which two advisories of 30 December 2026 concern (GHSA-rx28-c24h-x234
+  and GHSA-w7p6-25gg-jppr: a WebSocket peer can exhaust the memory of the process or stop
+  it). `ws` is not part of the deployed Worker. The override can go when `miniflare` asks for
+  8.23.2 or later.
+
 ## [2.5.0] - 2026-12-28
 
 ### Added

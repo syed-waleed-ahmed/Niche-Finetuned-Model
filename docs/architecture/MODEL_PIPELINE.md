@@ -39,7 +39,7 @@ compared with this model, scored again in the same run, and with the best releas
 ```mermaid
 flowchart LR
     Docs["FastAPI docs<br/>pinned release"] --> Rows["rows.yml<br/>an open model writes rows,<br/>programs choose"]
-    Rows --> Data[("data/*.jsonl<br/>283 train, 274 eval")]
+    Rows --> Data[("data/*.jsonl<br/>396 train, 274 eval")]
     Data --> Validate["data validate<br/>in CI and on Kaggle"]
     Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
     Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
@@ -71,7 +71,7 @@ flowchart LR
 
 | File | Rows | Fields |
 | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 283 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
+| `data/fastapi_qa_train.jsonl` | 396 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
 | `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
 | `data/fastapi_qa_dev.jsonl` | 96 | As the eval set. Development questions to choose settings with |
 | `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
@@ -109,29 +109,41 @@ which replaces the file in a pull request.
 | Step | Where | Code | What happens |
 | --- | --- | --- | --- |
 | Parts | Kaggle | `scripts/rows/helper.py` | The documentation of the FastAPI version in `requirements/serve.txt` is cut into the passages of the search index. Passages that follow each other on a page form a part of up to 2,000 characters. A part is used if it shows code: Python, a command or a file. Pages about the project, its history and its hosting are left out, and so is a part that mostly repeats earlier parts of its page. |
-| Questions | Kaggle | `scripts/rows/write.py` | The model reads one part and writes four questions that the part answers, or two if the part has no Python. For every third part, one question comes with code of a developer that has one mistake. A question is dropped if it is close to an evaluation, development or behavior question, or to one that was asked before. |
-| Answers | Kaggle | `write.py`, `scripts/rows/rules.py` | The model answers each question with the part in front of it, or says that it cannot. The rules then read the answer without running it: for ways of writing FastAPI that are gone or invented, for code that nothing uses (unless the part's own example leaves it unused too) or that cannot do what the answer says, for a guess, and for a sentence with four or more words that neither the part, the question nor the code has. Such a sentence usually gives a reason or a benefit that the documentation does not give. They also know two mistakes that only FastAPI makes visible: a test of an app that has no path operation, and a dependency that catches an exception around its `yield` and does not raise it again. What the rules find goes back to the model once, and the second answer is kept unless it is worse. It is marked as a second answer. |
+| Questions | Kaggle | `scripts/rows/write.py` | The model reads one part and writes four questions that the part answers, or two if the part has no Python. For every third part, one question comes with code of a developer that has one mistake. A question is dropped if it is close to an evaluation, development or behavior question, or to one that was asked before. In a later pass the model is also shown the questions about the part that are in the training file, and asked for other points. |
+| Answers | Kaggle | `write.py`, `scripts/rows/rules.py` | The model answers each question with the part in front of it, or says that it cannot. The rules then read the answer without running it: for ways of writing FastAPI that are gone or invented, for code that nothing uses (unless the part's own example leaves it unused too) or that cannot do what the answer says, for code that is the question's own with its parameters only declared in another way, for a guess, and for a sentence with four or more words that neither the part, the question nor the code has. Such a sentence usually gives a reason or a benefit that the documentation does not give. They also know two mistakes that only FastAPI makes visible: a test of an app that has no path operation, and a dependency that catches an exception around its `yield` and does not raise it again. An answer in which they find something is written down with what they found, and is no row. |
 | Judgement | Kaggle | `write.py` | The model judges every answer three times with the part in front of it, asked in another way each time. It copies the sentence of the part that says what the answer says and names a mistake if it sees one. It goes through fixed points: that sentence, whether the code shows what was asked, whether the code does something in another way than the documentation, and whether a sentence is untrue. And it looks for five faults that such answers often have. |
 | Code | GitHub Actions | `scripts/rows/run_code.py` | The code of every answer is imported in the closed container that also measures `code_runs` (`eval/sandbox`). |
-| Choice | GitHub Actions | `scripts/rows/choose.py` | A row is a first answer in which the rules find nothing, whose code ran, and that rests on a sentence which the model copied from the part. All three judgements have to find it right. These limits come from rows that were read one by one. Of second answers a third was right. Of 14 rows with one judgement against them, 6 were right and 3 wrong; of 66 rows with none, 55 were right and 1 was wrong. A row is left out if its question, its answer or its code is close to that of a held-out row or of a row taken before it, if another row rests on the same sentence, or if its page has 24 rows already. A row whose question the model cut off in a code span is left out too. The rules are applied again here, so that a rule that is newer than the rows counts too. |
-| Training file | GitHub Actions | `scripts/rows/train_file.py` | Each row is a question with its answer. About a quarter of the questions are there only with documentation in `input`, as the service would put it into the prompt: the passage that the answer rests on, among others that the search finds. About another quarter are there a second time with their plain search result, whether it helps or not. A question that came with code keeps the code in `input`. |
+| Choice | GitHub Actions | `scripts/rows/choose.py` | A row is an answer in which the rules find nothing, whose code ran, and that rests on a sentence which the model copied from the part. All three judgements have to find it right. These limits come from rows that were read one by one. Of 14 rows with one judgement against them, 6 were right and 3 wrong; of 66 rows with none, 55 were right and 1 was wrong. A row is left out if its question, its answer or its code is close to that of a held-out row or of a row taken before it, if another row rests on the same sentence, or if its page has 24 rows already. A row whose question the model cut off in a code span is left out too. The rules are applied again here, so that a rule that is newer than the rows counts too. The rows of an earlier pass are looked at before those of a later one. |
+| Training file | GitHub Actions | `scripts/rows/train_file.py` | Each row is a question with its answer. About a quarter of the questions are there only with documentation in `input`, as the service would put it into the prompt: the passage that the answer rests on, among others that the search finds. About another quarter are there a second time with their plain search result, whether it helps or not. A question that came with code keeps the code in `input`. A later pass leaves the rows of the file as they are and adds rows for the questions that are new. |
 
 The kernel (`kaggle/rows.py`) has two Python environments, because vLLM needs an older FastAPI
 than the one that the documentation is for. The model runs in one of them. From the other,
 `helper.py` says what the documentation has and what the rules find. No code of an answer runs
 on Kaggle.
 
-The run of 30 December 2026 took 2 hours and 20 minutes on the kernels. The model wrote 1,510
-answers from 389 parts of 100 pages, and 231 of them became rows, which are 283 lines of the
-training file. Each of the others is counted under the first reason that the choice found:
-the rules found something in 324, the model itself found 387 wrong in two of its three
-judgements, 144 named a sentence that the documentation does not have, the code of 33 did not
-run or could not be tried, 80 were second answers, 218 had one judgement against them, 4
-showed the code of an answer that judges the model, and 89 were too much like a row taken
-before.
+A later pass is a run of the workflow that names the earlier runs (`earlier_runs`). Its
+kernels get the questions of the training file with the parts that they were written from
+(`scripts/rows/taken.py`), and parts without a row are written first. The workflow fails if a
+question of the training file is not chosen again or if one of its rows changed. That is also
+why a later pass keeps the rows of the file as they are: the search does not return the same
+passages on every machine, and a file that was made again from the same rows differed in one
+row.
+
+The file comes from two passes over the 389 parts of 100 pages. The first, on 30 December 2026,
+took 2 hours and 20 minutes on the kernels and gave 1,510 answers, of which 231 became rows.
+The second, a day later, took 1 hour and 55 minutes and gave 1,481 answers, of which 92 became
+rows: an answer of a later pass also has to differ from the rows that are there. The 323 rows
+are 396 lines of the training file. Each of the other 2,668 answers is counted under the first
+reason that the choice found: the rules found something in 842, the model itself found 647
+wrong in two or three of its judgements, 280 named a sentence that the documentation does not
+have, the code of 59 did not run or could not be tried, 446 had one judgement against them, 6
+showed the code of an answer that judges the model, and 308 were too much like a row taken
+before. 80 were second answers: in the first pass the model got what the rules had found and
+answered once more. Of such answers a third was right when they were read one by one, so none
+is taken and the second pass wrote none.
 
 `tests/test_rows_rules.py` has an example for each rule. A pull request that changes these
-scripts runs them once with a stand-in for the model (`scripts/rows/dry/`).
+scripts runs two passes of them with a stand-in for the model (`scripts/rows/dry/`).
 
 ## Training on Kaggle
 

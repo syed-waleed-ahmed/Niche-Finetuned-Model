@@ -63,7 +63,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   (`rows.yml`, `kaggle/rows.py`, `scripts/rows/`). A first answer becomes a row if the
   rules find nothing in it, its code runs in a closed container, all three judgements of
   the model find it right, and the documentation has the sentence that the model names as its
-  support. The file has 283 rows with 231 questions, 109 of them with documentation in the
+  support. The model wrote in two passes: in the second it is shown the questions that are
+  rows already and asked about other points, and the rows of the first pass stay as they
+  are. The file has 396 rows with 323 questions, 153 of them with documentation in the
   prompt. No row teaches to decline a question: the service does that before the model. The
   deployed model was trained on the 502 rows that the file had before.
 - New colours for the web UI and the documentation site: pine green for the brand and for

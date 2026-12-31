@@ -16,8 +16,9 @@ FINE = {"mistake": "none", "shows": "yes", "differs": "nothing", "untrue": "none
 
 
 class LLM:
-    def __init__(self, model, **options):
+    def __init__(self, model, seed, **options):
         print("dry run instead of", model, options)
+        self.seed = seed
 
     def chat(self, chats, params, use_tqdm):
         return [self._one(chat, params) for chat in chats]
@@ -28,7 +29,8 @@ class LLM:
         asked = chat[1]["content"]
         if "questions" in form:
             text = json.dumps({"questions": [
-                {"question": f"alpha{next(_n)} beta{next(_n)}?", "code": code} for code in ("", "x = 1")
+                {"question": f"alpha{self.seed}x{next(_n)} beta{next(_n)}?", "code": code}
+                for code in ("", "x = 1")
             ]})  # fmt: skip
         elif "correct" in form:
             verdict = {name: FINE[name] for name in form if name in FINE}

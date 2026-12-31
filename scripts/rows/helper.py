@@ -133,6 +133,12 @@ def new(questions: list[dict]) -> list[str | None]:
     return reasons
 
 
+def before(questions: list[str]) -> int:
+    """Questions that have a row already: none like them is asked again."""
+    asked.extend(content_words(text) for text in questions)
+    return len(asked)
+
+
 def check(answers: list[dict]) -> list[dict]:
     results = []
     for item in answers:
@@ -147,7 +153,13 @@ def check(answers: list[dict]) -> list[dict]:
     return results
 
 
-DO = {"version": lambda _: version, "sections": lambda _: sections(), "new": new, "check": check}
+DO = {
+    "version": lambda _: version,
+    "sections": lambda _: sections(),
+    "asked": before,
+    "new": new,
+    "check": check,
+}
 for line in sys.stdin:
     try:
         task, data = json.loads(line)

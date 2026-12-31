@@ -132,6 +132,26 @@ def test_of_two_rows_on_one_sentence_the_first_is_taken(choose):
     assert reasons == {"another row rests on the same sentence of the documentation": 1}
 
 
+def test_a_row_of_an_earlier_pass_is_taken_before_one_of_a_later_pass(choose):
+    later = {**row(True, True, True, question="What makes FastAPI call a dependency?"), "pass": 2}
+    first = row(True, True, True)  # the first pass did not write its number down
+    third = {**row(True, True, True, question="How often is a dependency called?"), "pass": 3}
+    taken, reasons = choose.choose([third, later, first])
+    assert taken == [first]
+    assert reasons == {"another row rests on the same sentence of the documentation": 2}
+
+
+def test_a_later_pass_adds_rows_in_the_order_that_it_wrote_them(choose):
+    first = row(True, True, True)
+    one = {
+        **row(True, True, True, question="What is passed to my function?", said=OTHER),
+        "pass": 2,
+    }
+    two = {**row(True, True, True, question="What does my function get?", said=OTHER), "pass": 2}
+    taken, _ = choose.choose([one, two, first])
+    assert taken == [first, one]
+
+
 def test_a_question_that_was_cut_off_is_not_taken(choose):
     written = row(True, True, True, question="What does `Depends(use_cache=")
     assert choose.why_not(written) == "wrong: the question was cut off in a code span"

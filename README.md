@@ -331,7 +331,7 @@ the needed names reliably more often. So the next step is the model, not the sea
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>283 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>396 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -351,12 +351,12 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The training data has 283 rows with 231 questions and their answers, all written by an open
+The training data has 396 rows with 323 questions and their answers, all written by an open
 model: Qwen2.5-Coder-32B writes questions and answers from the official FastAPI documentation
 on Kaggle, and programs decide which of them become rows. They read each answer for old or
 invented ways of writing FastAPI, run its code in a closed container, and look up the
 sentence of the documentation that the model names as its support
-([how the rows are written](docs/architecture/MODEL_PIPELINE.md#training-rows)). 109 of the
+([how the rows are written](docs/architecture/MODEL_PIPELINE.md#training-rows)). 153 of the
 rows carry documentation as the service puts it into the prompt, with passages that help and
 passages that do not. The 274 evaluation pairs span 41 categories, and CI checks that no
 training row is close to one of them. The deployed model was trained on the 502 rows that

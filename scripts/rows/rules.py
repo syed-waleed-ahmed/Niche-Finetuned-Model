@@ -236,6 +236,68 @@ def _name(node: ast.AST | None) -> str | None:
     return getattr(node, "id", None) or getattr(node, "attr", None)
 
 
+def _declared(arg: ast.arg, default: ast.expr | None) -> tuple[str, str, list[str], str]:
+    """A parameter as its name, its type, what declares it and its default.
+
+    ``q: str = Query("a", max_length=3)`` and ``q: Annotated[str, Query(max_length=3)] = "a"``
+    are the same here.
+    """
+    kind, markers = arg.annotation, []
+    if (
+        isinstance(kind, ast.Subscript)
+        and _name(kind.value) == "Annotated"
+        and isinstance(kind.slice, ast.Tuple)
+    ):
+        kind, *markers = kind.slice.elts
+    if _calls(default, PARAMETERS):
+        call, default = default, None
+        if _name(call.func) not in {"Depends", "Security"}:  # the others take the default first
+            given, keywords = list(call.args), list(call.keywords)
+            if given:
+                default, given = given[0], given[1:]
+            elif named := [keyword for keyword in keywords if keyword.arg == "default"]:
+                default = named[0].value
+                keywords.remove(named[0])
+            if isinstance(default, ast.Constant) and default.value is ...:
+                default = None  # required, as without a default
+            call = ast.Call(func=call.func, args=given, keywords=keywords)
+        markers.append(call)
+
+    def dump(node: ast.AST | None) -> str:
+        return ast.dump(node) if node is not None else ""
+
+    return arg.arg, dump(kind), sorted(dump(marker) for marker in markers), dump(default)
+
+
+def _however_declared(code: str) -> str:
+    """The code without the way in which it declares the parameters of its functions."""
+    tree = ast.parse(code)
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            spec = node.args
+            said = [_declared(arg, default) for arg, default in _parameters(node)]
+            rest = [ast.dump(arg) if arg else "" for arg in (spec.vararg, spec.kwarg)]
+            node.args = ast.arguments(
+                posonlyargs=[], args=[], kwonlyargs=[], kw_defaults=[], defaults=[]
+            )
+            node.body = [ast.Expr(ast.Constant(repr((said, rest)))), *node.body]
+        elif isinstance(node, ast.ImportFrom) and node.module in {"typing", "typing_extensions"}:
+            node.names = [alias for alias in node.names if alias.name != "Annotated"]
+    tree.body = [n for n in tree.body if not (isinstance(n, ast.ImportFrom) and not n.names)]
+    return ast.dump(tree)
+
+
+def _declares_otherwise(code: str, other: str) -> bool:
+    """Whether two pieces of code differ only in how they declare parameters.
+
+    With Annotated or with a default: FastAPI takes both for the same.
+    """
+    try:
+        return _however_declared(code) == _however_declared(other)
+    except NOT_CODE:
+        return False
+
+
 def _calls(node: ast.AST | None, names: set[str]) -> bool:
     return isinstance(node, ast.Call) and _name(node.func) in names
 
@@ -630,6 +692,17 @@ def look_at(
     style += [say for say in old if say not in ways(asked)[1]]
     if code.strip() and given.strip() and _same(code, given):
         wrong.append("the code is the same as in the question: change in it what the answer says")
+    elif (
+        code.strip()
+        and given.strip()
+        # Unless that is what was asked for.
+        and "annotated" not in (question or "").casefold()
+        and _declares_otherwise(code, given)
+    ):
+        wrong.append(
+            "the code changes only how the question's code declares parameters: with Annotated "
+            "or with a default, which is the same to FastAPI. Change in it what the answer says"
+        )
     imported, beside = _imports(tree)
     if beside:
         wrong.append(

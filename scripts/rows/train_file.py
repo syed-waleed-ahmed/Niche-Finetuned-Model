@@ -1,4 +1,6 @@
-"""Make the training file from the chosen rows: python scripts/rows/train_file.py ROWS OUT
+"""Make the training file from the chosen rows:
+
+    python scripts/rows/train_file.py ROWS OUT [FILE]
 
 Every row is one question with its answer. A part of the rows gets the documentation that the
 service would show for the question:
@@ -9,6 +11,11 @@ service would show for the question:
 * some are there a second time with their plain search result, whether it helps or not.
 
 A question that came with code keeps the code in ``input`` and gets no documentation.
+
+The rows of each pass are made by themselves and follow those of the pass before. With FILE,
+the training file that there is, its rows are kept as they are and only the questions that it
+does not have get rows: the search does not give the same passages on every machine, so a file
+that is made again differs in a row or two. That is how a later pass adds rows and changes none.
 """
 
 import json
@@ -19,6 +26,7 @@ from collections import Counter
 from pathlib import Path
 
 from rules import flat, support
+from taken import new
 
 from fastapi_assistant.config import get_settings
 from fastapi_assistant.datasets_tools import read_rows
@@ -33,7 +41,6 @@ search = create_retriever(settings)
 chunks = [
     json.loads(line) for line in (settings.rag_index_dir / "chunks.jsonl").open(encoding="utf-8")
 ]
-rng = random.Random(42)
 stats: Counter[str] = Counter()
 
 
@@ -69,7 +76,7 @@ def source_of(row: dict) -> Passage | None:
     return Passage(chunk["url"], chunk["heading"], chunk["text"], score=1.0)
 
 
-def with_documentation(row: dict) -> str:
+def with_documentation(row: dict, rng: random.Random) -> str:
     source = source_of(row)
     text, _ = rendered(search.retrieve(row["question"], settings.rag_top_k))
     if source.text in text:
@@ -95,29 +102,44 @@ def plain(row: dict) -> dict:
     }
 
 
-rows = read_rows(Path(sys.argv[1]))
-free = [row for row in rows if not row["code"].strip()]
-rng.shuffle(free)
-known = [row for row in free if source_of(row)]
-stats["rows whose passage is known"] = len(known)
-only_with_source = known[: round(ONLY_WITH_SOURCE * len(rows))]
-taken = {id(row) for row in only_with_source}
-out = [plain(row) for row in rows if id(row) not in taken]
-stats["as written"] = len(out)
-stats["of these with code in the question"] = sum(bool(row["input"]) for row in out)
-out += [{**plain(row), "input": with_documentation(row)} for row in only_with_source]
-wanted = round(ALSO_WITH_SEARCH * len(rows))
-for row in (row for row in free if id(row) not in taken):
-    if stats["a second time, with the search result"] == wanted:
-        break
-    text, included = rendered(search.retrieve(row["question"], settings.rag_top_k))
-    if not included:
-        stats["nothing found"] += 1
-        continue
-    stats["a second time, with the search result"] += 1
-    out.append({**plain(row), "input": text})
+def of_pass(rows: list[dict], rng: random.Random) -> list[dict]:
+    """The rows of the training file for what one pass gave."""
+    free = [row for row in rows if not row["code"].strip()]
+    rng.shuffle(free)
+    known = [row for row in free if source_of(row)]
+    stats["rows whose passage is known"] += len(known)
+    only_with_source = known[: round(ONLY_WITH_SOURCE * len(rows))]
+    taken = {id(row) for row in only_with_source}
+    out = [plain(row) for row in rows if id(row) not in taken]
+    stats["as written"] += len(out)
+    stats["of these with code in the question"] += sum(bool(row["input"]) for row in out)
+    out += [{**plain(row), "input": with_documentation(row, rng)} for row in only_with_source]
+    wanted = round(ALSO_WITH_SEARCH * len(rows))
+    second = 0
+    for row in (row for row in free if id(row) not in taken):
+        if second == wanted:
+            break
+        text, included = rendered(search.retrieve(row["question"], settings.rag_top_k))
+        if not included:
+            stats["nothing found"] += 1
+            continue
+        second += 1
+        out.append({**plain(row), "input": text})
+    stats["a second time, with the search result"] += second
+    rng.shuffle(out)
+    return out
 
-rng.shuffle(out)
+
+rows = read_rows(Path(sys.argv[1]))
+out = []
+if len(sys.argv) > 3:
+    out = read_rows(Path(sys.argv[3]))
+    rows = new(rows, out)
+    print(f"{len(out)} rows are kept as they are, {len(rows)} questions are new")
+for number in sorted({row.get("pass", 1) for row in rows}):
+    of_this = [row for row in rows if row.get("pass", 1) == number]
+    out += of_pass(of_this, random.Random(41 + number))
+    print(f"pass {number}: {len(of_this)} questions, {len(out)} rows so far")
 with open(sys.argv[2], "w", encoding="utf-8", newline="\n") as fh:
     fh.writelines(json.dumps(row, ensure_ascii=False) + "\n" for row in out)
 for name, count in stats.items():

@@ -1,13 +1,17 @@
 """Qwen2.5-Coder-32B-Instruct (Apache-2.0) writes questions and answers about FastAPI.
 
     python scripts/rows/write.py OUT [--sections N] [--hours H] [--part I/N]
+        [--pass P --taken FILE]
 
 Every word of a row comes from this model. It sees the documentation (MIT) of the FastAPI
-version that the project uses, and no row of the project. Each part of the documentation that
-shows code goes through the same steps: questions, answers, one repair of an answer in which
-scripts/rows/rules.py finds something, and the model's own judgement. Every answer is written down,
-also a rejected one, and with it the documentation that the model saw. A file beside OUT says
-for each part how many answers it gave, or why none.
+version that the project uses. Each part of the documentation that shows code goes through the
+same steps: questions, answers, what scripts/rows/rules.py finds in them, and the model's own
+judgement. Every answer is written down, also a rejected one, and with it the documentation
+that the model saw. A file beside OUT says for each part how many answers it gave, or why none.
+
+A later pass adds rows to those of the passes before it. FILE has the questions that were taken
+from them, which this model wrote as well (scripts/rows/taken.py): each part is told what was
+asked about it already, and no question is asked a second time.
 """
 
 import argparse
@@ -52,7 +56,14 @@ practices in general or for a complete system.
 - Each question must be clear on its own. The reader sees no documentation, so do not mention \
 it, and do not say "this example" or "the code above".
 - {code}
-- If there is not enough to ask about, write fewer."""
+- If there is not enough to ask about, write fewer.{taken}"""
+# For a part that has rows from an earlier pass.
+TAKEN = """
+
+These questions about this documentation have an answer already. Ask about other points of \
+it, and write fewer questions if nothing else is left to ask:
+
+{questions}"""
 WITH_CODE = """\
 Exactly one of them comes with code: 5 to 20 lines of valid Python with FastAPI that the \
 developer wrote, with one mistake in it or with one thing missing that this documentation \
@@ -101,13 +112,6 @@ and show the command or the file that the documentation shows for it in a block 
 kind, such as ```console, ```toml or ```dockerfile. Take it from the documentation and change \
 only what the question needs.""",
 }
-
-REPAIR = """\
-There is something to correct in your answer:
-
-{problems}
-
-Write the whole answer again without that. The same rules apply. Do not say what you changed."""
 
 JUDGE = """\
 Question of a developer:
@@ -228,7 +232,7 @@ class Helper:
 
 
 class Writer:
-    def __init__(self, version: str) -> None:
+    def __init__(self, version: str, seed: int) -> None:
         self.llm = LLM(
             MODEL,
             revision=REVISION,
@@ -241,7 +245,7 @@ class Writer:
             gpu_memory_utilization=0.95,
             enforce_eager=True,
             enable_prefix_caching=True,
-            seed=7,
+            seed=seed,
         )
         self.system = (
             f"You are a senior Python engineer. You know the web framework FastAPI, version "
@@ -319,7 +323,11 @@ def one_round(
         [
             documentation(unit["text"])
             + QUESTIONS.format(
-                n=unit["questions"], code=WITH_CODE if unit["asks_code"] else WITHOUT_CODE
+                n=unit["questions"],
+                code=WITH_CODE if unit["asks_code"] else WITHOUT_CODE,
+                taken=TAKEN.format(questions="\n".join(f"- {q}" for q in unit["taken"]))
+                if unit["taken"]
+                else "",
             )
         ]
         for unit in units
@@ -333,62 +341,40 @@ def one_round(
             code = item["code"].strip("\n") if item["code"].strip() else ""
             if not item["question"].strip():
                 notes["questions that are empty"] += 1
+            elif item["question"].count("`") % 2:
+                # The model ended it at a double quote that it did not escape in its JSON.
+                notes["questions that are cut off in a code span"] += 1
             elif code and not unit["asks_code"]:
                 # Its question is about code that nobody should have written.
                 notes["questions with code that was not asked for"] += 1
             else:
-                kept = {k: unit[k] for k in ("url", "passages", "packages", "text")}
+                kept = {k: unit[k] for k in ("url", "passages", "packages", "text", "pass")}
                 rows.append({"question": item["question"].strip(), "code": code, **kept})
     reasons = helper("new", [{k: r[k] for k in ("question", "code")} for r in rows])
     notes.update(f"questions left out: {reason}" for reason in reasons if reason)
     rows = [row for row, reason in zip(rows, reasons, strict=True) if not reason]
 
-    def look(some: list[dict]) -> None:
-        keys = ("question", "code", "answer", "packages", "text")
-        data = [{k: row[k] for k in keys} for row in some]
-        for row, result in zip(some, helper("check", data), strict=True):
-            row.update(result)
-            if not row["complete"]:
-                row["wrong"].append("it is too long and was cut off")
-
-    first = {
-        id(row): documentation(row["text"])
-        + ANSWER.format(question=with_code(row), version=version, code=SHOWS[kind(row["text"])])
+    asked = [
+        [
+            documentation(row["text"])
+            + ANSWER.format(question=with_code(row), version=version, code=SHOWS[kind(row["text"])])
+        ]
         for row in rows
-    }
-    answers = writer.ask(
-        [[first[id(row)]] for row in rows], temperature=0.2, top_p=0.9, max_tokens=600
-    )
+    ]
+    answers = writer.ask(asked, temperature=0.2, top_p=0.9, max_tokens=600)
     for row, (text, complete) in zip(rows, answers, strict=True):
-        row.update(answer=text, complete=complete, repaired=False)
+        row.update(answer=text, complete=complete)
     notes["questions without an answer"] = sum(NO_ANSWER in row["answer"] for row in rows)
     rows = [row for row in rows if NO_ANSWER not in row["answer"]]
-    look(rows)
-
-    faulty = [row for row in rows if row["wrong"] or row["style"]]
-    again = [
-        [first[id(row)], row["answer"],
-         REPAIR.format(problems="\n".join(f"- {p}" for p in row["wrong"] + row["style"]))]
-        for row in faulty
-    ]  # fmt: skip
-    for row, (text, complete) in zip(
-        faulty, writer.ask(again, temperature=0.2, top_p=0.9, max_tokens=600), strict=True
-    ):
-        before = {k: row[k] for k in ("answer", "complete", "wrong", "style")}
-        row.update(answer=text, complete=complete)
-        look([row])
-        after = {k: row[k] for k in before}
-        # A repair that gives up or that makes it worse is none.
-        worse = NO_ANSWER in text or [len(after[k]) for k in ("wrong", "style")] > [
-            len(before[k]) for k in ("wrong", "style")
-        ]
-        row.update(before if worse else after, repaired=not worse, other=after if worse else before)
+    keys = ("question", "code", "answer", "packages", "text")
+    checked = helper("check", [{k: row[k] for k in keys} for row in rows])
+    for row, result in zip(rows, checked, strict=True):
+        row.update(result)
+        if not row["complete"]:
+            row["wrong"].append("it is too long and was cut off")
     judge(writer, version, [row for row in rows if row["complete"]])
     notes["answers"] = len(rows)
-    notes["answers with a finding at first"] = len(faulty)
-    notes["answers with a finding after the repair"] = sum(
-        bool(row["wrong"] or row["style"]) for row in rows
-    )
+    notes["answers with a finding"] = sum(bool(row["wrong"] or row["style"]) for row in rows)
     return rows, notes
 
 
@@ -398,7 +384,13 @@ def main() -> None:
     parser.add_argument("--sections", type=int, default=10_000)
     parser.add_argument("--hours", type=float, default=3.0)
     parser.add_argument("--part", default="0/1", help="this run does part I of N")
+    parser.add_argument("--pass", dest="number", type=int, default=1, help="which pass this is")
+    parser.add_argument("--taken", help="the questions that were taken from earlier passes")
     args = parser.parse_args()
+    before = json.loads(Path(args.taken).read_text(encoding="utf-8")) if args.taken else []
+    taken: dict[tuple[int, ...], list[str]] = {}
+    for row in before:
+        taken.setdefault(tuple(row["passages"]), []).append(row["question"])
     helper = Helper()
     version = helper("version")
     units = [unit for unit in helper("sections") if kind(unit["text"])]
@@ -407,10 +399,27 @@ def main() -> None:
     part, parts = map(int, args.part.split("/"))
     units = units[part::parts][: args.sections]
     with_python = [unit for unit in units if kind(unit["text"]) == "python"]
+    # In each pass other parts are asked for the question that comes with code.
+    asking = with_python[(args.number - 1) % CODE_EVERY :: CODE_EVERY]
     for unit in units:
         unit["questions"] = PER_SECTION[kind(unit["text"])]
-        unit["asks_code"] = any(unit is other for other in with_python[::CODE_EVERY])
-    writer = Writer(version)
+        unit["asks_code"] = any(unit is other for other in asking)
+        unit["taken"] = taken.get(tuple(unit["passages"]), [])
+        unit["pass"] = args.number
+    told = sum(bool(unit["taken"]) for unit in units)
+    print(
+        "pass", args.number, "-", told, "of", len(units), "parts have a question already",
+        flush=True,
+    )  # fmt: skip
+    if before and not told and len(units) > AT_ONCE:
+        # The passages have other numbers than when the questions were written.
+        sys.exit("no part of the documentation is that of a question that was taken")
+    # The parts that have no row yet come first: if the time runs out, it does so on the others.
+    units.sort(key=lambda unit: bool(unit["taken"]))
+    # All of them, also about the parts of another run: a question like one of them is not taken.
+    helper("asked", [f"{row['question']} {row['code']}" for row in before])
+    # Another seed for each pass, so that a part without rows is not asked the same again.
+    writer = Writer(version, seed=6 + args.number)
     start = time.monotonic()
     longest = 0.0
     rounds = [units[at : at + AT_ONCE] for at in range(0, len(units), AT_ONCE)]

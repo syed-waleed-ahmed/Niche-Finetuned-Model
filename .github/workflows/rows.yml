@@ -5,7 +5,12 @@ name: Write training rows
 # answers in closed containers, chooses the rows and builds the training file from them.
 # The file is an artifact of the run: nothing is trained, published or committed here.
 #
-# A pull request that changes these scripts runs them once with a stand-in for the model.
+# A later pass adds rows to those that earlier runs gave (earlier_runs). The model is told what
+# was asked about each part of the documentation already, the rows of the earlier passes are
+# chosen first, and the questions of the training file have to be chosen again.
+#
+# A pull request that changes these scripts runs them with a stand-in for the model, in two
+# passes.
 #
 # Needs: secret KAGGLE_API_TOKEN (or KAGGLE_KEY) and the Kaggle username as variable (or
 # secret) KAGGLE_USERNAME, as train.yml does.
@@ -26,6 +31,11 @@ on:
         default: ""
       written_run:
         description: A run of this workflow whose written rows are chosen from again.
+        default: ""
+      earlier_runs:
+        description: >-
+          Runs of this workflow whose written rows this one adds to, oldest first, as
+          "123 456". The kernels then write the next pass.
         default: ""
   pull_request:
     paths:
@@ -67,11 +77,31 @@ jobs:
             pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" eval/sandbox/requirements.txt)")
           done
           pip install -q -e . "${pins[@]}" pyflakes
-      - run: python scripts/rows/write.py /tmp/written.jsonl --sections 30 --part 1/2
+      - name: Two passes with the stand-in
+        shell: bash # with pipefail: a pass that fails is not hidden by tee
         env:
           HELPER_PYTHON: python
           PYTHONPATH: scripts/rows/dry
-      - run: head -n 5 /tmp/parts.jsonl && python scripts/rows/choose.py /tmp/rows.jsonl /tmp/written.jsonl
+        run: |
+          mkdir /tmp/one /tmp/two
+          python scripts/rows/write.py /tmp/one/written.jsonl --sections 30 --part 1/2
+          # What the first pass wrote stands for the training file, so that the second is told of it.
+          python - <<'PY'
+          import json
+          with open("/tmp/one/train.jsonl", "w", encoding="utf-8") as out:
+              for line in open("/tmp/one/written.jsonl", encoding="utf-8"):
+                  row = json.loads(line)
+                  train = {"instruction": row["question"], "input": row["code"], "output": row["answer"]}
+                  out.write(json.dumps(train) + "\n")
+          PY
+          python scripts/rows/taken.py /tmp/taken.json /tmp/one/written.jsonl --train /tmp/one/train.jsonl --all
+          python scripts/rows/write.py /tmp/two/written.jsonl --sections 30 --part 1/2 --pass 2 \
+            --taken /tmp/taken.json | tee /tmp/two/log
+          grep -E "^pass 2 - [1-9][0-9]* of" /tmp/two/log
+          test -s /tmp/two/written.jsonl
+      - run: |
+          head -n 5 /tmp/two/parts.jsonl
+          python scripts/rows/choose.py /tmp/rows.jsonl /tmp/one/written.jsonl /tmp/two/written.jsonl
 
   write:
     needs: dry-run
@@ -92,6 +122,8 @@ jobs:
       HOURS: ${{ inputs.hours }}
       SECTIONS: ${{ inputs.sections }}
       KERNEL_VERSIONS: ${{ inputs.kernel_versions }}
+      EARLIER_RUNS: ${{ inputs.earlier_runs }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -102,6 +134,18 @@ jobs:
       # This version takes owner/kernel/version, so that the output of this run is fetched and
       # not that of a later one. 2.x imports `six` without declaring it.
       - run: pip install -q "kaggle==2.2.6" six
+      - name: The questions that earlier passes gave
+        if: ${{ inputs.earlier_runs != '' }}
+        run: |
+          n=0
+          for run in $EARLIER_RUNS; do
+            [[ "$run" =~ ^[0-9]+$ ]]
+            n=$((n + 1))
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'written-*' \
+              --dir "$(printf 'earlier/%02d' "$n")"
+          done
+          find earlier -name written.jsonl | sort | tee /dev/stderr \
+            | xargs python scripts/rows/taken.py earlier/taken.json --all
       - name: Render the kernel
         env:
           CONFIG: >-
@@ -109,8 +153,10 @@ jobs:
         run: |
           mkdir -p build
           python - <<'PY'
-          import json, os
+          import json, os, sys
           from pathlib import Path
+          sys.path.insert(0, "scripts/rows")
+          from render import render
           hours = float(os.environ["HOURS"])
           command = f"scripts/rows/write.py /kaggle/working/written.jsonl --hours {hours} "
           command += f"--part {int(os.environ['PART'])}/2"
@@ -118,15 +164,17 @@ jobs:
               command += f" --sections {int(os.environ['SECTIONS'])}"
           # The kernel stops the command when it runs much longer than it was told to.
           config = {**json.loads(os.environ["CONFIG"]), "command": command, "minutes": int(hours * 60) + 50}
-          marker = "# __CONFIG_OVERRIDES__\n"
-          source = Path("kaggle/rows.py").read_text(encoding="utf-8")
-          assert source.count(marker) == 1
-          Path("build/rows.py").write_text(source.replace(marker, f"CONFIG.update({json.dumps(config)})\n"), encoding="utf-8")
+          earlier = os.environ["EARLIER_RUNS"].split()
+          if earlier:
+              config["command"] += f" --pass {len(earlier) + 1} --taken /kaggle/tmp/taken.json"
+              config["taken"] = json.loads(Path("earlier/taken.json").read_text(encoding="utf-8"))
+          source = render(Path("kaggle/rows.py").read_text(encoding="utf-8"), config)
+          Path("build/rows.py").write_text(source, encoding="utf-8")
           meta = json.loads(Path("kaggle/kernel-metadata.json").read_text(encoding="utf-8"))
           name = os.environ["KERNEL"]
           meta.update(id=f"{os.environ['KAGGLE_USERNAME']}/{name}", title=name, code_file="rows.py", machine_shape="NvidiaTeslaT4")
           Path("build/kernel-metadata.json").write_text(json.dumps(meta, indent=2), encoding="utf-8")
-          print(config["command"], "-", config["minutes"], "minutes at most")
+          print(config["command"], "-", config["minutes"], "minutes at most -", len(config.get("taken", [])), "questions taken before")
           PY
       - name: Start the kernel
         id: start
@@ -226,10 +274,25 @@ jobs:
           done
           pip install -q -e . "${pins[@]}"
       - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
+      # The rows of earlier passes come first and in the order that they had alone, so that each
+      # of them is in the same part as then.
+      - name: What earlier passes wrote
+        if: ${{ inputs.earlier_runs != '' }}
+        env:
+          EARLIER_RUNS: ${{ inputs.earlier_runs }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          n=0
+          for run in $EARLIER_RUNS; do
+            [[ "$run" =~ ^[0-9]+$ ]]
+            n=$((n + 1))
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --pattern 'written-*' \
+              --dir "$(printf 'written/earlier-%02d' "$n")"
+          done
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           pattern: written*
-          path: written
+          path: written/this
           run-id: ${{ inputs.written_run || github.run_id }}
           github-token: ${{ github.token }}
       - env:
@@ -273,15 +336,39 @@ jobs:
           merge-multiple: true
           path: ran
       - run: python scripts/rows/choose.py /tmp/rows.jsonl ran/ran-*.jsonl
+      - name: The questions of the training file among the chosen rows
+        env:
+          # A later pass adds rows: it is an error if one of the training file is not chosen again.
+          ALL: ${{ inputs.earlier_runs != '' && '--all' || '' }}
+        run: python scripts/rows/taken.py /tmp/kept.json /tmp/rows.jsonl $ALL
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rows
           path: /tmp/rows.jsonl
           retention-days: 30
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - run: python scripts/rows/train_file.py /tmp/rows.jsonl /tmp/train.jsonl
+      - env:
+          # A later pass adds to the training file and leaves its rows as they are.
+          FILE: ${{ inputs.earlier_runs != '' && 'data/fastapi_qa_train.jsonl' || '' }}
+        run: python scripts/rows/train_file.py /tmp/rows.jsonl /tmp/train.jsonl $FILE
       - run: fastapi-assistant data validate --train /tmp/train.jsonl
       - run: python scripts/rows/lengths.py /tmp/train.jsonl data/fastapi_qa_train.jsonl
+      - name: The rows of the training file in the new one
+        env:
+          LATER: ${{ inputs.earlier_runs }}
+        run: |
+          python - <<'PY'
+          import os, sys
+          old = open("data/fastapi_qa_train.jsonl", encoding="utf-8").read().splitlines()
+          new = open("/tmp/train.jsonl", encoding="utf-8").read().splitlines()
+          same = len(set(old) & set(new))
+          begins = new[: len(old)] == old
+          start = "and it begins with them" if begins else "but it does not begin with them"
+          print(f"{same} of the {len(old)} rows of the training file are in the new one, {start}")
+          if os.environ["LATER"] and not begins:
+              sys.exit("a later pass changed rows of the training file")
+          print(f"{len(new) - same} rows are new")
+          PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: train

@@ -149,7 +149,8 @@ no category labels. They are 323 questions with their answers, 73 of them a seco
 documentation. Of the 163 rows with `input`, 153 have documentation and 10 the code that the
 question is about. The deployed model was trained on other rows than the file has now: the
 502 that it had at commit `72d6b37`, the commit in the model's version. It was gated on the
-first 108 eval rows. The rows of today are for the next model.
+first 108 eval rows. Three models trained on the rows of today were not released
+([measurements](#models-trained-on-the-rows-of-today)).
 
 `data/fastapi_qa_behavior.jsonl` has 32 more held-out questions without a reference answer:
 16 from other fields, and 16 about FastAPI with a planted instruction in the code, the log
@@ -373,6 +374,42 @@ With exactly the right names in the prompt the model gets a third of the answers
 so a better search alone would not be enough. The model was never trained with documentation
 in the prompt.
 
+### Models trained on the rows of today
+
+Three models were trained on the 396 rows that the training file has now, with the settings
+of the release pipeline and the seeds 42, 43 and 44. Each answered the 96 development
+questions on the production backend, as the deployed model did, without documentation and
+with it.
+
+| Model | Fully right, no documentation | Fully right, documentation | Composite score, no documentation |
+| --- | --- | --- | --- |
+| Deployed model | 9 of 96 | 12 of 96 | 0.5140 |
+| Seed 42 | 8 | 14 | 0.4755 |
+| Seed 43 | 8 | 14 | 0.4779 |
+| Seed 44 | 8 | 13 | 0.4678 |
+| Mean of the seeds against the deployed model (95% interval) | -0.010 (-0.073 to +0.049) | +0.017 (-0.035 to +0.069) | -0.040 (-0.071 to -0.009) |
+
+In fully right answers no difference is proven, with documentation or without. In the
+composite score, which the release gate judges without documentation, the three models are
+0.036 to 0.046 lower. That is more than the 0.02 that the gate allows, and for the mean of
+the three chance does not explain it. Their answers share fewer words with the reference
+answers (ROUGE-L 0.35 against 0.40) and have fewer of the needed names (`keyword_recall` 0.14
+to 0.15 against 0.20). Their code parses and runs about as often (`code_runs` 0.65 to 0.69
+against 0.66). So none of the three was released, and the deployed model stays.
+
+With documentation in the prompt the three models reach the composite score that the
+deployed model has without it (0.513 to 0.515 against 0.514), and 13 or 14 fully right answers
+against its 9. That is no proven gain either: +0.049 (-0.024 to +0.118).
+
+More rows of this kind are not expected to change the result. Three models trained on the
+first 283 of the rows, those of the first pass, gave the same picture: 5, 6 and 8 fully right
+answers without documentation, 17, 15 and 15 with it, and composite scores of 0.472 to 0.479
+without.
+
+The six reports are in `eval/reference/trained-on-396-rows/`, and
+`scripts/paired_bootstrap.py` compares one of them with `eval/reference/dev-no-docs.json` or
+`dev-docs.json`. The three models were not published.
+
 ### The fine-tune against its own base model, paired
 
 How much the fine-tuning itself adds is measured in Gate 1: it scores the fine-tune and the
@@ -442,7 +479,8 @@ python scripts/paired_bootstrap.py eval/reference/gate1-finetune-qwen.json eval/
   can appear.
 - **Little gain from documentation.** No gain is proven with retrieved documentation in the
   prompt (see [the evaluation](#documentation-in-the-prompt)). The model was never trained on
-  prompts with documentation in them.
+  prompts with documentation in them. Models that were did not score better
+  ([measurements](#models-trained-on-the-rows-of-today)).
 - **Short context.** The default context window is 2,048 tokens; longer prompts are
   rejected with HTTP 400 `context_length_exceeded`.
 - **Generated code is untrusted.** It can be insecure or wrong. Review it before use

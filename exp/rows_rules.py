@@ -69,6 +69,12 @@ PACKAGES = {
 }  # fmt: skip
 PARAMETERS = {"Depends", "Security", "Query", "Path", "Header", "Cookie", "Body", "Form", "File"}
 ROUTES = {"get", "post", "put", "delete", "patch", "options", "head", "trace", "websocket"}
+# What gives an app something to answer a request with.
+SERVES = ROUTES | {
+    "api_route", "route", "websocket_route", "include_router", "mount", "host", "router",
+    "add_api_route", "add_route", "add_websocket_route", "add_api_websocket_route",
+}  # fmt: skip
+CLIENTS = {"TestClient", "ASGITransport"}
 # FastAPI fills these in from the request only when they are asked for with Depends.
 CREDENTIALS = {
     "HTTPBasicCredentials", "HTTPAuthorizationCredentials", "OAuth2PasswordRequestForm",
@@ -280,6 +286,66 @@ def _loose(tree: ast.Module) -> set[str]:
         declared = [part for pair in _parameters(node) for part in (pair[0].annotation, pair[1])]
         if any(_calls(inner, PARAMETERS) for part in declared if part for inner in ast.walk(part)):
             found.add(node.name)
+    return found
+
+
+def _unserved(tree: ast.Module) -> set[str]:
+    """Apps that the code makes and tests, and that have nothing to answer a request with."""
+    nodes = list(ast.walk(tree))
+    made = {
+        target.id
+        for node in nodes
+        if isinstance(node, ast.Assign) and _calls(node.value, {"FastAPI"})
+        for target in node.targets
+        if isinstance(target, ast.Name)
+    }
+    served = {
+        node.value.id
+        for node in nodes
+        if isinstance(node, ast.Attribute)
+        and isinstance(node.value, ast.Name)
+        and node.attr in SERVES
+    }
+    tested = {
+        value.id
+        for node in nodes
+        if _calls(node, CLIENTS)
+        for value in [*node.args, *(keyword.value for keyword in node.keywords)]
+        if isinstance(value, ast.Name)
+    }
+    return (made & tested) - served
+
+
+def _swallows(tree: ast.Module) -> set[str]:
+    """Dependencies that catch an exception around their yield and do not raise it again."""
+    nodes = list(ast.walk(tree))
+    depended = {
+        _name(node.args[0]) for node in nodes if _calls(node, {"Depends", "Security"}) and node.args
+    }
+    found = set()
+    for node in nodes:
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if node.decorator_list or node.name not in depended:
+            continue  # a context manager or a fixture may end an exception
+        for block in ast.walk(node):
+            if not isinstance(block, ast.Try):
+                continue
+            yields = any(
+                isinstance(inner, ast.Yield | ast.YieldFrom)
+                for part in block.body
+                for inner in ast.walk(part)
+            )
+            silent = any(
+                not any(
+                    isinstance(inner, ast.Raise)
+                    for part in handler.body
+                    for inner in ast.walk(part)
+                )
+                for handler in block.handlers
+            )
+            if yields and silent:
+                found.add(node.name)
     return found
 
 
@@ -586,6 +652,16 @@ def look_at(
             )
     # What the documentation's own example leaves unused is no finding in an answer.
     examples = _examples(text)
+    if unserved := sorted(_unserved(tree) - _unserved(asked) - _unserved(examples)):
+        wrong.append(
+            f"the test calls {' and '.join(unserved)}, which has no path operation: every request "
+            "gets 404. Put the path operation that it tests into the code"
+        )
+    if swallows := sorted(_swallows(tree) - _swallows(examples)):
+        wrong.append(
+            f"{' and '.join(swallows)} catches an exception around its yield and does not raise it "
+            "again: FastAPI cannot answer the request then. Raise it again in the except block"
+        )
     shown = [node for node in tree.body if not isinstance(node, ast.Import | ast.ImportFrom)]
     if blocks and (not shown or (len(shown) == 1 and _bare_app(shown[0]))):
         style.append(

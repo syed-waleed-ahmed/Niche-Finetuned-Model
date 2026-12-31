@@ -105,10 +105,14 @@ the value changed. Cloud Run reads them as environment variables.
 | `database-url` | `DATABASE_URL` | No. `disabled` placeholder, treated as unset by `config.py`. |
 | `sentry-dsn` | `SENTRY_DSN` | No. `disabled` placeholder. |
 
-`deploy/gcp/bootstrap.sh` grants the deployer service account `roles/run.admin`,
-`roles/artifactregistry.writer` and `roles/secretmanager.admin`, and the runtime
-service account only `roles/secretmanager.secretAccessor`. The Workload Identity
-provider accepts tokens only from this repository's `refs/heads/main`.
+`deploy/gcp/bootstrap.sh` grants the deployer service account `roles/run.admin` and
+`roles/artifactregistry.writer` on the project. Access to secrets is granted on each of
+the five secrets and not on the project (`deploy/gcp/secret_access.sh`): the deployer
+may read them and add versions (`roles/secretmanager.secretAccessor`,
+`roles/secretmanager.secretVersionAdder`), and the runtime service account may read
+them (`roles/secretmanager.secretAccessor`). A new secret therefore needs its name in
+that script, and the script to be run, before a release can fill it. The Workload
+Identity provider accepts tokens only from this repository's `refs/heads/main`.
 
 ## Cloud Run service
 

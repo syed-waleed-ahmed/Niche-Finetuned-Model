@@ -151,7 +151,8 @@ ready"). Load errors are logged server-side and never returned (`api.py` `ready`
 
 No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the
 service spec references Secret Manager entries by name. The runtime service account
-can only read secrets (`roles/secretmanager.secretAccessor`).
+can only read these secrets (`roles/secretmanager.secretAccessor` on each of them,
+`deploy/gcp/secret_access.sh`).
 
 ## Model artifact integrity
 

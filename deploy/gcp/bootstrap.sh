@@ -8,9 +8,9 @@
 # Creates: Artifact Registry repo (with a cleanup policy to stay inside the 0.5 GB
 # free storage), a runtime service account that can only read its secrets, a
 # deployer service account that GitHub Actions impersonates through Workload
-# Identity Federation (no long-lived keys), and a budget alert. Prints the values to
-# store as GitHub repository variables. Secret Manager secrets are not created here:
-# the Release workflow creates and syncs them from GitHub secrets on every deploy.
+# Identity Federation (no long-lived keys), empty secrets in Secret Manager
+# (secret_access.sh), and a budget alert. Prints the values to store as GitHub
+# repository variables. The Release workflow fills the secrets from GitHub's.
 set -euo pipefail
 
 : "${PROJECT_ID:?set PROJECT_ID}"
@@ -75,8 +75,7 @@ echo "== Secret Manager access"
 # Secret values never pass through this script: the Release workflow copies them
 # from GitHub's encrypted secrets (set by scripts/setup_secrets.sh) into Secret
 # Manager on each deploy. Here we only grant who may write and who may read.
-gcloud projects add-iam-policy-binding "$PROJECT_ID" --condition=None --quiet   --member "serviceAccount:$DEPLOY_SA@$PROJECT_ID.iam.gserviceaccount.com"   --role roles/secretmanager.admin >/dev/null
-gcloud projects add-iam-policy-binding "$PROJECT_ID" --condition=None --quiet   --member "serviceAccount:$RUN_SA@$PROJECT_ID.iam.gserviceaccount.com"   --role roles/secretmanager.secretAccessor >/dev/null
+PROJECT_ID="$PROJECT_ID" bash "$(dirname "$0")/secret_access.sh"
 
 echo "== Budget alert (notifies at 50% and 100%; it does not cap spend - maxScale does)"
 gcloud billing budgets create --billing-account "$BILLING_ACCOUNT" \

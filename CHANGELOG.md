@@ -145,6 +145,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Security
 
+- The deployer and the service reach only the five secrets of this service, no longer every
+  secret of the cloud project: `deploy/gcp/secret_access.sh` grants access on each secret and
+  takes the roles on the project away. For an existing project, deploy this version first and
+  then run the script once.
 - The development tools of the Worker take `ws` 8.23.4 through an override. `miniflare` asks
   for exactly 8.23.1, which two advisories of 30 December 2026 concern (GHSA-rx28-c24h-x234
   and GHSA-w7p6-25gg-jppr: a WebSocket peer can exhaust the memory of the process or stop

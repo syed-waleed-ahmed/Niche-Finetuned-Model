@@ -191,7 +191,22 @@ def _init_sentry(settings: Settings) -> None:
         environment=settings.sentry_environment,
         release=f"fastapi-assistant@{__version__}+{settings.model_version}",
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        send_default_pii=False,
+        # A report is the error and the place in the code. By its defaults the SDK adds what
+        # came with the request and the local variables of every frame: the question, the
+        # prompt, keys and the address of the client.
+        data_collection={
+            "user_info": False,
+            "http_bodies": [],
+            "http_headers": {"request": {"mode": "off"}},
+            "cookies": {"mode": "off"},
+            "url_query_params": {"mode": "off"},
+            "stack_frame_variables": False,
+            "database_query_data": False,
+            "queues": False,
+            "gen_ai": {"inputs": False, "outputs": False},
+            "mcp": {"inputs": False, "outputs": False},
+            "graphql": {"document": False, "variables": False},
+        },
     )
 
 

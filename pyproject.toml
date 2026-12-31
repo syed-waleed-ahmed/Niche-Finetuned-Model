@@ -53,7 +53,7 @@ train = ["fastapi-assistant[torch]", "datasets>=5.2.0"]
 llamacpp = ["llama-cpp-python>=0.3.0"]
 postgres = ["psycopg[binary]>=3.2.0", "psycopg-pool>=3.2.0"]
 rag = ["fastembed>=0.4.0"]
-sentry = ["sentry-sdk[fastapi]>=2.0.0"]
+sentry = ["sentry-sdk>=3.0.0"]
 # Everything the production CPU image needs.
 serve = ["fastapi-assistant[llamacpp,postgres,rag,sentry]"]
 dev = [

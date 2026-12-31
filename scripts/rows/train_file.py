@@ -1,4 +1,6 @@
-"""Make the training file from the chosen rows: python scripts/rows/train_file.py ROWS OUT
+"""Make the training file from the chosen rows:
+
+    python scripts/rows/train_file.py ROWS OUT [FILE]
 
 Every row is one question with its answer. A part of the rows gets the documentation that the
 service would show for the question:
@@ -10,8 +12,10 @@ service would show for the question:
 
 A question that came with code keeps the code in ``input`` and gets no documentation.
 
-The rows of each pass are made by themselves and follow those of the pass before: a later pass
-adds rows to the file and leaves the others as they are.
+The rows of each pass are made by themselves and follow those of the pass before. With FILE,
+the training file that there is, its rows are kept as they are and only the questions that it
+does not have get rows: the search does not give the same passages on every machine, so a file
+that is made again differs in a row or two. That is how a later pass adds rows and changes none.
 """
 
 import json
@@ -22,6 +26,7 @@ from collections import Counter
 from pathlib import Path
 
 from rules import flat, support
+from taken import new
 
 from fastapi_assistant.config import get_settings
 from fastapi_assistant.datasets_tools import read_rows
@@ -127,6 +132,10 @@ def of_pass(rows: list[dict], rng: random.Random) -> list[dict]:
 
 rows = read_rows(Path(sys.argv[1]))
 out = []
+if len(sys.argv) > 3:
+    out = read_rows(Path(sys.argv[3]))
+    rows = new(rows, out)
+    print(f"{len(out)} rows are kept as they are, {len(rows)} questions are new")
 for number in sorted({row.get("pass", 1) for row in rows}):
     of_this = [row for row in rows if row.get("pass", 1) == number]
     out += of_pass(of_this, random.Random(41 + number))

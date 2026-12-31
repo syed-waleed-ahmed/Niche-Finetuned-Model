@@ -347,17 +347,26 @@ jobs:
           path: /tmp/rows.jsonl
           retention-days: 30
       - run: fastapi-assistant rag build --target local --workdir /tmp/docs
-      - run: python scripts/rows/train_file.py /tmp/rows.jsonl /tmp/train.jsonl
+      - env:
+          # A later pass adds to the training file and leaves its rows as they are.
+          FILE: ${{ inputs.earlier_runs != '' && 'data/fastapi_qa_train.jsonl' || '' }}
+        run: python scripts/rows/train_file.py /tmp/rows.jsonl /tmp/train.jsonl $FILE
       - run: fastapi-assistant data validate --train /tmp/train.jsonl
       - run: python scripts/rows/lengths.py /tmp/train.jsonl data/fastapi_qa_train.jsonl
       - name: The rows of the training file in the new one
+        env:
+          LATER: ${{ inputs.earlier_runs }}
         run: |
           python - <<'PY'
+          import os, sys
           old = open("data/fastapi_qa_train.jsonl", encoding="utf-8").read().splitlines()
           new = open("/tmp/train.jsonl", encoding="utf-8").read().splitlines()
           same = len(set(old) & set(new))
-          start = "and it begins with them" if new[: len(old)] == old else "in another order"
+          begins = new[: len(old)] == old
+          start = "and it begins with them" if begins else "but it does not begin with them"
           print(f"{same} of the {len(old)} rows of the training file are in the new one, {start}")
+          if os.environ["LATER"] and not begins:
+              sys.exit("a later pass changed rows of the training file")
           print(f"{len(new) - same} rows are new")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

@@ -27,11 +27,22 @@ def in_file(train: list[dict]) -> set[tuple[str, str]]:
     }
 
 
+def asks(row: dict) -> tuple[str, str]:
+    """The question of a written row with its code, as in_file has those of the file."""
+    return row["question"], row["code"].strip("\n")
+
+
+def new(written: list[dict], train: list[dict]) -> list[dict]:
+    """The written rows whose question the training file does not have."""
+    have = in_file(train)
+    return [row for row in written if asks(row) not in have]
+
+
 def taken(written: list[dict], train: list[dict]) -> list[dict]:
     wanted = in_file(train)
     found: dict[tuple[str, str], dict] = {}
     for row in written:
-        key = (row["question"], row["code"].strip("\n"))
+        key = asks(row)
         if key in wanted and key not in found:
             found[key] = {k: row[k] for k in ("passages", "question", "code")}
     return list(found.values())

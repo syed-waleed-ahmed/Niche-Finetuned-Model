@@ -56,6 +56,14 @@ def test_a_question_that_was_written_with_code_is_not_the_one_without():
     assert taken.taken(WRITTEN, train) == []
 
 
+def test_only_a_question_that_the_file_does_not_have_gets_new_rows():
+    train = [
+        {"instruction": "How do I declare a header?", "input": "[1] Header\nText", "output": "a"},
+        {"instruction": "Why does this fail?", "input": "x = 1", "output": "b"},
+    ]
+    assert [row["answer"] for row in taken.new(WRITTEN, train)] == ["c"]
+
+
 def test_the_kernel_reads_the_questions_as_they_were_written():
     questions = [
         {"passages": [1], "question": 'Is "\U0001f600" with a \\n kept?', "code": "x = '''1'''"},

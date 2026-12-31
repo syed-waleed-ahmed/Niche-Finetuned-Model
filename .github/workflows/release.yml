@@ -245,14 +245,20 @@ jobs:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           sync() {
-            local name=$1 value=$2
+            local name=$1 value=$2 current
             if [ -z "$value" ]; then
               echo "::error::GitHub secret for $name is missing; run scripts/setup_secrets.sh"
               return 1
             fi
-            gcloud secrets describe "$name" >/dev/null 2>&1 ||
-              gcloud secrets create "$name" --replication-policy automatic >/dev/null
-            current=$(gcloud secrets versions access latest --secret "$name" 2>/dev/null || true)
+            # A secret that deploy/gcp/secret_access.sh has just created has no version,
+            # which is fine. Without the right to read it, every deploy would add one.
+            if ! current=$(gcloud secrets versions access latest --secret "$name" 2>"$RUNNER_TEMP/access"); then
+              if grep -q PERMISSION_DENIED "$RUNNER_TEMP/access"; then
+                echo "::error::No access to the secret $name; run deploy/gcp/secret_access.sh"
+                return 1
+              fi
+              current=
+            fi
             if [ "$current" != "$value" ]; then
               printf '%s' "$value" | gcloud secrets versions add "$name" --data-file=- >/dev/null
               echo "$name: new version"

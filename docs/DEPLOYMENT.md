@@ -229,6 +229,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 | Model never becomes ready | Check the logs for the download or load error (`load_state: failed`); verify the revision in `model-release.json` exists on the Hub. |
 | Deploy fails with `failed the configured startup probe checks` | Look for `The GGUF mirror failed` and `Rate limited. Waiting N s` in the revision's logs. The Hub limits downloads per IP address, and Cloud Run's are shared. Check that Release's "Mirror the weights" job published the `weights-<model version>` release, then re-run Release. |
 | Rotate the origin secret | Run `bash scripts/setup_secrets.sh` (updates the GitHub secret and the Worker secret together), update the VM `.env` if one exists, then re-run Release, which copies the GitHub value into Secret Manager. Do not edit Secret Manager directly: the next Release overwrites it. Brief 403s are possible while origin and edge disagree. |
+| Release stops with `No access to the secret` | Run `PROJECT_ID=... bash deploy/gcp/secret_access.sh`, which grants the deployer and the service their access to each secret, wait a few minutes and re-run Release. |
 | Unexpected bill | `maxScale` is the hard cap; the budget alert only notifies. Set `CLOUD_RUN_MAX_INSTANCES=1` and re-run Release. |
 | Postgres outage | Static `API_KEY` traffic keeps working; per-user keys fail closed. Usage writes are dropped and logged. |
 

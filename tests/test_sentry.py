@@ -71,6 +71,7 @@ def test_a_report_has_the_error_and_nothing_of_the_request() -> None:
         [sys.executable, "-c", REPORTS], capture_output=True, text=True, timeout=180, check=False
     )
     assert ran.returncode == 0, ran.stderr[-2000:]
+    print(ran.stdout[-20000:])  # for this one run: what a report has by the defaults
     report = json.loads(ran.stdout.splitlines()[-1])
     assert report["codes"] == [500, 500]
     # Without a report there would be nothing to look through.

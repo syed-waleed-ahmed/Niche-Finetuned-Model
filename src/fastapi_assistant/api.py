@@ -191,7 +191,6 @@ def _init_sentry(settings: Settings) -> None:
         environment=settings.sentry_environment,
         release=f"fastapi-assistant@{__version__}+{settings.model_version}",
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        send_default_pii=False,
     )
 
 

@@ -134,6 +134,7 @@ describe("config", () => {
     expect(c.upstash).toBeNull();
     expect(c.rateLimitPerMinute).toBe(20);
     expect(c.rateLimitPerMinuteAnon).toBe(10);
+    expect(c.rateLimitPerMinuteMcp).toBe(60);
     expect(c.cacheTtlSeconds).toBe(86_400);
     expect(c.originTimeoutMs).toBe(60_000);
     expect(c.requireApiKey).toBe(true);
@@ -163,6 +164,8 @@ describe("routes", () => {
     expect(classifyPath("/generate")).toBe("protected");
     expect(classifyPath("/v1/chat/completions")).toBe("protected");
     expect(classifyPath("/v1/models")).toBe("protected");
+    expect(classifyPath("/mcp")).toBe("protected");
+    expect(classifyPath("/mcp/other")).toBe("unknown");
     expect(classifyPath("/health")).toBe("public");
     expect(classifyPath("/openapi.json")).toBe("public");
     expect(classifyPath("/metrics")).toBe("blocked");
@@ -170,6 +173,7 @@ describe("routes", () => {
     expect(isCacheableEndpoint("POST", "/generate")).toBe(true);
     expect(isCacheableEndpoint("GET", "/generate")).toBe(false);
     expect(isCacheableEndpoint("POST", "/v1/feedback")).toBe(false);
+    expect(isCacheableEndpoint("POST", "/mcp")).toBe(false);
   });
 });
 

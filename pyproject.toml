@@ -63,6 +63,8 @@ dev = [
   "mypy>=2.4.0",
   # examples/openai_sdk.py is run by tests/test_examples.py
   "openai>=1.40.0",
+  # the official client, which tests/test_mcp.py runs against the tools for coding agents
+  "mcp>=2.4.0",
   # scripts/rows/rules.py uses it, and tests/test_rows_rules.py tests those rules
   "pyflakes>=4.1.0",
 ]

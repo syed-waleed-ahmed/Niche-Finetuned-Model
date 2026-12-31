@@ -164,6 +164,7 @@ paths `{"detail": ...}` (`api.py` `_error`).
 | 401 | `authentication_error` | Origin | Key missing (not with `PUBLIC_DEMO=true`) or not recognised | `auth.py`, `api.py` |
 | 403 | `{"detail": ...}` | Origin | `X-Origin-Secret` missing or wrong (direct origin access) | `api.py` `request_context` |
 | 404 | `not_found` | Edge | `/metrics`, or a path outside the contract | `routes.ts`, `index.ts` |
+| 405 | `method_not_allowed` | Edge | `/mcp` with another method than `POST` | `index.ts` |
 | 404 | `not_found` | Origin | `/v1/feedback` for a request id that no answer has | `service.py`, `api.py` |
 | 413 | `request_too_large` | Edge | Body over 65,536 bytes | `body.ts`, `index.ts` |
 | 413 | `invalid_request_error`, code 413 | Origin | Body over `MAX_REQUEST_BYTES`; reachable directly or if the edge cap is raised | `limits.py` |
@@ -189,6 +190,12 @@ paths `{"detail": ...}` (`api.py` `_error`).
   separate character check or turn handling;
 - retrieval is chosen per request with `use_retrieval`;
 - streaming uses named SSE events (`token`, `done`, `error`) instead of OpenAI chunks.
+
+`POST /mcp` (`mcp.py`) passes the same checks at the edge and at the origin, with a rate limit
+of its own, and ends there: it does not wait for an admission slot, because no tool uses the
+model. At most two calls run at a time, and one that waits longer than 5 s is told to try
+again. Errors of the protocol are JSON-RPC errors; what an agent can put right itself, such as
+a missing argument, is a result with `isError`, so that its model gets to read it.
 
 The Cloud Run front end can also refuse a request by itself, for example with a
 plain-text `429 Rate exceeded.` while a second instance starts

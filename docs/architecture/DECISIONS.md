@@ -16,9 +16,10 @@ referenced as F-nn are in [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.m
 | [ADR-007](#adr-007-weights-are-not-baked-into-the-image) | Weights are not baked into the image | Accepted |
 | [ADR-008](#adr-008-fall-back-to-in-isolate-rate-limiting-instead-of-failing-open) | Fall back to in-isolate rate limiting instead of failing open | Accepted |
 | [ADR-009](#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app) | Serve the origin over HTTP/2 so that client disconnects reach the app | Accepted |
+| [ADR-010](#adr-010-write-the-mcp-endpoint-by-hand) | Write the MCP endpoint by hand | Accepted |
 
-ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14. ADR-003 was
-updated on 2026-12-28.
+ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14 and ADR-010 on
+2026-12-31. ADR-003 was updated on 2026-12-28.
 
 ---
 
@@ -344,3 +345,33 @@ waited 59.8 s (non-streaming) and 58.4 s (streamed), the full `GENERATION_TIMEOU
   59.8 s and 58.4 s before.
 - Rollback: revert the change that set the port name and `HTTP_SERVER`; the service
   then runs as before, without disconnect reporting.
+
+---
+
+## ADR-010: Write the MCP endpoint by hand
+
+**Context.** The documentation search and the API check help with code from any model, so
+coding agents should be able to call them. Agents call tools over the Model Context Protocol
+(MCP). FastAPI 0.169 can serve MCP itself, with `app.mcp()`, which builds on FastMCP. The
+service needs two tools that answer from memory, without a session, a stream or a sign-in of
+their own.
+
+**Decision.**
+- `POST /mcp` is a route of the service, in `src/fastapi_assistant/mcp.py`: one JSON-RPC
+  message in, one JSON response out. No session is kept, so any instance can answer any call.
+- It speaks version 2026-07-28, in which every request stands alone, and the two versions
+  before it that open with `initialize` (2025-11-25 and 2025-06-18).
+- The key, the origin lock, the size limit and the metrics are those of the rest of the API.
+  `app.mcp()` does not apply FastAPI dependencies to its tools, so the check of the API key
+  would have to be written a second time as a FastMCP authentication provider.
+- `app.mcp()` would add 36 packages to the serving lock, for two tools. The endpoint adds none.
+- The tests run the official client (`mcp`, a development dependency) against a real server,
+  in both forms of the protocol.
+
+**Consequences.**
+- A new version of the protocol means a change here. Clients that ask for a version the
+  server does not have are told which ones it has.
+- Resources, prompts, streams of events and OAuth are not offered. A tool that needs one of
+  them is a reason to look at `app.mcp()` again.
+- The tools share the instance with the model. The edge limits their calls apart from the
+  questions, and at most two run at a time.

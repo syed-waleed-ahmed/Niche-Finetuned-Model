@@ -113,6 +113,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Fixed
 
+- The service starts with a Sentry DSN again. It passed `send_default_pii`, which sentry-sdk 3
+  no longer takes, so `sentry_sdk.init` raised a `TypeError` at the start. No DSN has been set
+  in production, which is why it went unnoticed since the lock moved to sentry-sdk 3 (#70).
+  A report now carries the error and the place in the code, and nothing that came with the
+  request: by the defaults of sentry-sdk 3 it would have the question, the local variables,
+  headers and the address of the client. The `sentry` extra needs sentry-sdk 3. CI looks at a
+  report with the SDK installed, and starts Sentry in the built image with the SDK of the lock.
 - Web UI: the counter of a question that is too long turns red, the knob of a switch that is on
   stands out in the dark theme, and selected text is readable everywhere.
 - An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to

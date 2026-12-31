@@ -109,7 +109,8 @@ them, set `TEST_DATABASE_URL=postgresql://...` and run `pytest -m postgres`; CI 
 `pgvector/pgvector:pg16`.
 
 CI also builds the container image, boots it, answers a real question, checks that no
-question about FastAPI is declined (`fastapi-assistant rag scope`), scans the image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The
+question about FastAPI is declined (`fastapi-assistant rag scope`), starts Sentry in it with
+the SDK of the lock, scans the image with Trivy, scans the full git history with gitleaks, and runs CodeQL. The
 Security workflow runs `pip-audit` on `requirements/serve.txt`, `npm audit` for the
 Worker and the web UI, and GitHub dependency review.
 

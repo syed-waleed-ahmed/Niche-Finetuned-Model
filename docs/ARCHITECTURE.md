@@ -96,7 +96,7 @@ flowchart LR
 | --- | --- |
 | `deploy/cloudflare-worker` | Edge: API-key presence check, per-key and per-IP rate limits, shared answer cache, ordered origin failover, injects `X-Origin-Secret`. Also serves the built web UI as static assets. |
 | `web/` | Browser UI (React + TypeScript, no server): chats kept in the browser, streaming answers with sources, usage and edge headers, what to correct in the code of an answer, `Retry-After` handling, feedback, both APIs, copyable client snippets. Same hostname as the API, so there is no CORS surface and no extra host. |
-| `api.py` | App factory, routes (`/generate`, `/v1/chat/completions`, `/v1/models`, `/v1/feedback`, probes, `/metrics`), middleware (request id, origin lock, access log, metrics), error mapping. |
+| `api.py` | App factory, routes (`/generate`, `/v1/chat/completions`, `/v1/models`, `/v1/feedback`, `/mcp`, probes, `/metrics`), middleware (request id, origin lock, access log, metrics), error mapping. |
 | `service.py` | One code path for both APIs: scope check, retrieval, token budget, admission, generation, API check, metrics, usage accounting. |
 | `scope.py` | Decides which questions are certainly not about FastAPI and get a fixed reply. |
 | `admission.py` | Bounded concurrency plus bounded wait queue; rejects with `Retry-After`. |
@@ -106,6 +106,7 @@ flowchart LR
 | `auth.py`, `storage/` | Static key or per-user hashed keys in Postgres (TTL-cached), usage events, feedback, SQL migrations. |
 | `evaluation.py`, `behavior.py`, `sandbox.py` | Eval harness and release gate, the questions from other fields and with planted instructions, and the closed containers that run the code of the answers. |
 | `answer_check.py`, `apicheck.py` | `api_check` of a served answer, and the check behind it that the evaluation uses too. It compares the FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn calls in an answer with the installed versions, without running the code. |
+| `mcp.py` | The documentation search and the API check as tools for coding agents, over the Model Context Protocol (`POST /mcp`). It does not use the model. |
 | `datasets_tools.py` | Dataset validation (including train/eval leakage). |
 | `training.py`, `export.py`, `kaggle/`, `scripts/export_gguf.sh` | Fine-tuning, merging, GGUF conversion, Hub publishing, release manifest. |
 

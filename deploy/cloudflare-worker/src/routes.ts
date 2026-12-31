@@ -21,12 +21,17 @@ const PUBLIC_PATHS: ReadonlySet<string> = new Set([
 
 const BLOCKED_PATHS: ReadonlySet<string> = new Set(["/metrics"]);
 
+/** The tools for coding agents. The Model Context Protocol only posts to it. */
+export const MCP_PATH = "/mcp";
+
 /** Paths whose POST answers go into the shared cache. */
 const CACHEABLE_PATHS: ReadonlySet<string> = new Set(["/generate", "/v1/chat/completions"]);
 
 export function classifyPath(pathname: string): RouteKind {
   if (BLOCKED_PATHS.has(pathname)) return "blocked";
-  if (pathname === "/generate" || pathname.startsWith("/v1/")) return "protected";
+  if (pathname === "/generate" || pathname === MCP_PATH || pathname.startsWith("/v1/")) {
+    return "protected";
+  }
   if (PUBLIC_PATHS.has(pathname)) return "public";
   return "unknown";
 }

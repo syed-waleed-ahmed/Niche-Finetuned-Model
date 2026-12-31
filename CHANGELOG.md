@@ -27,6 +27,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   forgotten imports, and code that does not parse. The code is not run, and nothing is said
   about an answer without a finding, because it can still be wrong. `ANSWER_CHECK=false`
   turns it off. New metrics: `assistant_answer_checks_total`, `assistant_answer_problems_total`.
+- Two tools for coding agents at `POST /mcp`, over the Model Context Protocol:
+  `search_fastapi_docs` searches the documentation of the installed FastAPI, and
+  `check_fastapi_code` finds names, arguments and attributes in Python code that do not exist.
+  Neither uses the model. `MCP_ENABLED=true` turns them on, as on the live demo; the edge
+  counts their calls apart from the questions (`RATE_LIMIT_PER_MINUTE_MCP`, 60), and
+  `assistant_mcp_tool_calls_total` counts them by result.
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without

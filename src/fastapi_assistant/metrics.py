@@ -121,6 +121,12 @@ class Metrics:
             self.answer_checks.labels(result=result)
         for kind in (*ProblemKind, MISSING_IMPORT, INVALID_CODE):
             self.answer_problems.labels(kind=kind)
+        self.mcp_tool_calls = Counter(
+            "assistant_mcp_tool_calls_total",
+            "Calls of the MCP tools by result: ok, invalid, busy or failed",
+            ["tool", "result"],
+            registry=r,
+        )
         self.declined = Counter(
             "assistant_declined_questions_total",
             "Questions about something else than FastAPI, declined without asking the model",

@@ -11,6 +11,7 @@ Routes:
 * ``POST /generate`` — native API, JSON or Server-Sent Events
 * ``GET /v1/models``, ``POST /v1/chat/completions`` — OpenAI-compatible
 * ``POST /v1/feedback`` — rate an answer by request id
+* ``POST /mcp`` — tools for coding agents, with ``MCP_ENABLED``
 """
 
 from __future__ import annotations
@@ -49,6 +50,7 @@ from .engines.base import (
     StreamEvent,
 )
 from .limits import BodySizeLimitMiddleware
+from .mcp import mcp_routes
 from .metrics import Metrics
 from .prompts import build_messages, normalize_chat
 from .retrieval import Passage, Retriever, create_retriever
@@ -176,6 +178,8 @@ def create_app(
     app.include_router(_ops_routes(service, authenticator))
     app.include_router(_native_routes(service, require_principal))
     app.include_router(_openai_routes(service, require_principal))
+    if settings.mcp_enabled:
+        app.include_router(mcp_routes(service, require_principal, settings.cors_allow_origins))
     return app
 
 

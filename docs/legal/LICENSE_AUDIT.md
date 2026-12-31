@@ -41,6 +41,7 @@ Not distributed, and so not listed below: the image that runs the code of evalua
 | [TinyLlama/TinyLlama-1.1B-Chat-v1.0](https://huggingface.co/TinyLlama/TinyLlama-1.1B-Chat-v1.0) | Base model of releases up to 2.2.0 (the `v2026.11.13-2b04940` fine-tune) | No. Downloaded from the Hub at training time. Its fine-tuned derivative is. | Apache-2.0 | HF API: `card_data.license = apache-2.0`, tag `license:apache-2.0`, not gated (commit `fe8a4ea1`). The repository has no `LICENSE` file; the license is declared in the card metadata only. |
 | [TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF](https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF), file `tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf` | Deployed weights of the first base release, and the image's fallback up to 2.2.0 | No by default: downloaded at runtime at revision `52e7645b`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `52e7645ba7c309695bec7ac98f4f005b139cf465`: `card_data.license = apache-2.0`, `base_model = TinyLlama/TinyLlama-1.1B-Chat-v1.0`, not gated. The Hub's LFS SHA-256 for the file equalled the `sha256` in the `model-release.json` of that release. No `LICENSE` file in the repository. |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct) | Base model for fine-tuning from 2.3.0 (`base_model_name` in `config.py`, `kaggle/pipeline.py`) | No. Downloaded from the Hub at training time. The fine-tuned derivative is. | Apache-2.0 | HF API at commit `2e1fd397`: `card_data.license = apache-2.0`, tag `license:apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B`, not gated. The repository has a `LICENSE` file (Apache License 2.0 text). |
+| [Qwen/Qwen2.5-Coder-32B-Instruct-AWQ](https://huggingface.co/Qwen/Qwen2.5-Coder-32B-Instruct-AWQ) | Writes the training rows, on Kaggle (`MODEL` in `scripts/rows/write.py`) | No. Downloaded from the Hub on Kaggle, at revision `1ed0a614`. What it writes is: the rows of `data/fastapi_qa_train.jsonl`. | Apache-2.0 | HF API on 2026-12-30, at revision `1ed0a614`: `card_data.license = apache-2.0`, tag `license:apache-2.0`, quantized from `Qwen/Qwen2.5-Coder-32B-Instruct`, which declares the same; not gated. No condition for the use of what a model writes was found in the Apache-2.0 license. |
 | [Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF](https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF), file `qwen2.5-coder-1.5b-instruct-q4_k_m.gguf` | Fallback weights of the image when no fine-tuned release is configured (`Dockerfile`, `deploy/vm/.env.example`) | No by default: downloaded at runtime at revision `f86cb2c1`. Yes if an image is built with `BAKE_MODEL=true`. | Apache-2.0 | HF API at revision `f86cb2c1fa58255f8052cc32aeede1b7482d4361`: `card_data.license = apache-2.0`, `base_model = Qwen/Qwen2.5-Coder-1.5B-Instruct`, not gated, `LICENSE` file present. The Hub's LFS SHA-256 for the file equals `GGUF_SHA256` in the `Dockerfile`. |
 | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | Embedding model for retrieval (`EMBEDDING_MODEL` in `config.py`) | Yes, inside the image when the RAG index is baked (default). | MIT | HF API: `card_data.license = mit`. |
 | [Qdrant/bge-small-en-v1.5-onnx-Q](https://huggingface.co/Qdrant/bge-small-en-v1.5-onnx-Q) | The quantized ONNX export of the model above that fastembed actually downloads | Yes, as above. | MIT | fastembed 0.9.1 registry maps `BAAI/bge-small-en-v1.5` to this repository with `license: mit`; HF API: `card_data.license = mit`. fastembed downloads only the model and tokenizer files, and the repository has no `LICENSE` file, so no license text reaches the image. |
@@ -63,11 +64,11 @@ Notes on the TinyLlama models (releases up to 2.2.0):
   (Apache-2.0) instead of the two HuggingFaceH4 datasets. This is a metadata difference
   between the two cards; it does not change the license of either model.
 
-## Documentation used for retrieval and data drafting
+## Documentation used for retrieval and for the training rows
 
 | Component | Role | Distributed? | License | How verified |
 | --- | --- | --- | --- | --- |
-| FastAPI documentation (`docs/en/docs` and `docs_src`), downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus, at the tag of the FastAPI version in `requirements/serve.txt`; grounding for `fastapi-assistant data generate`, at tag `0.162.5` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tag `0.162.5`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
+| FastAPI documentation (`docs/en/docs` and `docs_src`), downloaded from `codeload.github.com/fastapi/fastapi` (`src/fastapi_assistant/docs_corpus.py`) | Retrieval corpus, and the text that the training rows are written from (`scripts/rows/`), both at the tag of the FastAPI version in `requirements/serve.txt` | Yes. With `BAKE_RAG_INDEX=true` (default) the image contains the chunked documentation text (`/models/rag_index/chunks.jsonl`), and retrieved excerpts are placed in prompts. | MIT, "Copyright (c) 2018 Sebastián Ramírez" | `LICENSE` file at tags `0.162.5` and `0.168.4`; GitHub API `fastapi/fastapi`: MIT; installed `fastapi` 0.162.5 metadata and PyPI for 0.168.4: `License-Expression: MIT`. The repository license covers the docs directory; no separate docs license was found. |
 
 ## Inference runtime
 
@@ -158,8 +159,8 @@ newer. A package that is missing here fails `tests/test_project_files.py`.
 
 ## Python dependencies used but not distributed
 
-These are installed for training, development, or data drafting, not in the
-production image.
+These are installed for training, for development, or on Kaggle to have the training rows
+written, not in the production image.
 
 | Package | Version checked | License | Extra |
 | --- | --- | --- | --- |
@@ -169,9 +170,10 @@ production image.
 | accelerate | 1.16.0 | Apache-2.0 | `torch`, `train` |
 | sentencepiece | 0.2.3 | Apache-2.0 | `torch`, `train` |
 | datasets | 5.2.0 | Apache-2.0 | `train` |
-| anthropic | 2.8.0 | Apache-2.0 | `datagen` |
+| vllm | 0.32.0 | Apache-2.0 | none: installed by `kaggle/rows.py` on Kaggle, where it runs the model that writes the training rows |
 | openai | 3.68.0 | Apache-2.0 | `dev` (runs `examples/openai_sdk.py` in the tests) |
 | ruff | 0.17.7 | MIT | `dev` |
+| pyflakes | 4.1.0 | MIT | `dev` (the rules for written training rows, `scripts/rows/rules.py`) |
 
 Pre-commit hooks (`.pre-commit-config.yaml`), checked with the GitHub API:
 `astral-sh/ruff-pre-commit` Apache-2.0, `pre-commit/pre-commit-hooks` MIT,
@@ -285,32 +287,32 @@ available from PyPI. No action is needed unless these files are modified.
 
 - The dataset is already public in this repository under the repository's MIT
   license.
-- **Provenance:** the rows were written for this project with AI assistance. The
-  commit that added most of the training rows (`3092ad9`) is co-authored with Claude, and
-  `docs/ARCHITECTURE.md` describes the data as "hand-written and Claude-drafted pairs
-  from the pinned docs". The data files do not record which rows were drafted.
-- Rows 352 to 502 of `data/fastapi_qa_train.jsonl` (added 2026-11-14 for the Qwen
-  base model) were written by Claude agents from the FastAPI 0.162.5 tutorial and
-  advanced-guide topics. The agents had no access to the eval set, every complete code
-  example was run against FastAPI 0.162.5, and `data validate` removed four rows that
-  happened to be near-duplicates of eval questions. The same model-provider question
-  below applies to them.
-- 166 evaluation and 32 behavior questions (#156), 96 development questions (#161) and
-  300 scope questions (#166) were added on 28 and 29 December 2026. None is a training row.
-  The two points below apply to them as well.
-- Rows 503 to 815 of `data/fastapi_qa_train.jsonl` (added on 30 December 2026) contain
-  excerpts of the FastAPI documentation in their `input` field. `THIRD_PARTY_NOTICES.md`
-  carries its MIT notice and names the file. The model-provider question below applies to the
-  163 questions among them that are new.
-- **UNVERIFIED: model-provider terms.** The terms of service that governed the use of
-  Claude to draft rows were not reviewed for conditions on using generated output as
-  training data for another model. The owner should confirm this before the dataset or
-  fine-tuned weights are published as standalone artifacts.
-- **UNVERIFIED: verbatim documentation content in the other rows.** Drafting is grounded in
-  the MIT-licensed FastAPI documentation, and answers were not checked for verbatim excerpts
-  (for example code examples from `docs_src`). MIT permits this use with attribution,
-  so the simplest remedy is to credit the FastAPI documentation and include its MIT
-  notice wherever the dataset is published separately.
+- **Training rows.** `data/fastapi_qa_train.jsonl` was written by Qwen2.5-Coder-32B-Instruct
+  (Apache-2.0, see [Models](#models)) from the FastAPI documentation at version 0.168.4 (MIT),
+  and programs chose the rows (`scripts/rows/`, see
+  [Training rows](../architecture/MODEL_PIPELINE.md#training-rows)). No condition for the use
+  of what the model writes was found in its license.
+- **Documentation content in the rows.** The answers follow the examples of the
+  documentation, and the rows with documentation in `input` contain excerpts of it. MIT
+  permits this use with attribution: `THIRD_PARTY_NOTICES.md` carries the notice of the FastAPI
+  documentation and names the file. A separate publication of the dataset must carry it too.
+- **The rows before them.** The deployed model was trained on the 502 rows that the file had
+  at commit `72d6b37`, which are no longer in it. They were written for this project with AI
+  assistance: the commit that added most of them (`3092ad9`) is co-authored with Claude, and
+  the project described the data then as "hand-written and Claude-drafted pairs from the
+  pinned docs". Rows 352 to 502 were written by Claude agents from the FastAPI 0.162.5
+  tutorial and advanced-guide topics, without access to the eval set. The data files did not
+  record which rows were drafted.
+- The first 108 evaluation questions came with those rows. 166 evaluation and 32 behavior
+  questions (#156), 96 development questions (#161) and 300 scope questions (#166) were added
+  on 28 and 29 December 2026, written for this project with AI assistance. None is a
+  training row.
+- **Open: model-provider terms.** Whether the terms that governed the use of Claude allow its
+  output to be used as training data for another model concerns the 502 earlier rows, and so
+  the deployed weights. It also matters if the evaluation, development, behavior and scope
+  questions are published as a dataset of their own, because others could train on them. The
+  owner should settle this before such data or fine-tuned weights are published as standalone
+  artifacts. The training rows of today do not depend on it.
 - The eval baselines contain model-generated text: `eval/baseline.json` from the
   Apache-2.0 Qwen2.5-Coder-1.5B-Instruct fine-tune, `eval/baseline-rag.json` from the
   Apache-2.0 TinyLlama model. No restriction on outputs was found in the Apache-2.0
@@ -324,5 +326,6 @@ available from PyPI. No action is needed unless these files are modified.
 | Container image | Cleared for the notices in the [obligations](#obligations-and-open-items) (shipped in `/usr/share/doc/fastapi-assistant/`). The Debian layer inventory and `psycopg-binary` native libraries remain UNVERIFIED. |
 | Web UI bundle | Cleared: `THIRD_PARTY_NOTICES.txt` ships with `web/dist`. |
 | Deployed GGUF | Cleared: the copy in the GitHub release has the `NOTICE` and the Apache-2.0 text. An image built with `BAKE_MODEL=true` must add both itself. |
-| Fine-tuned adapter and GGUF (published on the Hugging Face Hub) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the dataset items below. |
-| Dataset as a standalone release (for example on the Hugging Face Hub) | **Not cleared.** Open: model-provider terms for drafted rows (UNVERIFIED), and FastAPI documentation attribution. |
+| Fine-tuned adapter and GGUF (published on the Hugging Face Hub) | Permitted under Apache-2.0 with the obligations above (license text, attribution, statement of changes). Also depends on the open item about model-provider terms under [Dataset](#dataset-datajsonl), because the deployed model was trained on the earlier rows. |
+| Training rows as a standalone release (for example on the Hugging Face Hub) | Permitted with the notice of the FastAPI documentation (MIT). |
+| The other data files, and the earlier training rows, as a standalone release | **Not cleared.** Open: model-provider terms. |

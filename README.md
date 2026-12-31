@@ -331,7 +331,7 @@ the needed names reliably more often. So the next step is the model, not the sea
 
 ```mermaid
 flowchart LR
-    Data["data/*.jsonl<br/>815 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
+    Data["data/*.jsonl<br/>283 train / 274 eval"] --> Train["Kaggle GPU<br/>LoRA fine-tune"]
     Train --> G1{"beats base?"}
     G1 -->|yes| GGUF["merge + Q4_K_M GGUF<br/>tagged on HF Hub"]
     GGUF --> G2{"CI eval gate<br/>(llama.cpp)"}
@@ -351,12 +351,16 @@ The two gates:
 Training never reads the held-out eval file. Checkpoints are selected on a validation
 slice of the training data.
 
-The dataset is curated: 815 training and 274 eval pairs, with the eval set spanning 41
-categories. 313 of the training pairs carry documentation as the service puts it into the
-prompt, with passages that help and passages that do not. The deployed model was trained on
-the other 502. Every Python block was parsed, and most were executed against FastAPI
-during authoring. CI checks for train/eval leakage. `fastapi-assistant data generate`
-drafts more pairs from the official docs with Claude, for human review.
+The training data has 283 rows with 231 questions and their answers, all written by an open
+model: Qwen2.5-Coder-32B writes questions and answers from the official FastAPI documentation
+on Kaggle, and programs decide which of them become rows. They read each answer for old or
+invented ways of writing FastAPI, run its code in a closed container, and look up the
+sentence of the documentation that the model names as its support
+([how the rows are written](docs/architecture/MODEL_PIPELINE.md#training-rows)). 109 of the
+rows carry documentation as the service puts it into the prompt, with passages that help and
+passages that do not. The 274 evaluation pairs span 41 categories, and CI checks that no
+training row is close to one of them. The deployed model was trained on the 502 rows that
+the file had before.
 
 ## Free-tier deployment
 
@@ -429,7 +433,7 @@ src/fastapi_assistant/
   answer_check.py, code_blocks.py    what the reader of an answer is told about its code
   behavior.py                        questions from other fields and with planted instructions
   sandbox.py                         runs the code of evaluated answers in closed containers
-  datasets_tools.py, datagen.py      dataset validation and Claude-assisted drafting
+  datasets_tools.py                  dataset validation
   training.py, export.py, hub.py     fine-tuning, merge/publish, artifact resolution
   __main__.py, cli.py                the command line, chat in the terminal
 main.py                              run from a clone without installing (python main.py --serve)
@@ -442,13 +446,14 @@ docs/                                architecture, operations, security, audit r
 examples/                            OpenAI SDK, native SSE, JavaScript and curl clients (tested in CI)
 web/                                 browser UI (React + Vite), served by the Worker
 deploy/                              Cloudflare Worker, Cloud Run, GCP setup, VM, HF Space, Grafana
-kaggle/, scripts/                    GPU training pipeline; GGUF export, score tables, secrets
+kaggle/, scripts/                    GPU kernels for training and for writing rows; GGUF export, score tables, secrets
+scripts/rows/                        an open model writes the training rows, programs choose among them
 tests/, tests/load/                  pytest suite, k6 load/smoke scenarios
 requirements/serve.txt               hash-pinned lock for the production image (make lock)
 mkdocs.yml, requirements/docs.txt    the documentation website
 .devcontainer/                       Codespaces and VS Code
 Dockerfile, docker-compose.yml       production image; local stack with Postgres + pgvector
-.github/workflows/                   ci, release, security, eval, train, uptime, codeql, docs
+.github/workflows/                   ci, release, security, eval, train, rows, uptime, codeql, docs
 ```
 
 ## Documentation

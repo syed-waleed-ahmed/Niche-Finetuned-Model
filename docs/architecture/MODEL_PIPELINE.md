@@ -38,7 +38,9 @@ compared with this model, scored again in the same run, and with the best releas
 
 ```mermaid
 flowchart LR
-    Data[("data/*.jsonl<br/>815 train, 274 eval")] --> Validate["data validate<br/>in CI and on Kaggle"]
+    Docs["FastAPI docs<br/>pinned release"] --> Rows["rows.yml<br/>an open model writes rows,<br/>programs choose"]
+    Rows --> Data[("data/*.jsonl<br/>283 train, 274 eval")]
+    Data --> Validate["data validate<br/>in CI and on Kaggle"]
     Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
     Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
     G1 -->|no| Stop1["stop<br/>nothing published"]
@@ -54,6 +56,7 @@ flowchart LR
 
 | Stage | Where | Code |
 | --- | --- | --- |
+| Rows | Kaggle GPU kernels and GitHub Actions, started by `rows.yml` | `kaggle/rows.py`, `scripts/rows/`, see [Training rows](#training-rows) |
 | Validate | CI on every push, and first on Kaggle | `fastapi-assistant data validate`, `datasets_tools.py` |
 | Train | Kaggle GPU kernel, started by `train.yml` | `kaggle/pipeline.py`, `training.py` |
 | Gate 1 | Kaggle | `fastapi-assistant eval --baseline`, `evaluation.py` `gate` |
@@ -68,7 +71,7 @@ flowchart LR
 
 | File | Rows | Fields |
 | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 815 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
+| `data/fastapi_qa_train.jsonl` | 283 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
 | `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
 | `data/fastapi_qa_dev.jsonl` | 96 | As the eval set. Development questions to choose settings with |
 | `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
@@ -91,9 +94,44 @@ the training nor the evaluation set, and the behavior questions must not be near
 of training rows. Near-duplicate questions inside the training set are reported as warnings
 only.
 
-More pairs can be drafted from the FastAPI documentation with
-`fastapi-assistant data generate` (`datagen.py`, Claude), then reviewed by hand and
-merged with `data merge`.
+The training rows are not written by hand: the next section says where they come from.
+`fastapi-assistant data merge` adds the rows of other files to a data file and leaves out exact
+duplicates.
+
+## Training rows
+
+The rows of `data/fastapi_qa_train.jsonl` are written by a model: Qwen2.5-Coder-32B-Instruct,
+whose Apache-2.0 licence sets no condition for the use of its output. The "Write training rows"
+workflow (`rows.yml`) runs it on two Kaggle kernels with two T4 GPUs each, and CI chooses among
+what it writes. The workflow trains and publishes nothing. Its result is the artifact `train`,
+which replaces the file in a pull request.
+
+| Step | Where | Code | What happens |
+| --- | --- | --- | --- |
+| Parts | Kaggle | `scripts/rows/helper.py` | The documentation of the FastAPI version in `requirements/serve.txt` is cut into the passages of the search index. Passages that follow each other on a page form a part of up to 2,000 characters. A part is used if it shows code: Python, a command or a file. Pages about the project, its history and its hosting are left out, and so is a part that mostly repeats earlier parts of its page. |
+| Questions | Kaggle | `scripts/rows/write.py` | The model reads one part and writes four questions that the part answers, or two if the part has no Python. For every third part, one question comes with code of a developer that has one mistake. A question is dropped if it is close to an evaluation, development or behavior question, or to one that was asked before. |
+| Answers | Kaggle | `write.py`, `scripts/rows/rules.py` | The model answers each question with the part in front of it, or says that it cannot. The rules then read the answer without running it: for ways of writing FastAPI that are gone or invented, for code that nothing uses (unless the part's own example leaves it unused too) or that cannot do what the answer says, for a guess, and for a sentence with four or more words that neither the part, the question nor the code has. Such a sentence usually gives a reason or a benefit that the documentation does not give. They also know two mistakes that only FastAPI makes visible: a test of an app that has no path operation, and a dependency that catches an exception around its `yield` and does not raise it again. What the rules find goes back to the model once, and the second answer is kept unless it is worse. It is marked as a second answer. |
+| Judgement | Kaggle | `write.py` | The model judges every answer three times with the part in front of it, asked in another way each time. It copies the sentence of the part that says what the answer says and names a mistake if it sees one. It goes through fixed points: that sentence, whether the code shows what was asked, whether the code does something in another way than the documentation, and whether a sentence is untrue. And it looks for five faults that such answers often have. |
+| Code | GitHub Actions | `scripts/rows/run_code.py` | The code of every answer is imported in the closed container that also measures `code_runs` (`eval/sandbox`). |
+| Choice | GitHub Actions | `scripts/rows/choose.py` | A row is a first answer in which the rules find nothing, whose code ran, and that rests on a sentence which the model copied from the part. All three judgements have to find it right. These limits come from rows that were read one by one. Of second answers a third was right. Of 14 rows with one judgement against them, 6 were right and 3 wrong; of 66 rows with none, 55 were right and 1 was wrong. A row is left out if its question, its answer or its code is close to that of a held-out row or of a row taken before it, if another row rests on the same sentence, or if its page has 24 rows already. A row whose question the model cut off in a code span is left out too. The rules are applied again here, so that a rule that is newer than the rows counts too. |
+| Training file | GitHub Actions | `scripts/rows/train_file.py` | Each row is a question with its answer. About a quarter of the questions are there only with documentation in `input`, as the service would put it into the prompt: the passage that the answer rests on, among others that the search finds. About another quarter are there a second time with their plain search result, whether it helps or not. A question that came with code keeps the code in `input`. |
+
+The kernel (`kaggle/rows.py`) has two Python environments, because vLLM needs an older FastAPI
+than the one that the documentation is for. The model runs in one of them. From the other,
+`helper.py` says what the documentation has and what the rules find. No code of an answer runs
+on Kaggle.
+
+The run of 30 December 2026 took 2 hours and 20 minutes on the kernels. The model wrote 1,510
+answers from 389 parts of 100 pages, and 231 of them became rows, which are 283 lines of the
+training file. Each of the others is counted under the first reason that the choice found:
+the rules found something in 324, the model itself found 387 wrong in two of its three
+judgements, 144 named a sentence that the documentation does not have, the code of 33 did not
+run or could not be tried, 80 were second answers, 218 had one judgement against them, 4
+showed the code of an answer that judges the model, and 89 were too much like a row taken
+before.
+
+`tests/test_rows_rules.py` has an example for each rule. A pull request that changes these
+scripts runs them once with a stand-in for the model (`scripts/rows/dry/`).
 
 ## Training on Kaggle
 
@@ -116,7 +154,7 @@ cannot replace them, and then uninstalls the image's `torchao`, which is older t
 | Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `kaggle/pipeline.py` `CONFIG` |
 | LoRA | r 16, alpha 32, dropout 0.05, on `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj` | `kaggle/pipeline.py`, `config.py` |
 | Optimisation | 3 epochs, learning rate 2e-4, batch 1, gradient accumulation 16 (effective batch 16; the longest rows fit a T4 in fp16 only one at a time) | `kaggle/pipeline.py` |
-| Sequence length | 1,024 tokens (the longest row has 821) | `config.py` `max_seq_length` |
+| Sequence length | 1,024 tokens (the longest row has 741) | `config.py` `max_seq_length` |
 | Loss | Completion-only: prompt tokens are masked with label -100 | `training.py`, `data.py` |
 | Prompt format | `prompts.build_messages` and `encode_chat`, the same format serving uses | `data.py`, `prompts.py` |
 | Version label | `v<YYYY.MM.DD>-<short commit>` | `kaggle/pipeline.py` |

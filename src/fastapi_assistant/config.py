@@ -246,7 +246,7 @@ class Settings(BaseSettings):
         ),
     )
     learning_rate: float = Field(default=2e-4, gt=0)
-    # Longer rows are cut. The longest one, with documentation, has 821 tokens.
+    # Longer rows are cut. The longest one, with documentation, has 741 tokens.
     max_seq_length: int = Field(default=1024, ge=16, le=4096)
     lora_r: int = Field(default=16, ge=1)
     lora_alpha: int = Field(default=32, ge=1)

@@ -196,11 +196,12 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
 
 ## Releasing a new model
 
-1. Grow the data: `fastapi-assistant data generate --out drafts.jsonl --pages 30`
-   drafts doc-grounded pairs with Claude (needs Anthropic credentials and costs one
-   request per page). Review them, then merge with
-   `fastapi-assistant data merge drafts.jsonl --split train` and run
-   `fastapi-assistant data validate`.
+1. Renew the data, if the documentation or the rules for rows have changed: run the "Write
+   training rows" workflow. An open model writes rows from the FastAPI documentation on two
+   free Kaggle kernels, which takes about two and a half hours, and CI chooses among them
+   ([model pipeline](architecture/MODEL_PIPELINE.md#training-rows)). Put its `train` artifact
+   in the place of `data/fastapi_qa_train.jsonl` in a pull request, where
+   `fastapi-assistant data validate` runs.
 2. Run the "Train on Kaggle" workflow. It trains on a free GPU, requires the
    fine-tune to beat the base model, exports and publishes the GGUF, re-scores it
    with the production backend, and opens a PR that updates `model-release.json`,

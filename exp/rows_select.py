@@ -146,10 +146,10 @@ def asks(row: dict) -> tuple[str, str]:
 
 
 def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
-    """The rows that are taken, and how often each reason kept a row out."""
-    # Of rows that are too much alike only the first is taken: let it be the one with the most
-    # for it.
-    rows = sorted(rows, key=lambda row: len(against(row)))
+    """The rows that are taken, and how often each reason kept a row out.
+
+    Of rows that are too much alike only the first is taken.
+    """
     reasons: Counter[str] = Counter()
     pages: Counter[str] = Counter()
     taken: list[dict] = []

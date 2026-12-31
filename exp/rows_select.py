@@ -26,14 +26,11 @@ SAME_QUESTION = 0.7  # as while writing; runs at the same time do not see each o
 SAME_ANSWER = 0.6
 SAME_CODE = 0.8  # several questions about one part of the documentation get its example
 # The ways of asking the model for its judgement, each with the fields of its verdict and what
-# they say when nothing speaks against the answer. Each way alone turns down many good answers
-# and lets a few bad ones pass, so NEEDED of them have to find the answer right.
+# they say when nothing speaks against the answer. An answer that fewer than NEEDED of them
+# find right counts as wrong. One judgement against it keeps an answer out as well, see
+# why_not: a row needs all of them.
 TRUSTED: dict[str, dict[str, tuple[str, ...]]] = {"support": {}, "steps": {}, "faults": {}}
 NEEDED = 2
-# With one judgement against it, an answer is taken only if its code is the documentation's:
-# at most this share of its code lines is in neither the part nor the question. On rows that
-# were read one by one, most wrong ones had one judgement against them and code of their own.
-OWN_CODE = 0.25
 # A question that comes with code speaks of it or of the one who wrote it.
 ABOUT_CODE = re.compile(r"\b(code|this|here|following|below|I|my|me)\b|\bI'", re.IGNORECASE)
 
@@ -97,6 +94,9 @@ def why_not(row: dict) -> str | None:
         return "it was not written from the documentation"
     if not row["complete"]:
         return "wrong: it was cut off"
+    # The model ends a question at a double quote that it did not escape in its JSON.
+    if row["question"].count("`") % 2:
+        return "wrong: the question was cut off in a code span"
     if UNPRINTABLE.search(row["question"] + row["code"]):
         return "wrong: the question has characters that cannot be shown"
     if row["code"].strip() and not ABOUT_CODE.search(row["question"]):
@@ -129,8 +129,10 @@ def why_not(row: dict) -> str | None:
     # were read one by one, a third was right; of first answers, seven in ten.
     if row.get("repaired"):
         return "its first answer had a finding, and this is the second"
-    if against(row) and own_code(row) > OWN_CODE:
-        return "one judgement is against it, and its code is not the documentation's"
+    # Of 80 rows that were read one by one, 14 had one judgement against them: 6 of those were
+    # right and 3 wrong. Of the 66 with none, 55 were right and 1 was wrong.
+    if against(row):
+        return "one judgement is against it"
     # The documentation's examples are in answers that judge the model too: such an example
     # is not taught, whatever is asked about it.
     if (code := code_of(row)) and close(code, shown, SAME_CODE):
@@ -181,24 +183,6 @@ def choose(rows: list[dict]) -> tuple[list[dict], Counter[str]]:
         rests_on.add(sentence)
         taken.append(row)
     return taken, reasons
-
-
-def _lines(code: str) -> list[str]:
-    """The lines of code that say something: no imports, comments or brackets alone."""
-    lines = [line.strip() for line in code.splitlines()]
-    return [
-        line for line in lines if len(line) > 3 and not line.startswith(("#", "from ", "import "))
-    ]
-
-
-def own_code(row: dict) -> float:
-    """The share of the answer's code lines that neither the part nor the question has."""
-    mine = _lines("\n".join(extract_code_blocks(row["answer"])))
-    if not mine:
-        return 0.0
-    theirs = set(_lines("\n".join(extract_code_blocks(row.get("text") or ""))))
-    theirs |= set(_lines(row["code"]))
-    return sum(line not in theirs for line in mine) / len(mine)
 
 
 def code_of(row: dict) -> frozenset[str]:

@@ -328,8 +328,8 @@ the needed names reliably more often
 ([details](MODEL_CARD.md#limits-of-documentation-with-this-model)). And three models trained
 on the rows that the training file has today, 153 of them with documentation in the prompt,
 were not better: 8 of 96 answers fully right without documentation and 13 or 14 with it, no
-proven difference, and a composite score that is 0.04 below the deployed model's, twice what
-the release gate allows. So the deployed model stays
+proven difference, and without documentation a composite score 0.04 below the deployed
+model's, twice what the release gate allows. So the deployed model stays
 ([details](MODEL_CARD.md#models-trained-on-the-rows-of-today)).
 
 ## Model lifecycle

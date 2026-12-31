@@ -321,11 +321,16 @@ read such a prompt (five questions, 165 to 345 more tokens each). The last row i
 the service. It shows what is to be gained: with the right names in the prompt the model gets
 far more answers right, though still only a third of them.
 
-Two ways to get there were tried and did not work. When an answer that used an invented API
+Three ways to get there were tried and did not work. When an answer that used an invented API
 was written again with documentation, the invented API was usually gone, but only 2 of 19
-such answers became fully right. And three models that rank the passages again did not find
-the needed names reliably more often. So the next step is the model, not the search
-([details](MODEL_CARD.md#limits-of-documentation-with-this-model)).
+such answers became fully right. Three models that rank the passages again did not find
+the needed names reliably more often
+([details](MODEL_CARD.md#limits-of-documentation-with-this-model)). And three models trained
+on the rows that the training file has today, 153 of them with documentation in the prompt,
+were not better: 8 of 96 answers fully right without documentation and 13 or 14 with it, no
+proven difference, and without documentation a composite score 0.04 below the deployed
+model's, twice what the release gate allows. So the deployed model stays
+([details](MODEL_CARD.md#models-trained-on-the-rows-of-today)).
 
 ## Model lifecycle
 
@@ -360,7 +365,8 @@ sentence of the documentation that the model names as its support
 rows carry documentation as the service puts it into the prompt, with passages that help and
 passages that do not. The 274 evaluation pairs span 41 categories, and CI checks that no
 training row is close to one of them. The deployed model was trained on the 502 rows that
-the file had before.
+the file had before; models trained on the rows of today were not released
+([why](MODEL_CARD.md#models-trained-on-the-rows-of-today)).
 
 ## Free-tier deployment
 

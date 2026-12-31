@@ -37,6 +37,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   and stays opt-in (see the README).
 - Measured on the same questions and not adopted: writing an answer again after the API check
   found something in it, and ranking the passages again with a cross-encoder (see MODEL_CARD.md).
+- Measured on the same questions and not released: three models trained on the 396 rows of the
+  training file, with three seeds. In fully right answers no difference to the deployed model
+  is proven, and their composite score without documentation is 0.04 lower, twice what the
+  release gate allows. The deployed model stays. Their reports are in
+  `eval/reference/trained-on-396-rows/` (see MODEL_CARD.md).
 - The evaluation runs the code of every answer and reports the share that works
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. It is no part of the
@@ -107,6 +112,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `eval/baseline.json` by `scripts/sync_scores.py`. CI fails if they do not match, and the
   release pull request of the training workflow updates them. The other documents link to
   the model card instead of repeating the numbers.
+- The serving lock has fastembed 0.10.1 and tokenizers 1.0.1. fastembed 0.10.0 did not allow
+  tokenizers 1, so the two move together.
 
 ### Removed
 

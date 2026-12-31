@@ -13,26 +13,27 @@ To propose something new, open a
 
 The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
 in five answers with code uses an API that does not exist. The evaluation measures that,
-the release gate judges it, and every answer says what the API check found in its code.
-Next is what helps the model to be right.
+the release gate judges it, and every answer says what the API check found in its code. A
+model that is right more often was the next step, and what was tried did not give one (the
+last row under Later), so the deployed model stays and the other items come first.
 
 ## Now
 
 | Item | Why |
 | --- | --- |
-| A model that uses documentation | The current model gains little from the documentation search: of 96 development questions (December 2026), 12 are answered fully right with documentation, 9 without, and 33 with exactly the right names in the prompt. Correcting answers afterwards does not help either ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)). So the next step is the model. Its training data is written: an open model wrote the rows from the documentation of FastAPI 0.168.4, and some carry the passages that the search finds, whether they help or not ([how](../architecture/MODEL_PIPELINE.md#training-rows)). A model trained on them comes next, and it is released only if it passes the release gate. Declining other topics stays with the service, which does it before the model is asked. The base stays Qwen2.5-Coder-1.5B: on the same questions Qwen3.5-2B, also untrained, was not better, wrote 30% slower, and ran into the token limit in 9 of 10 answers. Retrieval becomes the default only if the answers get better. |
+| Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |
 
 ## Next
 
 | Item | Why |
 | --- | --- |
-| Narrower deployer permissions | Grant the CI deployer access to individual secrets instead of the whole project (audit item O-4). |
+| Faster generation | The image uses AVX2 at most. llama.cpp can carry several CPU variants and choose at the start; to be measured on Cloud Run first. |
+| Documentation search and the API check as MCP tools | Other assistants could use them, whatever model they run. |
 
 ## Later
 
 | Item | Why |
 | --- | --- |
-| Faster generation | The image uses AVX2 at most. llama.cpp can carry several CPU variants and choose at the start; to be measured on Cloud Run first. |
-| Documentation search and the API check as MCP tools | Other assistants could use them, whatever model they run. |
 | The evaluation as a public FastAPI benchmark | There is none that is widely used, as far as we know. |
 | Backup origin | A Hugging Face Space or a small VM behind the edge circuit breaker (configurations exist in `deploy/`). |
+| A model that is right more often | With exactly the right names in the prompt the deployed model answers 33 of 96 development questions fully right, against 9 without documentation and 12 with it (December 2026), so the names are what it lacks. Three ways to give them to it did not work: correcting an answer afterwards, ranking the passages again ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)), and training on rows that an open model wrote from the documentation of FastAPI 0.168.4 ([how](../architecture/MODEL_PIPELINE.md#training-rows)). Models trained on those rows are not better in fully right answers and score 0.04 lower in the composite that the release gate judges, with 283 rows as with 396 ([measurements](../../MODEL_CARD.md#models-trained-on-the-rows-of-today)), so a next attempt needs another idea than more rows of this kind. The base stays Qwen2.5-Coder-1.5B: on the same questions Qwen3.5-2B, also untrained, was not better, wrote 30% slower, and ran into the token limit in 9 of 10 answers. Retrieval becomes the default only if the answers get better. |

@@ -10,6 +10,10 @@ baseline.
 
 The table has no column for the previous release, because the repository does not keep
 that release's report, and scores on another evaluation set are not comparable.
+
+The table of docs/BENCHMARK.md compares the deployed model with the models that have a
+report in eval/benchmark/reports. A report on other questions than the baseline's is an
+error: delete it, and the benchmark workflow answers the present questions.
 """
 
 from __future__ import annotations
@@ -25,6 +29,12 @@ COMMAND = "python scripts/sync_scores.py"
 DOCUMENTS = ("README.md", "MODEL_CARD.md")
 BEGIN = f"<!-- scores:begin (generated from {BASELINE} by scripts/sync_scores.py) -->"
 END = "<!-- scores:end -->"
+
+BENCHMARK = "docs/BENCHMARK.md"
+MODELS = "eval/benchmark/models"
+REPORTS = "eval/benchmark/reports"
+BENCHMARK_BEGIN = f"<!-- benchmark:begin (generated from {REPORTS} by scripts/sync_scores.py) -->"
+BENCHMARK_END = "<!-- benchmark:end -->"
 
 # Field of the report's summary, label, format. The formats have the decimals that
 # `fastapi-assistant eval` rounds to, so nothing is rounded again here. A field that is
@@ -45,6 +55,17 @@ ROWS = (
 )
 
 
+BENCHMARK_COLUMNS = (
+    ("keyword_recall", "Right names"),
+    ("api_valid", "Valid API use"),
+    ("code_runs", "Code runs"),
+    ("code_valid", "Code parses"),
+    ("rouge_l", "ROUGE-L"),
+    ("score", "Composite"),
+    ("cut_off", "Cut off"),
+)
+
+
 def render(report: dict) -> str:
     """The score table of one evaluation report, as Markdown."""
     summary = report["summary"]
@@ -57,16 +78,39 @@ def render(report: dict) -> str:
     return "\n".join([f"| Metric | `{version}` (deployed) |", "| --- | --- |", *rows])
 
 
-def replace_table(text: str, table: str) -> str:
+def render_benchmark(baseline: dict, root: Path) -> str:
+    """The deployed model and every other measured one, most right names first."""
+    questions = {item["id"] for item in baseline["items"]}
+    version = baseline["meta"]["model_version"]
+    rows = [(f"**This project**, `{version}`", baseline["summary"])]
+    for path in sorted((root / REPORTS).glob("*.json")):
+        report = json.loads(path.read_text(encoding="utf-8"))
+        if {item["id"] for item in report["items"]} != questions:
+            raise ValueError(f"{REPORTS}/{path.name} has other questions than {BASELINE}")
+        manifest = json.loads((root / MODELS / path.name).read_text(encoding="utf-8"))
+        base = manifest["base_model"]
+        rows.append((f"[{base.split('/')[-1]}](https://huggingface.co/{base})", report["summary"]))
+    rows.sort(key=lambda row: row[1]["keyword_recall"], reverse=True)
+    lines = [
+        f"| Model | {' | '.join(label for _, label in BENCHMARK_COLUMNS)} |",
+        "| --- |" + " --- |" * len(BENCHMARK_COLUMNS),
+    ]
+    for name, summary in rows:
+        cells = (f"{summary[field]:.3f}" for field, _ in BENCHMARK_COLUMNS)
+        lines.append(f"| {name} | {' | '.join(cells)} |")
+    return "\n".join(lines)
+
+
+def replace_table(text: str, table: str, begin: str = BEGIN, end: str = END) -> str:
     """``text`` with ``table`` between the two comments. Each must be there exactly once."""
-    head, _, rest = text.partition(BEGIN)
-    _, end, tail = rest.partition(END)
-    if not end or BEGIN in rest or END in head + tail:
+    head, _, rest = text.partition(begin)
+    _, found, tail = rest.partition(end)
+    if not found or begin in rest or end in head + tail:
         raise ValueError(
             f"the score table must stand between these two comments, each there once:\n"
-            f"  {BEGIN}\n  {END}\nPut them back, then run: {COMMAND}"
+            f"  {begin}\n  {end}\nPut them back, then run: {COMMAND}"
         )
-    return f"{head}{BEGIN}\n\n{table}\n\n{END}{tail}"
+    return f"{head}{begin}\n\n{table}\n\n{end}{tail}"
 
 
 def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
@@ -76,13 +120,17 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
     )
     args = parser.parse_args(argv)
 
-    table = render(json.loads((root / BASELINE).read_text(encoding="utf-8")))
+    baseline = json.loads((root / BASELINE).read_text(encoding="utf-8"))
     failed = False
-    for name in DOCUMENTS:
+    for name in (*DOCUMENTS, BENCHMARK):
         path = root / name
         text = path.read_text(encoding="utf-8")
         try:
-            updated = replace_table(text, table)
+            if name == BENCHMARK:
+                table = render_benchmark(baseline, root)
+                updated = replace_table(text, table, BENCHMARK_BEGIN, BENCHMARK_END)
+            else:
+                updated = replace_table(text, render(baseline))
         except ValueError as error:
             print(f"{name}: {error}", file=sys.stderr)
             failed = True
@@ -91,7 +139,7 @@ def main(argv: list[str] | None = None, root: Path = ROOT) -> int:
             continue
         if args.check:
             print(
-                f"{name}: the score table does not match {BASELINE}. Run: {COMMAND}",
+                f"{name}: the score table does not match the reports. Run: {COMMAND}",
                 file=sys.stderr,
             )
             failed = True

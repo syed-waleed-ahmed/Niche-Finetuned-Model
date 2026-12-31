@@ -28,7 +28,11 @@ SUMMARY = {
 
 
 def report(**changes) -> dict:
-    return {"meta": {"model_version": "v1"}, "summary": {**SUMMARY, **changes}}
+    return {
+        "meta": {"model_version": "v1"},
+        "summary": {**SUMMARY, **changes},
+        "items": [{"id": "q-1"}, {"id": "q-2"}],
+    }
 
 
 @pytest.fixture
@@ -39,7 +43,18 @@ def repo(tmp_path):
     for name in sync_scores.DOCUMENTS:
         text = f"0.1234 in 2025.\n\n{sync_scores.BEGIN}\n{sync_scores.END}\n\nAfter.\n"
         (tmp_path / name).write_text(text, encoding="utf-8")
+    for folder in ("docs", sync_scores.MODELS, sync_scores.REPORTS):
+        (tmp_path / folder).mkdir(parents=True)
+    (tmp_path / sync_scores.BENCHMARK).write_text(
+        f"{sync_scores.BENCHMARK_BEGIN}\n{sync_scores.BENCHMARK_END}\n", encoding="utf-8"
+    )
     return tmp_path
+
+
+def add_model(repo: Path, name: str, measured: dict) -> None:
+    manifest = {"model_version": name, "base_model": f"maker/{name}"}
+    (repo / sync_scores.MODELS / f"{name}.json").write_text(json.dumps(manifest), encoding="utf-8")
+    (repo / sync_scores.REPORTS / f"{name}.json").write_text(json.dumps(measured), encoding="utf-8")
 
 
 def test_every_metric_of_the_report_is_in_the_table():
@@ -127,3 +142,27 @@ def test_the_documents_of_this_repository_show_the_baseline():
         # Formatting must not round: each number is exactly the one in the report.
         assert shown == {field: summary[field] for field in shown}
         assert {"items", "score", "keyword_recall", "code_valid", "rouge_l"} <= shown.keys()
+
+
+def test_the_benchmark_has_every_measured_model_with_most_right_names_first(repo):
+    add_model(repo, "small", report(keyword_recall=0.25))
+    add_model(repo, "large", report(keyword_recall=0.75))
+    assert sync_scores.main([], repo) == 0
+    table = (repo / sync_scores.BENCHMARK).read_text(encoding="utf-8").splitlines()[2:-2]
+    assert table == [
+        "| Model | Right names | Valid API use | Code runs | Code parses | ROUGE-L | Composite "
+        "| Cut off |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| [large](https://huggingface.co/maker/large) | 0.750 | 0.815 | 0.500 | 0.900 | 0.449 "
+        "| 0.600 | 0.100 |",
+        "| **This project**, `v1` | 0.712 | 0.815 | 0.500 | 0.900 | 0.449 | 0.600 | 0.100 |",
+        "| [small](https://huggingface.co/maker/small) | 0.250 | 0.815 | 0.500 | 0.900 | 0.449 "
+        "| 0.600 | 0.100 |",
+    ]
+    assert sync_scores.main(["--check"], repo) == 0
+
+
+def test_a_benchmark_report_on_other_questions_is_an_error(repo, capsys):
+    add_model(repo, "old", {**report(), "items": [{"id": "q-1"}]})
+    assert sync_scores.main([], repo) == 1
+    assert "eval/benchmark/reports/old.json has other questions" in capsys.readouterr().err

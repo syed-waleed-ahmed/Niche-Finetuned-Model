@@ -371,6 +371,11 @@ waited 59.8 s (non-streaming) and 58.4 s (streamed), the full `GENERATION_TIMEOU
   `scripts/check_abandoned_request.sh`. After #38 the request behind an abandoned
   generation was answered in 1.3 s (non-streaming) and 2.2 s (streamed), against
   59.8 s and 58.4 s before.
+- Callers share a connection, so a fault of the server on one request can reach the others.
+  Hypercorn 0.18 stopped reading from a connection when it had answered a request before its
+  body had come ([report](https://github.com/pgjones/hypercorn/issues/389)).
+  `src/fastapi_assistant/server.py` corrects that until the image has Python 3.13, which
+  Hypercorn 0.19 needs.
 - Rollback: revert the change that set the port name and `HTTP_SERVER`; the service
   then runs as before, without disconnect reporting.
 

@@ -76,10 +76,13 @@ class H2Client:
         )
         return stream
 
-    def send_bytes(self, stream: int, size: int, end_stream: bool = False) -> None:
-        for sent in range(0, size, 10_000):  # a frame holds at most 16 KiB
-            last = sent + 10_000 >= size
-            self.conn.send_data(stream, b"x" * 10_000, end_stream=end_stream and last)
+    def send_bytes(
+        self, stream: int, size: int, end_stream: bool = False, frame: int = 10_000
+    ) -> None:
+        """Send ``size`` bytes in frames of ``frame`` bytes, all at once."""
+        for sent in range(0, size, frame):  # a frame holds at most 16 KiB
+            last = sent + frame >= size
+            self.conn.send_data(stream, b"x" * frame, end_stream=end_stream and last)
         self._flush()
 
     def reset(self, stream: int) -> None:
@@ -193,6 +196,30 @@ def test_h2c_a_413_goes_out_before_the_rest_of_the_body_has_come(h2_server):
         client.send_bytes(stream, 30_000, end_stream=True)
         client.pump(lambda: stream in client.ended)
         # The connection, which carries the requests of other callers too, still works.
+        other = client.post("/generate", {"question": "q", "max_new_tokens": 3})
+        client.pump(lambda: other in client.ended)
+        assert client.status[other] == 200
+    finally:
+        client.close()
+
+
+@pytest.mark.parametrize(
+    ("before", "after", "frame"),
+    [
+        pytest.param(10_000, 10_000, 10_000, id="the rest comes after the answer"),
+        pytest.param(40_000, 10_000, 500, id="many pieces wait when the answer is given"),
+    ],
+)
+def test_h2c_an_answer_before_the_body_leaves_the_connection_open(h2_server, before, after, frame):
+    # The connection carries the requests of other callers too.
+    _, port, _, _ = h2_server
+    client = H2Client(port)
+    try:
+        early = client.start_post("/health", size=before + after)
+        client.send_bytes(early, before, frame=frame)
+        client.pump(lambda: early in client.ended)
+        assert client.status[early] == 405
+        client.send_bytes(early, after, end_stream=True, frame=frame)
         other = client.post("/generate", {"question": "q", "max_new_tokens": 3})
         client.pump(lambda: other in client.ended)
         assert client.status[other] == 200

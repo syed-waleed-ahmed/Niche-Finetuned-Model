@@ -126,7 +126,7 @@ Values from `deploy/cloudrun/service.yaml` after rendering.
 | `startup-cpu-boost` | `true` | Faster cold start (model load) |
 | Execution environment | `gen2` | |
 | CPU, memory | 2 vCPU, 4 GiB | With the 1 GB Qwen GGUF, an instance with 2 GiB ran at 99% of its memory; `LLAMACPP_N_THREADS=2` |
-| `containerConcurrency` | 8 | One running generation plus `MAX_QUEUE=3` waiting, and four more places so that the app itself answers further requests (429 with `Retry-After`), `/health` and `/metrics`. Not measured on Cloud Run yet; see [DECISIONS.md](DECISIONS.md), ADR-003 |
+| `containerConcurrency` | 8 | One running generation plus `MAX_QUEUE=3` waiting, and four more places so that the app itself answers further requests (429 with `Retry-After`), `/health` and `/metrics`. While an answer is written, Cloud Run sends the instance no further request, because its CPU is busy (ADR-003) |
 | Container port | `h2c` (8080) | Cloud Run talks cleartext HTTP/2 to the container, which is how it reports a client's disconnect. The image serves it with Hypercorn (`HTTP_SERVER=hypercorn`); see [DECISIONS.md](DECISIONS.md), ADR-009 |
 | `timeoutSeconds` | 300 | Whole request, including a stream |
 | `MAX_CONCURRENCY`, `MAX_QUEUE`, `QUEUE_TIMEOUT_S` | 1, 3, 60 | Admission control (`admission.py`) |

@@ -19,7 +19,7 @@ referenced as F-nn are in [docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.m
 | [ADR-010](#adr-010-write-the-mcp-endpoint-by-hand) | Write the MCP endpoint by hand | Accepted |
 
 ADR-001 to ADR-008 were recorded on 2026-11-13, ADR-009 on 2026-11-14 and ADR-010 on
-2026-12-31. ADR-003 was updated on 2026-12-28.
+2026-12-31. ADR-003 was updated on 2026-12-28 and 2027-01-01.
 
 ---
 
@@ -156,9 +156,23 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
   generations. Scale-out then depends mostly on the CPU load, its other signal, and more
   requests can get a 429 before a second instance starts. With `maxScale` 1, as on the
   live demo, there is nothing to scale out to.
-- The effect has not been measured on Cloud Run yet. The way to do it is
-  `tests/load/k6.js` against a non-production copy: the 429s it counts (`shed_429`)
-  should match `assistant_admission_rejections_total{reason="queue_full"}`.
+
+**Update, 2027-01-01: on Cloud Run the eight places are not used while an answer is written.**
+- Measured on the live service: a request that arrives while an answer is being streamed waits
+  until the answer is finished, whatever it asks for. `/health` took 16.7 s, straight to the
+  origin as well as through the edge, and a call of a tool at `/mcp` up to 17.7 s. Without an
+  answer beside them they take about half a second. The same image in a container with two
+  CPUs answered all of them within 0.12 s beside an answer, so the service does not block.
+- It fits what Google calls
+  [adaptive concurrency tuning](https://docs.cloud.google.com/run/docs/about-instance-autoscaling):
+  for each second in which an instance uses more than 90% of its CPU, Cloud Run gives it one
+  request less at a time, and llama.cpp uses both CPUs fully. It cannot be turned off. With
+  `maxScale` 1 the next request then waits in front of the instance, for 10 s or 3.5 times the
+  usual start of an instance, whichever is longer, and after that gets a 429 from Cloud Run.
+- So on Cloud Run the queue and the quick 429 of the service matter only in the first seconds
+  of an answer. They work as described on any other host.
+- More CPU than llama.cpp uses would avoid it. Four vCPU for two threads use up the free
+  vCPU-seconds twice as fast, so it stays as it is for the demo.
 
 ---
 
@@ -382,4 +396,5 @@ their own.
 - Resources, prompts, streams of events and OAuth are not offered. A tool that needs one of
   them is a reason to look at `app.mcp()` again.
 - The tools share the instance with the model. The edge limits their calls apart from the
-  questions, and at most two run at a time.
+  questions, and at most two run at a time. On Cloud Run a call waits while an answer is
+  written (the last update of ADR-003).

@@ -1,0 +1,12 @@
+{
+  "model_version": "qwen2.5-coder-0.5b",
+  "base_model": "Qwen/Qwen2.5-Coder-0.5B-Instruct",
+  "license": "Apache-2.0",
+  "gguf": {
+    "repo_id": "Qwen/Qwen2.5-Coder-0.5B-Instruct-GGUF",
+    "filename": "qwen2.5-coder-0.5b-instruct-q4_k_m.gguf",
+    "revision": "ebb2015119c907b064c512bf053e945850b5875f",
+    "sha256": "1d9614638d18024d0fbb36575a15f1302a3adf044df10345688ec4f6e1c4ff32"
+  },
+  "finetuned": false
+}

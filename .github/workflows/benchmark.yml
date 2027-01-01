@@ -1,0 +1,121 @@
+name: Benchmark
+
+# Answers the held-out questions with other open models, so that the deployed model can be
+# compared with them (docs/BENCHMARK.md). It runs for every manifest in
+# eval/benchmark/models that has no report in eval/benchmark/reports yet, with the same
+# prompt, backend, quantization and limits as the evaluation gate (eval.yml).
+#
+# Nothing is committed from here: the reports are artifacts, and whoever adds a model
+# commits its report unchanged. The code that a model wrote runs in closed containers, in
+# a job of its own whose token can only read this public repository.
+
+on:
+  pull_request:
+    paths:
+      - eval/benchmark/models/**
+      - .github/workflows/benchmark.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  models:
+    name: Models without a report
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      models: ${{ steps.list.outputs.models }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: list
+        run: |
+          models=$(for manifest in eval/benchmark/models/*.json; do
+            name=$(basename "$manifest" .json)
+            [ -e "eval/benchmark/reports/$name.json" ] || echo "$name"
+          done | jq -Rnc '[inputs]')
+          echo "models=$models" | tee -a "$GITHUB_OUTPUT"
+
+  score:
+    name: Score ${{ matrix.model }}
+    needs: models
+    if: needs.models.outputs.models != '[]'
+    runs-on: ubuntu-24.04
+    # A 7B model needs about 20 seconds for an answer on a runner without a GPU.
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ${{ fromJSON(needs.models.outputs.models) }}
+    env:
+      MODEL: ${{ matrix.model }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      # As in eval.yml: the llama.cpp and the checked libraries of production.
+      - name: Install (llama.cpp and the checked libraries as pinned for production)
+        run: |
+          pins=()
+          for name in llama-cpp-python fastapi starlette pydantic pydantic-settings httpx uvicorn; do
+            pins+=("$(grep -oE "^$name==[0-9A-Za-z.+!]+" requirements/serve.txt)")
+          done
+          echo "Pinned: ${pins[*]}"
+          pip install -e ".[llamacpp]" "${pins[@]}" \
+            --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
+      - name: Answer the questions
+        run: |
+          set -a; eval "$(fastapi-assistant export env "eval/benchmark/models/$MODEL.json")"; set +a
+          fastapi-assistant eval --report "$MODEL.json" 2> eval.log > /dev/null || { tail -40 eval.log; exit 1; }
+          tail -3 eval.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: answers-${{ matrix.model }}
+          path: ${{ matrix.model }}.json
+
+  run-code:
+    name: Run the code of the answers
+    needs: score
+    # Also when one model failed: the others have answers.
+    if: ${{ !cancelled() && needs.score.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -e .
+      - run: docker build --quiet -t fastapi-assistant-sandbox eval/sandbox
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: answers-*
+          path: reports
+          merge-multiple: true
+      - name: Run the code in closed containers
+        run: fastapi-assistant run-code reports/*.json
+      # Each model minus the deployed one, question by question.
+      - name: Compare with the deployed model
+        run: |
+          for report in reports/*.json; do
+            fastapi-assistant gate "$report" --baseline eval/baseline.json --max-regression 1 \
+              --markdown summary.md > /dev/null 2>&1 || true
+            { echo "### $(basename "$report" .json)"; echo; sed '/^| category /,$d' summary.md; } | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: benchmark-reports
+          path: reports

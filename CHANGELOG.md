@@ -52,6 +52,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   (`code_runs`), next to the baseline's. `fastapi-assistant run-code` does it in closed
   containers, one per answer, with the library versions of production. It is no part of the
   composite score.
+- A public [FastAPI benchmark](docs/BENCHMARK.md): the held-out questions, answered by other open
+  models under the same conditions as the deployed one. The Benchmark workflow scores a model
+  whose file is added to `eval/benchmark/models/`, and `scripts/sync_scores.py` writes the table.
 - `fastapi-assistant gate` compares an existing report with a baseline.
 - The release gate compares the models question by question. It also refuses a model whose
   score, share of answers without invented APIs or share with code that runs is worse beyond

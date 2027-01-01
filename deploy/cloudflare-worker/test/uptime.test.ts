@@ -21,13 +21,13 @@ const CRON = "*/5 * * * *";
 async function check(routes: Record<string, OriginHandler> = {}, env: Partial<Env> = {}) {
   const redis = new FakeRedis();
   const logs: Record<string, unknown>[] = [];
-  const { fetch, calls } = mockFetch({
-    // The first prefix that matches answers, so the exceptions come first.
-    ...routes,
+  const healthy = {
     [ORIGIN_0]: () => json({ status: "ready" }),
     [TOOLS]: () => json({ jsonrpc: "2.0", id: 1, result: {} }),
     [SENTRY]: () => json({}, 202),
-  });
+  };
+  // The first prefix that matches answers, so the exceptions come before the rest.
+  const { fetch, calls } = mockFetch({ ...routes, ...healthy, ...routes });
   const run = (client: FakeRedis | null = redis) =>
     createScheduled({
       fetch,

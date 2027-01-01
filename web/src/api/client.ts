@@ -80,9 +80,9 @@ export class ApiError extends Error {
     this.requestId = options.requestId ?? null;
   }
 
-  /** 429 and 503 carry Retry-After: the same request can simply be repeated. */
+  /** After a 429 or 503 the same request can simply be repeated, except in a used-up month. */
   get isRetryable(): boolean {
-    return this.status === 429 || this.status === 503;
+    return (this.status === 429 || this.status === 503) && this.errorType !== "monthly_limit";
   }
 }
 

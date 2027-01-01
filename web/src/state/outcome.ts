@@ -34,6 +34,11 @@ const FAILURES: Record<string, Omit<Outcome, "tone">> = {
     text: "It cannot check keys or accept questions until the database is back. Try again in a moment.",
     steps: ["retry"],
   },
+  monthly_limit: {
+    title: "The demo has used up its computing time for this month",
+    text: "It runs inside a free allowance, which starts again with the next month. Answers that are in the cache still work, such as those to the example questions.",
+    steps: [],
+  },
   incomplete_stream: {
     title: "The connection closed before the answer was complete",
     text: "The text above is only a part of the answer.",

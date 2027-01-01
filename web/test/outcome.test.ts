@@ -42,6 +42,13 @@ describe("describeFailure", () => {
     expect(describeFailure(failure(status, type), context)).toMatchObject({ title, steps: ["retry"] });
   });
 
+  it("offers nothing when the month is used up, because trying again does not help", () => {
+    expect(describeFailure(failure(503, "monthly_limit"), context)).toMatchObject({
+      title: "The demo has used up its computing time for this month",
+      steps: [],
+    });
+  });
+
   it("offers to change a question that was rejected, which would fail again", () => {
     const outcome = describeFailure(failure(422, "invalid_request_error", "question: too long."), context);
     expect(outcome).toMatchObject({ text: "question: too long.", steps: ["edit"] });

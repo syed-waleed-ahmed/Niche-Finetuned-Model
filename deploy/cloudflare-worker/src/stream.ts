@@ -91,6 +91,15 @@ async function readCopy(
   }
 }
 
+/** Passes `source` on unbuffered. `ended` settles at its end, also when the client left. */
+export function followStream(source: ReadableStream<Uint8Array>): {
+  body: ReadableStream<Uint8Array>;
+  ended: Promise<unknown>;
+} {
+  const { readable, writable } = new IdentityTransformStream();
+  return { body: readable, ended: source.pipeTo(writable).catch(() => undefined) };
+}
+
 /**
  * Passes `source` on to the client unbuffered (`body`) and keeps a copy. `answer` settles
  * after the end of the stream: with the text if the answer is complete and within the

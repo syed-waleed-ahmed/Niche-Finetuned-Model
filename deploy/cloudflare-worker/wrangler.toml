@@ -59,6 +59,11 @@ CACHE_TTL_SECONDS = "86400"
 # returns 504 while the origin keeps generating for nobody. A dead origin still
 # fails fast: connection errors fail over at once, and the circuit breaker skips it.
 ORIGIN_TIMEOUT_MS = "150000"
+# How many seconds a month the origins may work for questions and tool calls, counted in
+# Redis (src/budget.ts). Then the backup model answers, or the client gets a 503. Cloud Run
+# gives away 90,000 s of an instance with 2 vCPU and 4 GiB, and a third stays free for what is
+# not counted. "0", or a deployment without Upstash: no limit.
+ORIGIN_SECONDS_PER_MONTH = "60000"
 # Cache namespace, used for nothing else. Change it with anything that changes the
 # answers: the model, the prompt, a generation default, the documentation index. CI
 # passes the model version plus the commit (`--var MODEL_VERSION:...`).

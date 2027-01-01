@@ -24,6 +24,7 @@ export interface Env {
   RATE_LIMIT_PER_MINUTE_MCP?: VarValue;
   CACHE_TTL_SECONDS?: VarValue;
   ORIGIN_TIMEOUT_MS?: VarValue;
+  ORIGIN_SECONDS_PER_MONTH?: VarValue;
   MODEL_VERSION?: VarValue;
   REQUIRE_API_KEY?: VarValue;
   KEY_VERIFIED_TTL_SECONDS?: VarValue;
@@ -46,6 +47,8 @@ export interface Config {
   rateLimitPerMinuteMcp: number;
   cacheTtlSeconds: number;
   originTimeoutMs: number;
+  /** How long the origins may work for questions and tool calls in a month. 0: no limit. */
+  originSecondsPerMonth: number;
   modelVersion: string;
   requireApiKey: boolean;
   keyVerifiedTtlSeconds: number;
@@ -132,6 +135,7 @@ export function loadConfig(env: Env): Config {
     ),
     cacheTtlSeconds: positiveInt(env.CACHE_TTL_SECONDS, DEFAULTS.CACHE_TTL_SECONDS),
     originTimeoutMs: positiveInt(env.ORIGIN_TIMEOUT_MS, DEFAULTS.ORIGIN_TIMEOUT_MS),
+    originSecondsPerMonth: positiveInt(env.ORIGIN_SECONDS_PER_MONTH, 0),
     modelVersion: str(env.MODEL_VERSION) || DEFAULTS.MODEL_VERSION,
     requireApiKey: bool(env.REQUIRE_API_KEY, DEFAULTS.REQUIRE_API_KEY),
     keyVerifiedTtlSeconds: positiveInt(

@@ -9,10 +9,12 @@
  *      an in-memory per-isolate counter when Upstash is absent or failing
  *   5. 429 when over the limit, cached answer when allowed
  *   6. forward with failover and a circuit breaker; cache writes in waitUntil
- *   7. no origin can be reached: another model answers, where one is configured
+ *   7. no origin can be reached, or they worked enough for this month: another model
+ *      answers, where one is configured
  */
 
 import { askBackup, readQuestion, renderAnswer, renderHealth } from "./backup";
+import { monthKey, workCommands } from "./budget";
 import {
   cacheKey,
   cacheWriteCommand,
@@ -44,7 +46,7 @@ import {
   rateLimitHeaders,
 } from "./ratelimit";
 import { classifyPath, HEALTH_PATH, isCacheableEndpoint, MCP_PATH } from "./routes";
-import { recordStream } from "./stream";
+import { followStream, recordStream } from "./stream";
 import {
   createUpstashClient,
   type FetchLike,
@@ -107,7 +109,9 @@ interface RequestLog {
   request_id: string;
   redis_error?: string;
   upstream_failures?: string[];
-  /** No origin could be reached, and the backup model was asked. */
+  /** The origins were not asked, because their time for this month is used up. */
+  over_monthly_limit?: true;
+  /** No origin answered, and the backup model was asked. */
   backup?: "answered" | "failed";
   backup_error?: string;
   error?: string;
@@ -122,9 +126,11 @@ interface Lookup {
   cached: string | null;
   /** The origin recently accepted this key. */
   keyVerified: boolean;
+  /** How long the origins worked this month; 0 when it was not asked for. */
+  workedMs: number;
 }
 
-const NO_LOOKUP: Lookup = { ok: false, count: null, cached: null, keyVerified: false };
+const NO_LOOKUP: Lookup = { ok: false, count: null, cached: null, keyVerified: false, workedMs: 0 };
 
 const defaultDeps: Deps = {
   fetch: (input, init) => fetch(input, init),
@@ -159,7 +165,7 @@ function toCount(reply: RedisReply | undefined): number | null {
   return null;
 }
 
-/** Count the request and read the cache entry and the key marker, in one pipeline. */
+/** Count the request and read the cache entry, the key marker and the work, in one pipeline. */
 async function lookUp(
   redis: RedisClient,
   identity: Identity,
@@ -167,11 +173,13 @@ async function lookUp(
   now: number,
   cacheEntry: string | null,
   checkMarker: boolean,
+  workKey: string | null,
   log: RequestLog,
 ): Promise<Lookup> {
   const commands: RedisCommand[] = rateLimitCommands(bucket, now);
   const cacheIdx = cacheEntry ? commands.push(["GET", cacheEntry]) - 1 : -1;
   const markerIdx = checkMarker ? commands.push(["GET", keyMarker(identity.id)]) - 1 : -1;
+  const workIdx = workKey ? commands.push(["GET", workKey]) - 1 : -1;
   let replies: RedisReply[];
   try {
     replies = await redis.pipeline(commands);
@@ -189,6 +197,7 @@ async function lookUp(
     count: toCount(replies[0]),
     cached: typeof cached === "string" ? cached : null,
     keyVerified: marker !== null && marker !== undefined,
+    workedMs: toCount(replies[workIdx]) ?? 0,
   };
 }
 
@@ -438,8 +447,11 @@ async function handle(
   const checkMarker = cKey !== null && config.requireApiKey && identity.type === "key";
 
   const now = deps.now();
+  const isCounted =
+    config.originSecondsPerMonth > 0 && isProtected && (isMcp || isCacheableEndpoint(method, path));
+  const workKey = isCounted ? monthKey(now) : null;
   const found = redis
-    ? await lookUp(redis, identity, bucket, now, cKey, checkMarker, log)
+    ? await lookUp(redis, identity, bucket, now, cKey, checkMarker, workKey, log)
     : NO_LOOKUP;
   // Without a count from Redis (absent, failing, or an unusable INCR reply) this isolate
   // counts, so that no request goes through unlimited.
@@ -493,8 +505,11 @@ async function handle(
       : null;
   // With a backup, nobody needs to wait for the timeout of an origin that is known to be away.
   const allAway = origins.every((_, i) => state.breaker.isOpen(i, now));
+  const overLimit = isCounted && found.workedMs >= config.originSecondsPerMonth * 1000;
+  if (overLimit) log.over_monthly_limit = true;
+  const askedAt = deps.now();
   const result =
-    backup && allAway
+    overLimit || (backup && allAway)
       ? notAsked(origins)
       : await forwardWithFailover(
           {
@@ -522,6 +537,26 @@ async function handle(
   if (result.skipped.length) log.skipped_origins = result.skipped;
 
   const upstream = result.response;
+  const write = async (commands: RedisCommand[]): Promise<void> => {
+    try {
+      await redis?.pipeline(commands);
+    } catch (err) {
+      deps.log({
+        event: "cache_write_error",
+        request_id: log.request_id,
+        error: errorMessage(err),
+      });
+    }
+  };
+  /** Adds the time since the origins were asked to that of the month, once `ended` settles. */
+  const countWork = (ended: Promise<unknown>): void => {
+    if (!workKey || !found.ok || result.attempts === 0) return;
+    ctx.waitUntil(ended.then(() => write(workCommands(workKey, deps.now() - askedAt))));
+  };
+  const isStream = isSseContentType(upstream?.headers.get("content-type") ?? null);
+  // The headers of a stream come first. Any other answer is complete when they arrive.
+  if (!isStream) countWork(Promise.resolve());
+
   if (backup && !result.clientGone && (!upstream || isOutage(upstream))) {
     const headers = { ...idHeader, ...rlHeaders, "x-cache": "BYPASS" };
     const answer = await answerFromBackup(backup, path, body, headers, now, log);
@@ -529,6 +564,14 @@ async function handle(
       await upstream?.body?.cancel();
       return answer;
     }
+  }
+  if (overLimit) {
+    return jsonError(
+      503,
+      "The computing time of this month is used up. It starts again with the next month.",
+      "monthly_limit",
+      { ...idHeader, ...rlHeaders, "x-cache": cacheStatus },
+    );
   }
   if (!upstream) {
     if (result.clientGone) log.client_gone = true;
@@ -555,20 +598,11 @@ async function handle(
 
   // Cache write-back (MISS only): answer on a complete 200, key marker on any 2xx.
   let responseBody: ReadableStream | ArrayBuffer | null = upstream.body;
+  let streamEnded: Promise<unknown> | null = null;
   if (cacheActive && redis && cKey) {
     const entry = cKey;
     const answerWrite = (text: string): RedisCommand =>
       cacheWriteCommand(entry, text, config.cacheTtlSeconds);
-    const write = (commands: RedisCommand[]): Promise<void> =>
-      redis.pipeline(commands).then(
-        () => undefined,
-        (err: unknown) =>
-          deps.log({
-            event: "cache_write_error",
-            request_id: log.request_id,
-            error: errorMessage(err),
-          }),
-      );
     const writes: RedisCommand[] = [];
     if (upstream.ok && checkMarker && !found.keyVerified) {
       writes.push(markerWriteCommand(identity.id, config.keyVerifiedTtlSeconds));
@@ -579,6 +613,7 @@ async function handle(
       if (streaming) {
         const { body: live, answer } = recordStream(upstream.body, path, maxBytes);
         responseBody = live;
+        streamEnded = answer;
         ctx.waitUntil(
           answer.then((text) => (text === null ? undefined : write([answerWrite(text)]))),
         );
@@ -589,6 +624,14 @@ async function handle(
       }
     }
     if (writes.length) ctx.waitUntil(write(writes));
+  }
+  if (isStream && workKey && upstream.body) {
+    if (!streamEnded) {
+      const { body: followed, ended } = followStream(upstream.body);
+      responseBody = followed;
+      streamEnded = ended;
+    }
+    countWork(streamEnded);
   }
 
   const headers = new Headers(upstream.headers);

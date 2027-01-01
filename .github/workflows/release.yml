@@ -345,12 +345,13 @@ jobs:
       # documentation index changes the answers as much as a new model does.
       - id: cache
         run: echo "namespace=$(jq -r .model_version model-release.json)-${GITHUB_SHA::12}" >> "$GITHUB_OUTPUT"
-      # Upload only the Worker secrets that exist: Upstash is optional, and the action
-      # fails on a listed secret with no value.
+      # Upload only the Worker secrets that exist: Upstash and Sentry are optional, and the
+      # action fails on a listed secret with no value.
       - id: edge-secrets
         env:
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
         run: |
           {
             echo "names<<EOF"
@@ -359,6 +360,7 @@ jobs:
               echo UPSTASH_REDIS_REST_URL
               echo UPSTASH_REDIS_REST_TOKEN
             fi
+            if [ -n "$SENTRY_DSN" ]; then echo SENTRY_DSN; fi
             echo EOF
           } >> "$GITHUB_OUTPUT"
       - uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
@@ -379,6 +381,7 @@ jobs:
           ORIGIN_SHARED_SECRET: ${{ secrets.ORIGIN_SHARED_SECRET }}
           UPSTASH_REDIS_REST_URL: ${{ secrets.UPSTASH_REDIS_REST_URL }}
           UPSTASH_REDIS_REST_TOKEN: ${{ secrets.UPSTASH_REDIS_REST_TOKEN }}
+          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
 
   smoke-edge:
     name: Edge smoke test (k6)

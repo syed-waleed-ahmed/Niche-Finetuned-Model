@@ -11,6 +11,8 @@
  *   6. forward with failover and a circuit breaker; cache writes in waitUntil
  *   7. no origin can be reached, or they worked enough for this month: another model
  *      answers, where one is configured
+ *
+ * A cron trigger runs the uptime check (src/uptime.ts).
  */
 
 import { askBackup, readQuestion, renderAnswer, renderHealth } from "./backup";
@@ -47,6 +49,7 @@ import {
 } from "./ratelimit";
 import { classifyPath, HEALTH_PATH, isCacheableEndpoint, MCP_PATH } from "./routes";
 import { followStream, recordStream } from "./stream";
+import { checkIn, checkInUrl, findFailures } from "./uptime";
 import {
   createUpstashClient,
   type FetchLike,
@@ -648,6 +651,36 @@ async function handle(
   });
 }
 
+/** The handler of the cron trigger. */
+export function createScheduled(overrides: Partial<Deps> = {}) {
+  const deps: Deps = { ...defaultDeps, ...overrides };
+  return async ({ cron }: { cron: string }, env: Env): Promise<void> => {
+    const config = loadConfig(env);
+    const started = deps.now();
+    const requestId = deps.randomId();
+    const failures = await findFailures(config, redisFor(config, deps), deps.fetch, requestId);
+    const ok = failures.length === 0;
+    const log: Record<string, unknown> = {
+      event: "uptime",
+      ok,
+      ...(ok ? {} : { failures }),
+      duration_ms: deps.now() - started,
+      request_id: requestId,
+    };
+    const url = checkInUrl(config.sentryDsn);
+    if (url) {
+      try {
+        await checkIn(url, ok, cron, deps.fetch);
+      } catch (err) {
+        // Sentry misses the check then, and says so.
+        log.report_error = errorMessage(err);
+      }
+    }
+    deps.log(log);
+  };
+}
+
 export default {
   fetch: createHandler(),
+  scheduled: createScheduled(),
 } satisfies ExportedHandler<Env>;

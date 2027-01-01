@@ -47,6 +47,8 @@ export class FakeRedis implements RedisClient {
         return { result: 1 };
       case "GET":
         return { result: this.store.get(key) ?? null };
+      case "PING":
+        return { result: "PONG" };
       case "SET":
         this.store.set(key, args[0] ?? "");
         if (args[1]?.toUpperCase() === "EX") this.ttl.set(key, Number(args[2]));

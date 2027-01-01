@@ -1,14 +1,15 @@
 name: Uptime
 
-# Synthetic check through the public edge every 10 minutes. A failed run emails the
-# repository owner. The interval is below Cloud Run's idle timeout, so it also keeps
-# one instance warm: with request-based billing an idle instance costs nothing, and
-# users rarely pay for a cold start (model download and load).
+# Asks the public edge for everything a user needs, up to a short answer of the model. A
+# failed run emails the repository owner. The edge itself checks every 5 minutes that the
+# services answer (deploy/cloudflare-worker/src/uptime.ts); this check comes from outside and
+# generates text, which would cost too much that often.
 # Skipped until the EDGE_URL repository variable is set.
 
 on:
   schedule:
-    - cron: "*/10 * * * *"
+    # GitHub starts scheduled runs late, and skips most of those that are minutes apart.
+    - cron: "17 */4 * * *"
   workflow_dispatch:
 
 permissions:

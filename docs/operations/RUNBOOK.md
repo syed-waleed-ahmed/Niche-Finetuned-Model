@@ -300,6 +300,7 @@ The names come from `src/fastapi_assistant/metrics.py`.
 | `assistant_answer_checks_total` | counter, `result` = `nothing_found`, `problems`, `no_code` or `failed` | In the evaluation, 55 of 245 answers with code use something that does not exist; forgotten imports come on top | Any `failed`: find the `could not be checked` log line. The answer itself is not affected. |
 | `assistant_answer_problems_total` | counter, `kind` | | A new model or FastAPI version that changes the mix |
 | `assistant_declined_questions_total` | counter | Questions outside FastAPI | A jump right after a release: real questions may be turned away. `OFF_TOPIC_BELOW=0` answers everything; `fastapi-assistant rag scope` shows which known questions are affected |
+| `assistant_mcp_tool_calls_total` | counter, `tool`, `result` = `ok`, `invalid`, `busy` or `failed` | Mostly `ok` | Any `failed`: find the `An MCP tool failed` log line. Many `busy`: more calls than the instance can take. `MCP_ENABLED=false` turns the tools off |
 | `assistant_retrieval_duration_seconds` | histogram | Only when a request sets `use_retrieval` | p95 of several seconds |
 
 **Not visible here.** Platform 429s from Cloud Run's front end never reach the

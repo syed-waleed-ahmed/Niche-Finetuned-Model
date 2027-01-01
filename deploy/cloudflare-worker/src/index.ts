@@ -2,7 +2,7 @@
  * Edge layer in front of the FastAPI inference service.
  *
  * Per request, in order:
- *   1. route check (/metrics and unknown paths -> 404 at the edge)
+ *   1. route check (/metrics and unknown paths -> 404 at the edge, /mcp is POST only)
  *   2. API key presence check on protected paths (401 without Redis/origin)
  *   3. body size cap (413), so oversized bodies never reach Redis or the origin
  *   4. ONE Upstash pipeline: rate-limit counter (+ cache entry + key marker);
@@ -41,7 +41,7 @@ import {
   rateLimitCommands,
   rateLimitHeaders,
 } from "./ratelimit";
-import { classifyPath, isCacheableEndpoint } from "./routes";
+import { classifyPath, isCacheableEndpoint, MCP_PATH } from "./routes";
 import { recordStream } from "./stream";
 import {
   createUpstashClient,
@@ -152,12 +152,13 @@ function toCount(reply: RedisReply | undefined): number | null {
 async function lookUp(
   redis: RedisClient,
   identity: Identity,
+  bucket: string,
   now: number,
   cacheEntry: string | null,
   checkMarker: boolean,
   log: RequestLog,
 ): Promise<Lookup> {
-  const commands: RedisCommand[] = rateLimitCommands(identity.id, now);
+  const commands: RedisCommand[] = rateLimitCommands(bucket, now);
   const cacheIdx = cacheEntry ? commands.push(["GET", cacheEntry]) - 1 : -1;
   const markerIdx = checkMarker ? commands.push(["GET", keyMarker(identity.id)]) - 1 : -1;
   let replies: RedisReply[];
@@ -298,6 +299,12 @@ async function handle(
   if (route === "blocked" || route === "unknown") {
     return jsonError(404, "Not Found", "not_found", idHeader);
   }
+  const isMcp = path === MCP_PATH;
+  if (isMcp && method !== "POST" && method !== "OPTIONS") {
+    // Older clients try GET for a stream of events. There is none, and that need not
+    // wake the origin.
+    return jsonError(405, "Method Not Allowed", "method_not_allowed", { ...idHeader, allow: "POST" });
+  }
 
   // 2. Identity. CORS preflights carry no credentials, so they are treated as public.
   const isProtected = route === "protected" && method !== "OPTIONS";
@@ -309,7 +316,12 @@ async function handle(
     });
   }
   const identity = apiKey ? await keyIdentity(apiKey) : ipIdentity(request.headers);
-  const limit = identity.type === "key" ? config.rateLimitPerMinute : config.rateLimitPerMinuteAnon;
+  // Agents call the tools often, and no call generates text. So they have a limit of their
+  // own, and take nothing from what the same caller may ask the model.
+  const bucket = isMcp ? `mcp:${identity.id}` : identity.id;
+  const perMinute =
+    identity.type === "key" ? config.rateLimitPerMinute : config.rateLimitPerMinuteAnon;
+  const limit = isMcp ? config.rateLimitPerMinuteMcp : perMinute;
   log.rl_identity = identity.type;
   // Enough to tell callers apart and to find the key to revoke; an IP identity is
   // left out, so the logs hold no personal data.
@@ -348,12 +360,12 @@ async function handle(
 
   const now = deps.now();
   const found = redis
-    ? await lookUp(redis, identity, now, cKey, checkMarker, log)
+    ? await lookUp(redis, identity, bucket, now, cKey, checkMarker, log)
     : NO_LOOKUP;
   // Without a count from Redis (absent, failing, or an unusable INCR reply) this isolate
   // counts, so that no request goes through unlimited.
   log.rl_scope = found.count === null ? "local" : "redis";
-  const count = found.count ?? state.limiter.hit(identity.id, now);
+  const count = found.count ?? state.limiter.hit(bucket, now);
   const rateLimit = evaluateRateLimit(count, limit, now);
   const rlHeaders = rateLimitHeaders(rateLimit);
 

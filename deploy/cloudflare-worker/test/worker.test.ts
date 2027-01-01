@@ -120,6 +120,61 @@ describe("rate limiting", () => {
   });
 });
 
+describe("the tools for coding agents", () => {
+  const CALL = { jsonrpc: "2.0", id: 1, method: "tools/list" };
+
+  it("passes the request on with its protocol headers and never caches the answer", async () => {
+    const redis = new FakeRedis();
+    const origin = mockFetch({ [ORIGIN_0]: () => json({ jsonrpc: "2.0", id: 1, result: {} }) });
+    const h = harness({ fetch: origin.fetch, redis });
+    const headers = { ...KEY, "mcp-protocol-version": "2026-07-28", "mcp-method": "tools/list" };
+
+    for (let i = 0; i < 2; i++) {
+      const res = await h.run(post("/mcp", CALL, headers));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-cache")).toBe("BYPASS");
+    }
+    expect(origin.calls).toHaveLength(2);
+    expect(origin.calls[0]?.url).toBe(`${ORIGIN_0}/mcp`);
+    expect(origin.calls[0]?.headers.get("mcp-protocol-version")).toBe("2026-07-28");
+    expect(origin.calls[0]?.headers.get("mcp-method")).toBe("tools/list");
+  });
+
+  it("needs a key wherever the rest of the API does", async () => {
+    const origin = mockFetch({ [ORIGIN_0]: () => json({}) });
+    const h = harness({ fetch: origin.fetch, redis: new FakeRedis() });
+    expect((await h.run(post("/mcp", CALL))).status).toBe(401);
+    expect(origin.calls).toHaveLength(0);
+  });
+
+  it("counts its calls apart from the questions", async () => {
+    const redis = new FakeRedis();
+    const origin = mockFetch({ [ORIGIN_0]: () => json({}) });
+    const h = harness(
+      { fetch: origin.fetch, redis },
+      baseEnv({ RATE_LIMIT_PER_MINUTE: "1", RATE_LIMIT_PER_MINUTE_MCP: "2" }),
+    );
+    expect((await h.run(post("/mcp", CALL, KEY))).headers.get("x-ratelimit-limit")).toBe("2");
+    expect((await h.run(post("/mcp", CALL, KEY))).status).toBe(200);
+    expect((await h.run(post("/mcp", CALL, KEY))).status).toBe(429);
+    // The same caller can still ask the model.
+    expect((await h.run(post("/generate", QUESTION, KEY))).status).toBe(200);
+    expect(redis.store.get(`rl:mcp:${ABC_KEY_ID}:${EPOCH_MINUTE}`)).toBe("3");
+    expect(redis.store.get(`rl:${ABC_KEY_ID}:${EPOCH_MINUTE}`)).toBe("1");
+  });
+
+  it("answers GET itself, because there is no stream of events", async () => {
+    const redis = new FakeRedis();
+    const origin = mockFetch({ [ORIGIN_0]: () => json({}) });
+    const h = harness({ fetch: origin.fetch, redis });
+    const res = await h.run(get("/mcp", KEY));
+    expect(res.status).toBe(405);
+    expect(res.headers.get("allow")).toBe("POST");
+    expect(origin.calls).toHaveLength(0);
+    expect(redis.calls).toHaveLength(0);
+  });
+});
+
 describe("shared answer cache", () => {
   it("does not serve a hit to a key without the verified marker; the origin decides", async () => {
     const redis = new FakeRedis();

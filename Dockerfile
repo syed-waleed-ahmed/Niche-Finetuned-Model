@@ -15,6 +15,7 @@ ARG PYTHON_VERSION=3.11
 
 # ---- builder: compile wheels (llama-cpp-python needs a C/C++ toolchain) -------------
 FROM python:${PYTHON_VERSION}-slim AS builder
+ARG TARGETARCH
 RUN apt-get update \
     && apt-get install -y --no-install-recommends build-essential cmake \
     && rm -rf /var/lib/apt/lists/*
@@ -26,8 +27,13 @@ ENV PIP_NO_CACHE_DIR=1 \
     FORCE_CMAKE=1
 WORKDIR /build
 COPY requirements/serve.txt ./requirements/serve.txt
-# Hash-checked download of every pinned dependency, compiled to wheels.
-RUN pip wheel --require-hashes --wheel-dir /wheels -r requirements/serve.txt
+# Hash-checked download of every pinned dependency, compiled to wheels. On arm64 llama.cpp
+# may use the dot product instructions, which double its speed (ADR-002). Ampere, Graviton2
+# and later, Apple silicon and the Raspberry Pi 5 have them; a Raspberry Pi 4 does not.
+RUN if [ "$TARGETARCH" = "arm64" ]; then \
+        CMAKE_ARGS="$CMAKE_ARGS -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod"; \
+    fi \
+    && pip wheel --require-hashes --wheel-dir /wheels -r requirements/serve.txt
 COPY pyproject.toml README.md LICENSE ./
 COPY src ./src
 RUN pip wheel --no-deps --wheel-dir /wheels .
@@ -75,10 +81,19 @@ RUN echo "Debian security updates as of ${SECURITY_UPDATES_DATE}" \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=builder /wheels /wheels
-RUN pip install --no-index --find-links /wheels /wheels/*.whl && rm -rf /wheels
+# Mounted, not copied: a layer keeps what a later one deletes.
+RUN --mount=type=bind,from=builder,source=/wheels,target=/wheels \
+    pip install --no-index --find-links /wheels /wheels/*.whl
+# Packaging tools are build-time only. Removing them drops their CVEs (pip, and the
+# wheel and jaraco.context copies vendored in setuptools) from the shipped image.
+RUN python -m pip uninstall -y pip setuptools wheel
 
-RUN useradd --create-home --uid 10001 appuser && mkdir -p /models
+# What follows writes to /models as the user that reads it later. Changing the owner
+# afterwards would store every file a second time.
+RUN useradd --create-home --uid 10001 appuser \
+    && install -d -o appuser -g appuser /models
+USER appuser
+WORKDIR /home/appuser
 
 # Optional: bake the documentation index (about 70 MB with the embedding model).
 # Retrieval stays opt-in per request (use_retrieval=true, or RAG_ENABLED=true): on
@@ -94,12 +109,6 @@ RUN if [ "$BAKE_MODEL" = "true" ]; then \
 # License of this project and notices for third-party material baked into the image
 # (llama.cpp, the FastAPI documentation index, the embedding model).
 COPY LICENSE THIRD_PARTY_NOTICES.md /usr/share/doc/fastapi-assistant/
-# Packaging tools are build-time only. Removing them drops their CVEs (pip, and the
-# wheel and jaraco.context copies vendored in setuptools) from the shipped image.
-RUN python -m pip uninstall -y pip setuptools wheel
-RUN chown -R appuser:appuser /models
-USER appuser
-WORKDIR /home/appuser
 
 EXPOSE 8080
 

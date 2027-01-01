@@ -148,8 +148,8 @@ Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVIS
 
 | Stage | Content |
 | --- | --- |
-| `builder` (`python:3.11-slim`) | `build-essential` and `cmake`; `pip wheel --require-hashes -r requirements/serve.txt`; llama.cpp compiled with `GGML_NATIVE=OFF` so one image runs on any CPU of its architecture. |
-| `runtime` (`python:3.11-slim`) | Debian security updates applied (CI and Release pass the date as `SECURITY_UPDATES_DATE`, so the build cache reuses that layer for one day at most); `libgomp1`; wheels installed offline; documentation index baked at `/models/rag_index` (`BAKE_RAG_INDEX=true`); GGUF not baked (`BAKE_MODEL=false`); pip, setuptools and wheel uninstalled; runs as uid 10001; `HEALTHCHECK` on `/health`. |
+| `builder` (`python:3.11-slim`) | `build-essential` and `cmake`; `pip wheel --require-hashes -r requirements/serve.txt`; llama.cpp compiled with `GGML_NATIVE=OFF`, so that the image does not depend on the CPU of the machine that built it: `amd64` needs AVX2, `arm64` the dot product instructions of ARMv8.2 (ADR-002). |
+| `runtime` (`python:3.11-slim`) | Debian security updates applied (CI and Release pass the date as `SECURITY_UPDATES_DATE`, so the build cache reuses that layer for one day at most); `libgomp1`; wheels installed offline from the first stage, without a copy in the image; documentation index baked at `/models/rag_index` (`BAKE_RAG_INDEX=true`); GGUF not baked (`BAKE_MODEL=false`); pip, setuptools and wheel uninstalled; runs as uid 10001; `HEALTHCHECK` on `/health`. |
 
 Defaults baked into the image name the official Qwen Q4_K_M GGUF
 (`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, the base model without a fine-tune), with its
@@ -161,8 +161,9 @@ than baked: [DECISIONS.md](DECISIONS.md), ADR-007.
 ## Edge deployment
 
 `deploy/cloudflare-worker/wrangler.toml` defines the Worker, its `[vars]` defaults
-(`RATE_LIMIT_PER_MINUTE` 20, `RATE_LIMIT_PER_MINUTE_ANON` 10, `CACHE_TTL_SECONDS`
-86,400, `ORIGIN_TIMEOUT_MS` 150,000, `REQUIRE_API_KEY` true,
+(`RATE_LIMIT_PER_MINUTE` 20, `RATE_LIMIT_PER_MINUTE_ANON` 10,
+`RATE_LIMIT_PER_MINUTE_MCP` 60, `CACHE_TTL_SECONDS` 86,400, `ORIGIN_TIMEOUT_MS` 150,000,
+`REQUIRE_API_KEY` true,
 `KEY_VERIFIED_TTL_SECONDS` 300, `MAX_REQUEST_BYTES` 65,536) and the static assets
 directory `../../web/dist`. `ORIGINS` is empty in the file on purpose; an unset value
 fails closed with 502. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set

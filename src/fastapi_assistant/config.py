@@ -177,6 +177,15 @@ class Settings(BaseSettings):
         description="Look up in the installed libraries what the code of every answer uses.",
     )
 
+    # --- Tools for coding agents -----------------------------------------
+    mcp_enabled: bool = Field(
+        default=False,
+        description=(
+            "Serve POST /mcp: the documentation search and the API check as tools of the Model "
+            "Context Protocol, with the same authentication as the rest of the API."
+        ),
+    )
+
     # --- Questions about something else ----------------------------------
     off_topic_below: float = Field(
         default=0.59,

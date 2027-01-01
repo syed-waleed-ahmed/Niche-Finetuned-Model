@@ -51,7 +51,12 @@ class Embedder(Protocol):
 
 
 class Retriever(Protocol):
-    def retrieve(self, query: str, k: int) -> list[Passage]: ...
+    fastapi_ref: str | None  # the version of the documentation, where the index says it
+
+    def retrieve(self, query: str, k: int, min_score: float | None = None) -> list[Passage]:
+        """The best passages for ``query``. None at all if the best is below ``min_score``,
+        for which ``RAG_MIN_SCORE`` is the default."""
+        ...
 
     def closeness(self, text: str) -> float:
         """The cosine similarity of the passage nearest to ``text``."""
@@ -136,6 +141,8 @@ class HybridRetriever(ABC):
     # How many passages of each ranking are merged.
     DEPTH = 50
 
+    fastapi_ref: str | None = None
+
     def __init__(self, embedder: Embedder, min_score: float) -> None:
         self._embedder = embedder
         self._min_score = min_score
@@ -145,7 +152,8 @@ class HybridRetriever(ABC):
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
         """The cosine similarity of the nearest passages, and of those in ``also``."""
 
-    def retrieve(self, query: str, k: int) -> list[Passage]:
+    def retrieve(self, query: str, k: int, min_score: float | None = None) -> list[Passage]:
+        lowest = self._min_score if min_score is None else min_score
         corpus = self._corpus
         by_words = corpus.by_words(query, self.DEPTH)
         similarity = self._similarities(self._embedder.embed_query(query), by_words)
@@ -154,7 +162,7 @@ class HybridRetriever(ABC):
         by_meaning = sorted(similarity, key=lambda key: -similarity[key])[: self.DEPTH]
         # Only the meaning tells whether the question is about FastAPI at all: "What is a good
         # response to an apology?" has a word of it.
-        if not by_meaning or similarity[by_meaning[0]] < self._min_score:
+        if not by_meaning or similarity[by_meaning[0]] < lowest:
             return []
         passages: list[Passage] = []
         code: set[str] = set()
@@ -189,6 +197,7 @@ class LocalIndexRetriever(HybridRetriever):
                 f"RAG index dim {meta.get('dim')} does not match embedder dim {embedder.dim}"
             )
         self.meta = meta
+        self.fastapi_ref = meta.get("fastapi_ref")
         self._corpus = _Corpus(dict(enumerate(chunks)))
 
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
@@ -243,15 +252,15 @@ class PgVectorRetriever(HybridRetriever):
             raise LookupError(f"The index {self._version!r} is empty")
         return float(row[0])
 
-    def retrieve(self, query: str, k: int) -> list[Passage]:
+    def retrieve(self, query: str, k: int, min_score: float | None = None) -> list[Passage]:
         self._open()
         if not self._corpus.chunks:
             self._load()
         try:
-            return super().retrieve(query, k)
+            return super().retrieve(query, k, min_score)
         except _IndexChangedError:
             self._load()
-            return super().retrieve(query, k)
+            return super().retrieve(query, k, min_score)
 
     def _similarities(self, vector: np.ndarray, also: list[int]) -> dict[int, float]:
         literal = _vector_literal(vector)

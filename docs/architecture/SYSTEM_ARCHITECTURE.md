@@ -27,7 +27,7 @@ Run and the edge Worker from there.
 
 A FastAPI-specialised small language model served as an HTTP service with a native
 API (`POST /generate`) and an OpenAI-compatible API (`/v1/chat/completions`,
-`/v1/models`, `/v1/feedback`). The model is Qwen2.5-Coder-1.5B-Instruct with a
+`/v1/models`, `/v1/feedback`), and two tools for coding agents (`POST /mcp`). The model is Qwen2.5-Coder-1.5B-Instruct with a
 LoRA fine-tune merged in, served as a quantized GGUF by llama.cpp on CPU. The deployed
 release is `v2026.11.14-72d6b37`, pinned in `model-release.json`; how a release is made
 is in [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
@@ -125,6 +125,7 @@ flowchart LR
 | `service.py` | One code path for both APIs: scope check, retrieval, token budget (`fit`, `fit_chat`), admission, generation, API check, metrics, usage accounting. |
 | `scope.py` | Declines questions that are certainly not about FastAPI, before a generation (`OFF_TOPIC_BELOW`). |
 | `answer_check.py`, `apicheck.py` | Compare the code of every answer with the installed libraries, without running it (`api_check`; `ANSWER_CHECK`). The evaluation uses `apicheck.py` too. |
+| `mcp.py` | `POST /mcp`: the documentation search and the API check as tools of the Model Context Protocol ([ADR-010](DECISIONS.md#adr-010-write-the-mcp-endpoint-by-hand); `MCP_ENABLED`). |
 | `admission.py` | Bounded concurrency plus a bounded wait queue. 429 or 503 with `Retry-After`. |
 | `engines/base.py` | `Engine` contract, load-once lifecycle, `Deadline` (timeout and cancellation), `fit` (prompt token budget). |
 | `engines/llamacpp_engine.py` | Production backend: GGUF on CPU, real tokenizer for `fit`, one generation at a time under a lock. |

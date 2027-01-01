@@ -66,6 +66,8 @@ evaluation gates.
   installed FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn, without
   running it. The response names what does not exist, similar names that do, and forgotten
   imports.
+- **Lends its tools to coding agents.** The documentation search and the code check are also
+  an [MCP server](#tools-for-coding-agents), for any agent and whatever model it runs.
 - **Fails predictably under load.** Bounded concurrency and a bounded queue answer
   overload with 429 + `Retry-After` in milliseconds instead of letting requests time
   out. A Cloudflare Worker in front limits the request rate, answers repeated requests
@@ -92,7 +94,7 @@ Each origin runs the same stateless image:
 
 ```mermaid
 flowchart LR
-    API["api.py<br/>/generate, /v1/*,<br/>probes, /metrics"] --> Svc["service.py"]
+    API["api.py<br/>/generate, /v1/*, /mcp,<br/>probes, /metrics"] --> Svc["service.py"]
     Svc --> Scope["scope<br/>(declines other topics)"]
     Scope --> RAG["retrieval<br/>(docs index)"]
     Svc --> Adm["admission<br/>(slots + queue)"]
@@ -143,6 +145,7 @@ fastapi-assistant train                # GPU recommended; see kaggle/ for free G
 | `POST` | `/v1/chat/completions` | OpenAI-compatible chat (streaming supported). |
 | `GET` | `/v1/models` | OpenAI-compatible model list. |
 | `POST` | `/v1/feedback` | Rate an answer (+1/-1) by its request id. With a database, an id that no answer has is a 404. |
+| `POST` | `/mcp` | [Tools for coding agents](#tools-for-coding-agents), with `MCP_ENABLED=true`. |
 | `GET` | `/health`, `/ready` | Liveness; readiness (503 until the model is loaded). |
 | `GET` | `/metrics` | Prometheus metrics (optionally behind `METRICS_TOKEN`). |
 
@@ -223,6 +226,34 @@ Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 | 429 with `Retry-After` | Edge rate limit, generation queue full, or the platform scaling out. |
 | 503 with `Retry-After` | Model still loading, or the queue wait timed out. |
 | 504 | The origin did not answer in time. |
+
+## Tools for coding agents
+
+`POST /mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io/)
+with two tools. Neither asks the model, so nobody waits for an answer to be written:
+
+| Tool | What it does |
+| --- | --- |
+| `search_fastapi_docs` | Searches the documentation of the FastAPI version that the service has installed, by meaning and by words. Returns passages with their examples and the address of the page. |
+| `check_fastapi_code` | Finds imports, attributes and arguments in Python code that do not exist in the installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, and imports it forgot. Names what is similar, or the right import. The code is parsed, never run. |
+
+The live demo needs no key and allows 60 calls a minute. Most agents take its address in
+their MCP configuration:
+
+```json
+{
+  "mcpServers": {
+    "fastapi-assistant": {
+      "url": "https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev/mcp"
+    }
+  }
+}
+```
+
+A server that asks for a key takes it in the header `X-API-Key`, as for the rest of the API.
+The check reports only what is certainly wrong: code without a finding can still fail. A
+server of your own offers the tools with `MCP_ENABLED=true`, and the search if it has a
+documentation index.
 
 ## Web UI
 
@@ -418,6 +449,7 @@ documents every one. The most important:
 | `ANSWER_CHECK` | `true` | Look up what the code of every answer uses (`api_check`). |
 | `OFF_TOPIC_BELOW` | `0.59` | A question further from the docs than this is declined; `0` answers everything. |
 | `RAG_ENABLED` / `RAG_BACKEND` | `false` / `local` | Retrieval over the docs (local index or pgvector). |
+| `MCP_ENABLED` | `false` | Serve the [tools for coding agents](#tools-for-coding-agents) at `/mcp` (on in the live demo). |
 | `METRICS_TOKEN`, `SENTRY_DSN`, `LOG_JSON` | unset, unset, `false` | Observability. |
 
 ## Project structure
@@ -437,6 +469,7 @@ src/fastapi_assistant/
   evaluation.py                      eval harness and release gate
   apicheck.py                        finds invented library APIs in an answer
   answer_check.py, code_blocks.py    what the reader of an answer is told about its code
+  mcp.py                             docs search and API check as tools for coding agents (MCP)
   behavior.py                        questions from other fields and with planted instructions
   sandbox.py                         runs the code of evaluated answers in closed containers
   datasets_tools.py                  dataset validation

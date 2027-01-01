@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 from functools import lru_cache
 
-from .apicheck import Finding, ProblemKind, check_code, library_versions
+from .apicheck import UNPARSABLE, Finding, ProblemKind, check_code, library_versions
 from .code_blocks import CodeBlock, python_blocks
 
 MISSING_IMPORT = "missing_import"
@@ -54,16 +54,23 @@ _lock = threading.Lock()
 def check_answer(answer: str) -> AnswerCheck | None:
     """Check the Python code in ``answer``. None if it has none."""
     blocks = python_blocks(answer)
-    if not blocks:
-        return None
+    return _check(blocks) if blocks else None
+
+
+def check_source(code: str, max_problems: int) -> AnswerCheck:
+    """Check Python code that no answer is around, and explain at most ``max_problems``."""
+    return _check([CodeBlock(code, tagged=True)], max_problems)
+
+
+def _check(blocks: Sequence[CodeBlock], max_problems: int | None = None) -> AnswerCheck:
     with _lock:
         findings = check_code([block.code for block in blocks]).findings
-        problems = [_explain(finding) for finding in findings]
+        problems = [_explain(finding) for finding in findings[:max_problems]]
         problems += _invalid_code(blocks)
         # An import that names something else than it should is reported already.
         known = {finding.name for finding in findings}
         problems += [p for name, p in _missing_imports(blocks).items() if name not in known]
-    return AnswerCheck(library_versions()["fastapi"], problems)
+    return AnswerCheck(library_versions()["fastapi"], problems[:max_problems])
 
 
 # -- what can be imported -------------------------------------------------------------
@@ -179,14 +186,14 @@ def _invalid_code(blocks: Sequence[CodeBlock]) -> list[Problem]:
     for number, block in enumerate(blocks, start=1):
         if not block.tagged:  # may be a shell command or a listing
             continue
+        where = f"Code block {number}" if len(blocks) > 1 else "The code"
         try:
             ast.parse(block.code)
         except SyntaxError as exc:
-            where = f"Code block {number}" if len(blocks) > 1 else "The code"
             line = f" (line {exc.lineno}: {exc.msg})" if exc.lineno else ""
             problems.append(Problem(INVALID_CODE, f"{where} is not valid Python{line}"))
-        except (ValueError, RecursionError):
-            continue
+        except UNPARSABLE:
+            problems.append(Problem(INVALID_CODE, f"{where} cannot be parsed"))
     return problems
 
 
@@ -206,7 +213,7 @@ def _missing_imports(blocks: Sequence[CodeBlock]) -> dict[str, Problem]:
     """What the code uses without an import, where it is clear what is meant."""
     try:
         nodes = [node for block in blocks for node in ast.walk(ast.parse(block.code))]
-    except (SyntaxError, ValueError, RecursionError):  # the rest could be in the broken block
+    except UNPARSABLE:  # the rest could be in the broken block
         return {}
     bound = set(dir(builtins))
     imported = set()

@@ -44,6 +44,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   (`ORIGIN_SECONDS_PER_MONTH`, 60,000 s on the demo, two thirds of what is free). The edge counts
   it in Redis. Once it is reached, the backup model answers callers without a key, and anybody
   else gets a 503 of the type `monthly_limit`; cached answers still work.
+- An uptime check every 5 minutes: a cron trigger of the edge asks both Cloud Run services and
+  Redis whether they answer, and reports to a cron monitor in Sentry (`SENTRY_DSN` as a secret of
+  the Worker). Sentry writes an email after two failures in a row, and when the checks stop
+  coming. The checks also keep the services warm.
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without
@@ -126,6 +130,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   evaluation workflow has the input `max-new-tokens` to try another one.
 - The usage examples in the published model cards allow 384 tokens too, instead of 256.
 - The README describes the new demo video, recorded with the web UI of 2.5.0.
+- The Uptime workflow, which asks for a short answer through the edge, runs every 4 hours. Its
+  schedule was every 10 minutes, but GitHub skips most of such runs.
 - The documents, their diagrams and the picture of the web UI show the service as it is now: the
   scope check, the API check, the stricter release gate, and the states of the audit's findings.
   Each reads as one flow; what former versions did is in this file, the audits and the model

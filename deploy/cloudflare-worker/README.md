@@ -81,6 +81,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>`
 | `ORIGIN_SHARED_SECRET` | secret | (required) | Sent as `X-Origin-Secret`; must match the origins |
 | `UPSTASH_REDIS_REST_URL` | secret | unset | Upstash REST URL; unset disables the cache and the shared rate limit (the per-isolate fallback applies) |
 | `UPSTASH_REDIS_REST_TOKEN` | secret | unset | Upstash REST token |
+| `SENTRY_DSN` | secret | unset | Gets the result of the uptime check; unset: it is only logged |
 | `RATE_LIMIT_PER_MINUTE` | var | `20` | Requests/minute per API key |
 | `RATE_LIMIT_PER_MINUTE_ANON` | var | `10` | Requests/minute per IP (anonymous and public paths) |
 | `RATE_LIMIT_PER_MINUTE_MCP` | var | `60` | Requests/minute to `/mcp` per API key, or per IP without one. Counted apart from the others: agents call the tools often, and no call generates text |
@@ -99,6 +100,18 @@ the request log records `rl_scope` as `redis` or `local`. The fallback is weaker
 the shared counter: each isolate counts separately, so the effective limit is a
 multiple of the configured one, and counts reset when an isolate is recycled. The
 same fallback applies when Upstash is not configured.
+
+## Uptime check
+
+The cron trigger in `wrangler.toml` runs `src/uptime.ts` every 5 minutes. It asks each of `ORIGINS`
+for `/ready` and `/v1/models`, each of `TOOLS_ORIGINS` for a `ping`, and Redis, all at once and
+with the secret of the edge. It writes one line to the log (`event: "uptime"`) and sends the result
+to the cron monitor `edge-uptime` in Sentry, which the first check creates: an issue is opened after
+two failures in a row, or when the checks stop coming, and closed after the next success. A free
+account on Cloudflare has 5 cron triggers, and one on Sentry has one cron monitor.
+
+The checks are not counted towards `ORIGIN_SECONDS_PER_MONTH`. To run one locally, start
+`wrangler dev` and open `http://localhost:8787/cdn-cgi/handler/scheduled`.
 
 ## Cache-safety rule
 
@@ -157,7 +170,7 @@ npm run typecheck   # tsc --noEmit, strict
 `fetch` and the Redis client are injected via `createHandler()` in `src/index.ts`, so
 the tests use an in-memory Redis and mocked origins. Source layout: `index.ts`,
 `config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `budget.ts`, `cache.ts`,
-`stream.ts`, `upstash.ts`, `proxy.ts`, `backup.ts`, `http.ts`.
+`stream.ts`, `upstash.ts`, `proxy.ts`, `backup.ts`, `uptime.ts`, `http.ts`.
 
 The npm scripts call `node ./node_modules/...` directly: Windows `.cmd` shims break
 when the checkout path contains `&`. If `npx` fails for that reason, use
@@ -169,7 +182,7 @@ when the checkout path contains `&`. If `npx` fails for that reason, use
 (`.github/workflows/release.yml`, job `deploy-edge`) builds `web/`, runs
 `wrangler deploy` with `ORIGINS` from the `EDGE_ORIGINS` repository variable,
 `TOOLS_ORIGINS` from the Cloud Run deployment and `MODEL_VERSION` from `model-release.json` and the commit, uploads `ORIGIN_SHARED_SECRET` (and the
-Upstash secrets when they are set), then runs a k6 smoke test through the edge
+Upstash secrets and `SENTRY_DSN` when they are set), then runs a k6 smoke test through the edge
 (`smoke-edge`). It needs the `CLOUDFLARE_API_TOKEN` secret and the
 `CLOUDFLARE_ACCOUNT_ID` variable.
 
@@ -189,6 +202,7 @@ The next Release replaces a manual deploy.
    npx wrangler secret put ORIGIN_SHARED_SECRET
    npx wrangler secret put UPSTASH_REDIS_REST_URL
    npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
+   npx wrangler secret put SENTRY_DSN
    ```
 
 3. Build the web UI (`npm ci && npm run build` in `web/`), then deploy and smoke-test:

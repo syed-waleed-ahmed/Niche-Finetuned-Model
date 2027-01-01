@@ -419,7 +419,7 @@ the file had before; models trained on the rows of today were not released
 | Per-user keys, usage, feedback, pgvector | Neon Postgres | Live for keys, usage and feedback (optional: a static key works without it) |
 | Training | Kaggle GPU notebooks | Configured |
 | Weights | Hugging Face Hub (immutable tags) | Pinned in `model-release.json` |
-| Observability | Grafana Cloud (metrics, dashboard, alerts), Sentry (errors) | Live (both optional: Prometheus metrics and JSON logs are built in) |
+| Observability | Grafana Cloud (metrics, dashboard, alerts), Sentry (errors, uptime) | Live (both optional: Prometheus metrics and JSON logs are built in) |
 | CI/CD | GitHub Actions + GHCR: tests, Postgres integration, image build and smoke test, Trivy, CodeQL, gitleaks, pip-audit, eval gate, multi-arch release, deploys | Live |
 
 ### Capacity

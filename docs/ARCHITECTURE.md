@@ -251,8 +251,9 @@ replication. In order of cost:
 - Logs: one JSON line per request with request id, status, and duration; the Worker
   logs cache status, origin, attempts, and rate-limit identity type (never keys).
 - Errors: Sentry (optional), with release `fastapi-assistant@<version>+<model>`.
-- Uptime: a synthetic probe through the edge (`uptime.yml`), scheduled every 10 minutes;
-  GitHub skips most scheduled runs, so a few a day arrive.
+- Uptime: a cron trigger of the Worker asks the services and Redis every 5 minutes and reports
+  to a cron monitor in Sentry (`src/uptime.ts`). Every 4 hours a GitHub workflow asks for a short
+  answer through the edge (`uptime.yml`).
 
 ## Security
 

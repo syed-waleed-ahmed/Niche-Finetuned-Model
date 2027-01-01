@@ -4,6 +4,7 @@
 #   npx wrangler secret put ORIGIN_SHARED_SECRET       # same value as the origin's ORIGIN_SHARED_SECRET
 #   npx wrangler secret put UPSTASH_REDIS_REST_URL     # https://<db>.upstash.io
 #   npx wrangler secret put UPSTASH_REDIS_REST_TOKEN   # Upstash REST token (read/write)
+#   npx wrangler secret put SENTRY_DSN                 # optional: gets the result of the uptime check
 # Without the two Upstash secrets the Worker still proxies: the shared answer cache
 # is off, and rate limiting falls back to per-isolate in-memory counters. For
 # `wrangler dev`, put the same names in a local `.dev.vars` file (git-ignored).
@@ -18,6 +19,11 @@ workers_dev = true
 
 [observability]
 enabled = true
+
+# The uptime check (src/uptime.ts). Its interval is below the 15 minutes after which Cloud Run
+# stops an idle instance, so it also keeps the services warm.
+[triggers]
+crons = ["*/5 * * * *"]
 
 # The web UI (../../web) is served as static assets from the same hostname as the
 # API. A request that matches a built file (/, /assets/*, /favicon.svg) is answered by

@@ -23,7 +23,7 @@ Worker from there. The evidence in the table refers to the
 | Upstash Redis (shared rate limit and cache) | Live (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | Implementation status |
 | Neon Postgres (per-user keys, usage, feedback) | Live (database `fastapi_assistant`, free plan) | Implementation status |
 | Grafana Cloud | Live: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
-| Sentry | Live: both services report their errors | `SENTRY_DSN` secret; `_init_sentry` in `api.py` |
+| Sentry | Live: both services report their errors, and the edge its uptime check | `SENTRY_DSN` secret; `_init_sentry` in `api.py`; `deploy/cloudflare-worker/src/uptime.ts` |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
 | Backup model on Workers AI | Deployed with the Worker | `BACKUP_MODEL` in `deploy/cloudflare-worker/wrangler.toml`; [ADR-011](DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away) |
@@ -217,7 +217,7 @@ the Worker. The Worker's failover and circuit breaker are unit-tested
 | `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `keyword_search.py`, `docs_corpus.py`), `config.py`, evaluation, `eval/sandbox`, `requirements/serve.txt` or the workflow itself; manual; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
 | `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
 | `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
-| `uptime.yml` | Scheduled every 10 minutes, if `EDGE_URL` is set; GitHub skips most of these runs, so a few a day arrive | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |
+| `uptime.yml` | Every 4 hours, if `EDGE_URL` is set | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |
 
 ## Rollout and rollback of service code
 

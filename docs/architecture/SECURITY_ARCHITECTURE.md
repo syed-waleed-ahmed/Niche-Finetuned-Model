@@ -147,7 +147,8 @@ ready"). Load errors are logged server-side and never returned (`api.py` `ready`
 | `API_KEY` | `scripts/setup_secrets.sh` (32 random bytes) | GitHub secret, Secret Manager | Origin |
 | `METRICS_TOKEN` | `scripts/setup_secrets.sh` (24 random bytes) | GitHub secret, Secret Manager, a private local file | Origin, metrics scraper |
 | Upstash URL and token | Upstash console (optional) | Worker secrets, GitHub secrets | Edge |
-| `DATABASE_URL`, `SENTRY_DSN` | Neon, Sentry (optional) | GitHub secrets, Secret Manager (`disabled` placeholder when absent) | Origin |
+| `DATABASE_URL` | Neon (optional) | GitHub secret, Secret Manager (`disabled` placeholder when absent) | Origin |
+| `SENTRY_DSN` | Sentry (optional) | GitHub secret, Secret Manager (`disabled` placeholder when absent), Worker secret | Origin; edge, for the result of the uptime check |
 | `HF_TOKEN` | Hugging Face | GitHub secret; optionally a Kaggle kernel secret | Training pipeline only |
 
 No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the

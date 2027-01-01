@@ -32,7 +32,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   `check_fastapi_code` finds names, arguments and attributes in Python code that do not exist.
   Neither uses the model. `MCP_ENABLED=true` turns them on, as on the live demo; the edge
   counts their calls apart from the questions (`RATE_LIMIT_PER_MINUTE_MCP`, 60), and
-  `assistant_mcp_tool_calls_total` counts them by result.
+  `assistant_mcp_tool_calls_total` counts them by result. `ENGINE_BACKEND=none` serves them
+  without a model. Release deploys such a service on Cloud Run (`deploy/cloudrun/tools.yaml`),
+  where a call would otherwise wait for an answer that is being written, and the edge sends
+  `/mcp` there (`TOOLS_ORIGINS`).
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without

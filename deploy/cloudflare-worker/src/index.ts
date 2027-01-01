@@ -81,6 +81,8 @@ const LOG_KEY_ID_LENGTH = 12;
 interface IsolateState {
   limiter: LocalRateLimiter;
   breaker: CircuitBreaker;
+  /** For /mcp, whose list of origins is another one. */
+  toolsBreaker: CircuitBreaker;
 }
 
 interface RequestLog {
@@ -130,6 +132,10 @@ const decoder = new TextDecoder();
 
 /** Retry hint for platform-generated 429/5xx that carry none (a new instance warming). */
 const PLATFORM_RETRY_AFTER_SECONDS = 10;
+
+function newBreaker(): CircuitBreaker {
+  return new CircuitBreaker(DEFAULTS.BREAKER_FAILURES, DEFAULTS.BREAKER_COOLDOWN_MS);
+}
 
 function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -244,8 +250,8 @@ export function createHandler(overrides: Partial<Deps> = {}) {
   const deps: Deps = { ...defaultDeps, ...overrides };
   const state: IsolateState = {
     limiter: deps.localLimiter ?? new LocalRateLimiter(),
-    breaker:
-      deps.breaker ?? new CircuitBreaker(DEFAULTS.BREAKER_FAILURES, DEFAULTS.BREAKER_COOLDOWN_MS),
+    breaker: deps.breaker ?? newBreaker(),
+    toolsBreaker: newBreaker(),
   };
   return async (request: Request, env: Env, ctx: WaitUntilContext): Promise<Response> => {
     const started = deps.now();
@@ -398,7 +404,11 @@ async function handle(
     });
   }
 
-  // 6. Forward with failover.
+  // 6. Forward with failover. The tools have a service of their own, because the one with the
+  // model lets every request wait while it writes an answer. It has the tools too, in case
+  // the other one fails.
+  const tools = isMcp ? config.toolsOrigins : [];
+  const origins = [...tools, ...config.origins];
   const result = await forwardWithFailover(
     {
       method: request.method,
@@ -411,10 +421,10 @@ async function handle(
       body,
     },
     {
-      origins: config.origins,
+      origins,
       timeoutMs: config.originTimeoutMs,
       fetch: deps.fetch,
-      breaker: state.breaker,
+      breaker: tools.length > 0 ? state.toolsBreaker : state.breaker,
       now: deps.now,
       clientSignal: request.signal,
     },
@@ -427,13 +437,14 @@ async function handle(
   const upstream = result.response;
   if (!upstream) {
     if (result.clientGone) log.client_gone = true;
-    return noUpstream(result, config.origins.length > 0, {
+    return noUpstream(result, origins.length > 0, {
       ...idHeader,
       ...rlHeaders,
       "x-cache": cacheStatus,
     });
   }
-  const servedBy = `origin-${result.originIndex}`;
+  const index = result.originIndex ?? 0;
+  const servedBy = index < tools.length ? `tools-${index}` : `origin-${index - tools.length}`;
   if (
     RETRYABLE_STATUSES.has(upstream.status) &&
     !isJsonContentType(upstream.headers.get("content-type"))

@@ -117,8 +117,10 @@ switch is reversible.
 **Stop all origin traffic and spend.**
 
 ```bash
-gcloud run services remove-iam-policy-binding fastapi-assistant --region us-central1 \
-  --member allUsers --role roles/run.invoker
+for service in fastapi-assistant fastapi-assistant-tools; do
+  gcloud run services remove-iam-policy-binding "$service" --region us-central1 \
+    --member allUsers --role roles/run.invoker
+done
 gh workflow disable release.yml     # so a merge does not re-add the binding
 ```
 
@@ -128,8 +130,10 @@ gh workflow disable release.yml     # so a merge does not re-add the binding
 - Undo:
 
   ```bash
-  gcloud run services add-iam-policy-binding fastapi-assistant --region us-central1 \
-    --member allUsers --role roles/run.invoker
+  for service in fastapi-assistant fastapi-assistant-tools; do
+    gcloud run services add-iam-policy-binding "$service" --region us-central1 \
+      --member allUsers --role roles/run.invoker
+  done
   gh workflow enable release.yml
   ```
 

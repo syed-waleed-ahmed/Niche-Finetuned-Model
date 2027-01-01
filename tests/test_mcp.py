@@ -378,3 +378,33 @@ def test_the_official_client_uses_both_tools(make_app, mode, version):
     assert found.structured_content["results"][0]["url"] == PASSAGE.url
     assert checked.structured_content["problems"][0]["kind"] == "unknown_name"
     assert refused.is_error
+
+
+# -- a service without a model -----------------------------------------------------------
+@pytest.fixture
+def tools_app(make_settings):
+    def make(retriever):
+        settings = make_settings(engine_backend="none", mcp_enabled=True, warmup_on_startup=True)
+        return create_app(settings=settings, retriever=retriever)
+
+    return make
+
+
+def test_a_service_without_a_model_offers_only_the_tools(tools_app, retriever):
+    with TestClient(tools_app(retriever)) as client:
+        ready = client.get("/ready")
+        assert ready.status_code == 200
+        assert (ready.json()["backend"], ready.json()["model_loaded"]) == ("none", False)
+        assert call(client, "search_fastapi_docs", query="paths")["isError"] is False
+        assert call(client, "check_fastapi_code", code="import fastapi")["isError"] is False
+        for path in ("/generate", "/v1/chat/completions", "/v1/feedback"):
+            assert client.post(path, json={"question": "hi"}).status_code == 404
+        assert client.get("/v1/models").status_code == 404
+
+
+def test_it_is_not_ready_without_the_documentation(tools_app):
+    with TestClient(tools_app(None)) as client:
+        assert client.get("/health").status_code == 200
+        response = client.get("/ready")
+        assert response.status_code == 503
+        assert "documentation index" in response.text

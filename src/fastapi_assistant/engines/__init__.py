@@ -25,6 +25,18 @@ __all__ = [
 ]
 
 
+class NoEngine(BaseEngine):
+    """In a service that has no model. Nothing that would ask it has a route there."""
+
+    backend = "none"
+
+    def __init__(self) -> None:
+        super().__init__("none")
+
+    def start_background_load(self) -> None:
+        """There is nothing to load."""
+
+
 def create_engine(settings: Settings) -> Engine:
     """Build the engine selected by ``ENGINE_BACKEND``.
 
@@ -39,6 +51,8 @@ def create_engine(settings: Settings) -> Engine:
         from .remote_engine import RemoteEngine
 
         return RemoteEngine(settings)
+    if settings.engine_backend == "none":
+        return NoEngine()
     from .transformers_engine import TransformersEngine
 
     return TransformersEngine(settings)

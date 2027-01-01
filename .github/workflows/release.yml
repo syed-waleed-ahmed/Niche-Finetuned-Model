@@ -2,7 +2,8 @@ name: Release
 
 # On every push to main: build a multi-arch image (native amd64 and arm64 runners),
 # publish it to GHCR, scan it, then deploy whatever is configured:
-#   * Cloud Run      when the GCP_* repository variables exist
+#   * Cloud Run      when the GCP_* repository variables exist: the service with the model,
+#                    and one without it for the tools at /mcp
 #   * the Worker     when CLOUDFLARE_ACCOUNT_ID exists
 #   * an edge smoke  when EDGE_URL exists, and the example answers for its cache
 # Each deploy step is skipped (not failed) until its platform is set up, so the
@@ -204,7 +205,7 @@ jobs:
       REGION: ${{ vars.GCP_REGION || 'us-central1' }}
       MAX_INSTANCES: ${{ vars.CLOUD_RUN_MAX_INSTANCES || '2' }}
     outputs:
-      url: ${{ steps.deploy.outputs.url }}
+      tools_url: ${{ steps.deploy-tools.outputs.url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -278,7 +279,7 @@ jobs:
           fastapi-assistant export env model-release.json >> "$GITHUB_ENV"
           set -a; eval "$(fastapi-assistant export env model-release.json)"; set +a
           echo "MODEL_VERSION_LABEL=$(echo "$MODEL_VERSION" | tr 'A-Z.' 'a-z-' | tr -cd 'a-z0-9_-' | cut -c1-63)" >> "$GITHUB_ENV"
-      - name: Fill template
+      - name: Fill the templates
         run: |
           export LLAMACPP_CHAT_FORMAT="${LLAMACPP_CHAT_FORMAT:-}"
           export GGUF_SHA256="${GGUF_SHA256:-}"
@@ -290,21 +291,31 @@ jobs:
           export PUBLIC_DEMO="${{ vars.PUBLIC_DEMO == 'true' && 'true' || 'false' }}"
           envsubst '${IMAGE} ${PROJECT_ID} ${REGION} ${MAX_INSTANCES} ${MODEL_VERSION} ${MODEL_VERSION_LABEL} ${BASE_MODEL_NAME} ${GGUF_REPO_ID} ${GGUF_FILENAME} ${GGUF_REVISION} ${GGUF_SHA256} ${GGUF_MIRROR_URL} ${FINETUNED_WEIGHTS} ${LLAMACPP_CHAT_FORMAT} ${PUBLIC_DEMO}' \
             < deploy/cloudrun/service.yaml > service.rendered.yaml
-          cat service.rendered.yaml
+          envsubst '${IMAGE} ${PROJECT_ID} ${REGION} ${MODEL_VERSION} ${PUBLIC_DEMO}' \
+            < deploy/cloudrun/tools.yaml > tools.rendered.yaml
+          cat service.rendered.yaml tools.rendered.yaml
       - id: deploy
         uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
         with:
           metadata: service.rendered.yaml
           region: ${{ env.REGION }}
+      - id: deploy-tools
+        uses: google-github-actions/deploy-cloudrun@2028e2d7d30a78c6910e0632e48dd561b064884d # v3.0.1
+        with:
+          metadata: tools.rendered.yaml
+          region: ${{ env.REGION }}
       - name: Allow public invocation (the origin secret still blocks direct use)
         run: |
-          gcloud run services add-iam-policy-binding fastapi-assistant --region "$REGION" \
-            --member allUsers --role roles/run.invoker --quiet >/dev/null
-      - name: Smoke test the origin
+          for service in fastapi-assistant fastapi-assistant-tools; do
+            gcloud run services add-iam-policy-binding "$service" --region "$REGION" \
+              --member allUsers --role roles/run.invoker --quiet >/dev/null
+          done
+      - name: Smoke test the origins
         run: |
-          url="${{ steps.deploy.outputs.url }}"
-          curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$url/health"
-          curl -fsS --retry 30 --retry-delay 10 --retry-all-errors "$url/ready"
+          for url in "${{ steps.deploy.outputs.url }}" "${{ steps.deploy-tools.outputs.url }}"; do
+            curl -fsS --retry 10 --retry-delay 10 --retry-all-errors "$url/health"
+            curl -fsS --retry 30 --retry-delay 10 --retry-all-errors "$url/ready"
+          done
 
   deploy-edge:
     name: Deploy Cloudflare Worker
@@ -361,6 +372,7 @@ jobs:
             deploy
             --var MODEL_VERSION:${{ steps.cache.outputs.namespace }}
             --var ORIGINS:${{ vars.EDGE_ORIGINS }}
+            --var TOOLS_ORIGINS:${{ needs.deploy-cloudrun.outputs.tools_url }}
             --var REQUIRE_API_KEY:${{ vars.PUBLIC_DEMO == 'true' && 'false' || 'true' }}
           secrets: ${{ steps.edge-secrets.outputs.names }}
         env:

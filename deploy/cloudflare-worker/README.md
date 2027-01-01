@@ -46,8 +46,8 @@ Identity is the first 32 hex chars of SHA-256(API key), or `ip:<CF-Connecting-IP
 the raw key is never logged or stored. Public paths (`/health`, `/ready`, `/docs`,
 `/redoc`, `/openapi.json`) and preflights are always limited per IP with the anon limit.
 
-Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (or
-`edge-cache`), `X-Request-ID` (client value kept if log-safe, else generated),
+Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>`
+(`tools-<i>` for a service in `TOOLS_ORIGINS`, or `edge-cache`), `X-Request-ID` (client value kept if log-safe, else generated),
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (Unix seconds).
 
 ## Configuration
@@ -55,6 +55,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 | Name | Kind | Default | Meaning |
 |---|---|---|---|
 | `ORIGINS` | var | (required) | Comma-separated origin base URLs, primary first |
+| `TOOLS_ORIGINS` | var | empty | The same for `/mcp`, asked before `ORIGINS`: a service without the model, where a call does not wait for an answer. Release sets the URL of `deploy/cloudrun/tools.yaml` |
 | `ORIGIN_SHARED_SECRET` | secret | (required) | Sent as `X-Origin-Secret`; must match the origins |
 | `UPSTASH_REDIS_REST_URL` | secret | unset | Upstash REST URL; unset disables the cache and the shared rate limit (the per-isolate fallback applies) |
 | `UPSTASH_REDIS_REST_TOKEN` | secret | unset | Upstash REST token |
@@ -141,8 +142,8 @@ when the checkout path contains `&`. If `npx` fails for that reason, use
 
 **In this repository, CI deploys the Worker on every release.** The Release workflow
 (`.github/workflows/release.yml`, job `deploy-edge`) builds `web/`, runs
-`wrangler deploy` with `ORIGINS` from the `EDGE_ORIGINS` repository variable and
-`MODEL_VERSION` from `model-release.json` and the commit, uploads `ORIGIN_SHARED_SECRET` (and the
+`wrangler deploy` with `ORIGINS` from the `EDGE_ORIGINS` repository variable,
+`TOOLS_ORIGINS` from the Cloud Run deployment and `MODEL_VERSION` from `model-release.json` and the commit, uploads `ORIGIN_SHARED_SECRET` (and the
 Upstash secrets when they are set), then runs a k6 smoke test through the edge
 (`smoke-edge`). It needs the `CLOUDFLARE_API_TOKEN` secret and the
 `CLOUDFLARE_ACCOUNT_ID` variable.

@@ -206,7 +206,7 @@ marked "edge" are enforced by the Worker.
 | D5 | Exhausting the Workers Free plan daily request limit | Cloudflare's platform protections. Edge 404s and 401s are cheap but still count. | **Medium.** Past the limit, the whole edge (API and probes) fails until the daily reset. |
 | D6 | Hugging Face unavailable at cold start | New instances use the copy in the GitHub release first; running instances keep serving | **Medium** (F-06 residual: weights are downloaded, not baked, to stay in free storage) |
 | D7 | Denial of wallet | `maxScale` hard cap; budget alerts; request-based billing | **Medium.** The worst case is about 29 times the free vCPU allowance per month at the live `maxScale` of 1, and about 58 times at the default of 2 ([../operations/COST_MANAGEMENT.md](../operations/COST_MANAGEMENT.md)). Alerts notify a person; nothing stops spending automatically. |
-| D8 | Calls of the tools at `/mcp` taking the processor from a generation | 60 calls a minute per key or IP; two run at a time; at most 20,000 characters of code and 20 explained problems, which bounds the slowest check (long code with thousands of invented names) | **Low.** A caller at the limit can slow a generation that runs beside it. The code is parsed with `ast` and never run. |
+| D8 | Calls of the tools at `/mcp` taking the processor from a generation | 60 calls a minute per key or IP; two run at a time; at most 20,000 characters of code and 20 explained problems, which bounds the slowest check (long code with thousands of invented names) | **Low.** On Cloud Run the tools have a service of their own, so no generation runs beside them. Elsewhere a caller at the limit can slow one. The code is parsed with `ast` and never run. |
 
 ### Elevation of privilege
 

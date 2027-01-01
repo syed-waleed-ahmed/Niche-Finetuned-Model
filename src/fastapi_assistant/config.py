@@ -18,7 +18,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 # Repository root: src/fastapi_assistant/config.py -> parents[2] == project root.
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-EngineBackend = Literal["transformers", "llamacpp", "remote"]
+EngineBackend = Literal["transformers", "llamacpp", "remote", "none"]
 RagBackend = Literal["local", "pgvector"]
 HttpServer = Literal["uvicorn", "hypercorn"]
 
@@ -53,7 +53,8 @@ class Settings(BaseSettings):
         description=(
             "transformers: base model + LoRA adapter via torch/peft (dev, GPU). "
             "llamacpp: quantized GGUF on CPU (production default). "
-            "remote: an OpenAI-compatible server such as vLLM, TGI, or llama.cpp server."
+            "remote: an OpenAI-compatible server such as vLLM, TGI, or llama.cpp server. "
+            "none: no model, for a service that offers only the tools of MCP_ENABLED."
         ),
     )
     finetuned_weights: bool = Field(

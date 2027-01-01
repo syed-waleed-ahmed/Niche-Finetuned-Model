@@ -237,10 +237,11 @@ with two tools. Neither asks the model:
 | `search_fastapi_docs` | Searches the documentation of the FastAPI version that the service has installed, by meaning and by words. Returns passages with their examples and the address of the page. |
 | `check_fastapi_code` | Finds imports, attributes and arguments in Python code that do not exist in the installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, and imports it forgot. Names what is similar, or the right import. The code is parsed, never run. |
 
-The live demo needs no key and allows 60 calls a minute. A call takes about half a second, but
-while the demo writes an answer for someone, it waits until that one is finished
+The live demo needs no key and allows 60 calls a minute. The tools run there in a service of
+their own, without the model, so a call does not wait for an answer that the demo is writing
 ([why](docs/architecture/DECISIONS.md#adr-003-cloud-run-with-request-based-billing-and-a-maxscale-cap-as-the-primary-origin)).
-Most agents take the address in their MCP configuration:
+The first call after a pause takes longer, because that service has to start. Most agents take
+the address in their MCP configuration:
 
 ```json
 {
@@ -255,7 +256,7 @@ Most agents take the address in their MCP configuration:
 A server that asks for a key takes it in the header `X-API-Key`, as for the rest of the API.
 The check reports only what is certainly wrong: code without a finding can still fail. A
 server of your own offers the tools with `MCP_ENABLED=true`, and the search if it has a
-documentation index.
+documentation index. `ENGINE_BACKEND=none` runs them alone, without a model.
 
 ## Web UI
 
@@ -441,7 +442,7 @@ documents every one. The most important:
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `ENGINE_BACKEND` | `transformers` | `llamacpp` (production), `transformers`, or `remote`. |
+| `ENGINE_BACKEND` | `transformers` | `llamacpp` (production), `transformers`, `remote`, or `none` for a service that has only the tools of `MCP_ENABLED`. |
 | `GGUF_REPO_ID` / `GGUF_FILENAME` / `GGUF_REVISION` | - | Weights for llama.cpp (set from `model-release.json`). |
 | `GGUF_SHA256` | unset | Expected checksum of the GGUF; the load fails closed on a mismatch. |
 | `GGUF_MIRROR_URL` | unset | A copy of the GGUF, tried before the Hub; Release sets it to a GitHub release asset. |

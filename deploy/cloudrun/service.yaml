@@ -31,8 +31,8 @@ spec:
       # inside the app (MAX_QUEUE=3). Beyond that the app answers 429 and the edge fails
       # over. The four places on top let the app do that itself, at once and with
       # Retry-After, and leave room for /health and /metrics. At 4, Cloud Run's front end
-      # held the next request for about 10 s and refused it in plain text. The effect of 8
-      # has not been measured on Cloud Run yet (DECISIONS.md, ADR-003).
+      # held the next request for about 10 s and refused it in plain text. While an answer is
+      # written, Cloud Run lowers the number itself (DECISIONS.md, ADR-003).
       containerConcurrency: 8
       timeoutSeconds: 300
       serviceAccountName: fastapi-assistant-run@${PROJECT_ID}.iam.gserviceaccount.com
@@ -78,6 +78,7 @@ spec:
             # prompt with documentation in it. More could only end in a timeout.
             - { name: MAX_NEW_TOKENS_LIMIT, value: "384" }
             - { name: RAG_ENABLED, value: "false" }  # opt-in per request; see eval/
+            # The edge asks the service without a model first (tools.yaml).
             - { name: MCP_ENABLED, value: "true" }
             - { name: SENTRY_ENVIRONMENT, value: "cloud-run" }
             # "true" only when the repository variable PUBLIC_DEMO is true (release.yml).

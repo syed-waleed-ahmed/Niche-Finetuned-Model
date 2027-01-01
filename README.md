@@ -414,7 +414,8 @@ the file had before; models trained on the rows of today were not released
 | Edge: auth, rate limit, failover, web UI | Cloudflare Workers | Live, deployed by CI |
 | Shared rate limits and answer cache | Upstash Redis | Live (optional: per-isolate limits apply without it) |
 | Primary origin | Google Cloud Run (scale to zero, `maxScale` cost cap) | Live, deployed by CI |
-| Backup origins | Oracle Cloud Always Free ARM VM (Cloudflare Tunnel), Hugging Face Space | Configuration provided, not deployed |
+| Backup model while the origin cannot be reached | Cloudflare Workers AI (Qwen2.5-Coder-32B), for callers without a key | Live, deployed by CI |
+| Backup origins | Oracle Cloud Always Free ARM VM (Cloudflare Tunnel), Hugging Face Space (needs a paid plan) | Configuration provided, not deployed |
 | Per-user keys, usage, feedback, pgvector | Neon Postgres | Live for keys, usage and feedback (optional: a static key works without it) |
 | Training | Kaggle GPU notebooks | Configured |
 | Weights | Hugging Face Hub (immutable tags) | Pinned in `model-release.json` |

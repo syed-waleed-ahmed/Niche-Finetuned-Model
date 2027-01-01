@@ -15,6 +15,7 @@ Allowances as published in November 2026; check each provider before relying on 
 | Weights registry | Hugging Face Hub | free public repos | adapter (about 74 MB) + GGUF (about 1 GB) per release |
 | Primary origin | Google Cloud Run | 180k vCPU-s, 360k GiB-s, 2M requests per month (request-based billing) | CPU time per uncached answer (no monthly answer count is claimed without a load test; see audit/PERFORMANCE_BASELINE.md) |
 | Image storage | Artifact Registry | 0.5 GB | one amd64 image (cleanup policy keeps two) |
+| Backup model | Cloudflare Workers AI | 10,000 neurons a day, about 150 answers | only while no origin can be reached |
 | Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total | one VM |
 | Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | 1 to 2 ms CPU for a cached answer or one that is only passed on; storing a streamed answer adds one read of it at its end |
 | Cache and rate limits | Upstash Redis | about 500k commands/month | 0 to 6 commands per request |
@@ -173,7 +174,8 @@ close the demo, set `PUBLIC_DEMO=false` and run Release again.
 
 Oracle may reclaim Always Free instances that stay nearly idle for a week, and A1
 capacity is often unavailable in popular regions; treat this origin as best effort.
-An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
+An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`), which needs a
+paid Hugging Face plan.
 
 ## Observability
 

@@ -34,8 +34,8 @@ is in [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
 
 ## Context diagram
 
-Dashed nodes and links are not in normal use: the backup origins are optional and not
-deployed, and the Hub is asked for the weights only if their copy in the GitHub release
+Dashed nodes and links are not in normal use: the backup model answers only while the origin
+cannot be reached, the backup origins are optional and not deployed, and the Hub is asked for the weights only if their copy in the GitHub release
 cannot be used. Everything else is live or in use, according to the
 [implementation status](../IMPLEMENTATION_STATUS.md).
 
@@ -47,6 +47,7 @@ flowchart LR
     subgraph CF["Cloudflare"]
         Assets["Static assets<br/>web UI build, web/dist"]
         Worker["Edge Worker<br/>deploy/cloudflare-worker"]
+        AI["Workers AI<br/>backup model"]
     end
 
     Redis[("Upstash Redis<br/>optional, live")]
@@ -74,6 +75,7 @@ flowchart LR
     Worker -->|"X-Origin-Secret"| Run
     Worker -->|"/mcp"| Tools
     Worker -.->|"failover"| Backup
+    Worker -.->|"no origin answers"| AI
     Run --> Engine
     Run -->|"keys, usage, feedback"| PG
     Run -->|"download GGUF, verify SHA-256"| Mirror

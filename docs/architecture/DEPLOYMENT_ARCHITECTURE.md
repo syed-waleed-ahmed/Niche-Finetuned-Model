@@ -26,6 +26,7 @@ Worker from there. The evidence in the table refers to the
 | Sentry | Not connected (`sentry-dsn` holds the `disabled` placeholder) | Implementation status |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
+| Backup model on Workers AI | Deployed with the Worker | `BACKUP_MODEL` in `deploy/cloudflare-worker/wrangler.toml`; [ADR-011](DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away) |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
 | Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. It trained the deployed model (Train run 43622001406). | `.github/workflows/train.yml`; [MODEL_PIPELINE.md](MODEL_PIPELINE.md#current-state) |
 
@@ -198,7 +199,7 @@ and the next Release replaces it.
 
 | Origin | Files | Shape |
 | --- | --- | --- |
-| Hugging Face Docker Space | `deploy/hf-space/Dockerfile`, `README.md` | Runs the published GHCR image unchanged as uid 1000. |
+| Hugging Face Docker Space | `deploy/hf-space/Dockerfile`, `README.md` | Runs the published GHCR image unchanged as uid 1000. Hugging Face offers Docker Spaces on paid plans only. |
 | Oracle Cloud Always Free VM | `deploy/vm/cloud-init.yaml`, `docker-compose.yml`, `config.alloy`, `.env.example` | `app`, `cloudflared` (outbound-only tunnel, no inbound ports) and Grafana Alloy (metrics and logs). `MAX_QUEUE=4`. |
 
 To activate one, append its URL to `EDGE_ORIGINS` and re-run Release, which redeploys

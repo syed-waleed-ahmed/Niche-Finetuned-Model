@@ -9,6 +9,8 @@ questions. The Worker:
 - serves a **shared answer cache** for `POST /generate` and
   `POST /v1/chat/completions`, streamed or not;
 - **fails over** across `ORIGINS` in order (Cloud Run first, then backups);
+- lets **a backup model** on Workers AI answer the callers of a public demo while no origin
+  can be reached (`src/backup.ts`);
 - **locks the origins**: it adds `X-Origin-Secret`, and origins reject requests without
   it;
 - **serves the web UI** (`web/dist`, see `web/README.md`) as static assets on the same
@@ -41,13 +43,27 @@ answer in production, and the free plan allows 10 ms per request. To check it, r
 6. Otherwise forward. Failover on network error, timeout, 429, 502, 503, 504; any other
    status (including 400/401/500) is returned as is. SSE bodies are streamed, never
    buffered; one that may be cached is copied while it passes (`src/stream.ts`).
+7. No origin can be reached: `BACKUP_MODEL` answers `POST /generate` and
+   `POST /v1/chat/completions`, and `GET /health` has the status `backup`.
+   - That is the case when every attempt failed without a response, or when the last one got
+     an error that is not JSON and not a 429: a page of the platform, which says that nothing
+     runs there. A model that is starting or busy answers with JSON of its own, so it still
+     gets its questions.
+   - Only for callers without a key on a public demo (`REQUIRE_API_KEY=false`), because only
+     an origin can check a key, and not for pages on another origin, which need its CORS
+     headers.
+   - The answer has the format of the endpoint and names the model that wrote it. It has no
+     documentation and no `api_check`, is never cached, and arrives in one piece even as a
+     stream: passing it on token by token would take too much CPU time. At most 384 tokens.
+   - If the backup fails too, for example because the free allowance of the day is used up,
+     the client gets the error of the origin.
 
 Identity is the first 32 hex chars of SHA-256(API key), or `ip:<CF-Connecting-IP>`;
 the raw key is never logged or stored. Public paths (`/health`, `/ready`, `/docs`,
 `/redoc`, `/openapi.json`) and preflights are always limited per IP with the anon limit.
 
 Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>`
-(`tools-<i>` for a service in `TOOLS_ORIGINS`, or `edge-cache`), `X-Request-ID` (client value kept if log-safe, else generated),
+(`tools-<i>` for a service in `TOOLS_ORIGINS`, `edge-cache` or `backup`), `X-Request-ID` (client value kept if log-safe, else generated),
 `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset` (Unix seconds).
 
 ## Configuration
@@ -56,6 +72,8 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>`
 |---|---|---|---|
 | `ORIGINS` | var | (required) | Comma-separated origin base URLs, primary first |
 | `TOOLS_ORIGINS` | var | empty | The same for `/mcp`, asked before `ORIGINS`: a service without the model, where a call does not wait for an answer. Release sets the URL of `deploy/cloudrun/tools.yaml` |
+| `AI` | binding | `[ai]` in `wrangler.toml` | Workers AI, for `BACKUP_MODEL` |
+| `BACKUP_MODEL` | var | `@cf/qwen/qwen2.5-coder-32b-instruct` in `wrangler.toml`, else empty | The model that answers while no origin can be reached. Empty: none |
 | `ORIGIN_SHARED_SECRET` | secret | (required) | Sent as `X-Origin-Secret`; must match the origins |
 | `UPSTASH_REDIS_REST_URL` | secret | unset | Upstash REST URL; unset disables the cache and the shared rate limit (the per-isolate fallback applies) |
 | `UPSTASH_REDIS_REST_TOKEN` | secret | unset | Upstash REST token |
@@ -132,7 +150,7 @@ npm run typecheck   # tsc --noEmit, strict
 `fetch` and the Redis client are injected via `createHandler()` in `src/index.ts`, so
 the tests use an in-memory Redis and mocked origins. Source layout: `index.ts`,
 `config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `cache.ts`,
-`stream.ts`, `upstash.ts`, `proxy.ts`, `http.ts`.
+`stream.ts`, `upstash.ts`, `proxy.ts`, `backup.ts`, `http.ts`.
 
 The npm scripts call `node ./node_modules/...` directly: Windows `.cmd` shims break
 when the checkout path contains `&`. If `npx` fails for that reason, use

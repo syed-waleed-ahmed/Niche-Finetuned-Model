@@ -37,6 +37,11 @@ export function isReplay(answer: Answer): boolean {
   return answer.meta?.cache === "HIT";
 }
 
+/** Whether the edge let another model answer, because the service could not be reached. */
+export function isFromBackup(answer: Answer): boolean {
+  return answer.meta?.servedBy === "backup" && answer.status === "done";
+}
+
 export function tokensPerSecond(answer: Answer): number | null {
   const tokens = answer.usage?.completion_tokens ?? 0;
   if (!answer.settings?.stream || isReplay(answer) || !tokens) return null;

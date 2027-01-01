@@ -31,7 +31,8 @@ Treat any suspected secret exposure as SEV1 until it is ruled out.
 2. **Measure the blast radius.** Run checks 2 to 5 of
    [RUNBOOK.md](RUNBOOK.md#checking-the-edge-and-the-origin). They tell apart:
    - edge down (check 2 fails before reaching an origin);
-   - origin down (`/health` through the edge fails, or returns 502 or 504);
+   - origin down (`/health` through the edge fails, returns 502 or 504, or has the status
+     `backup`: another model then answers the public demo, and callers with a key get errors);
    - authentication broken (401 with a valid key);
    - origin lock-out (403 with a valid key);
    - generation broken (200 health, 5xx on generate).

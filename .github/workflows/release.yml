@@ -395,6 +395,32 @@ jobs:
           k6-version: "1.8.2"
       - run: k6 run -e SCENARIO=smoke -e BASE_URL="${{ vars.EDGE_URL }}" -e API_KEY="${{ secrets.SMOKE_API_KEY }}" tests/load/k6.js
 
+  # The backup model answers only during an outage, so nobody would notice if it stopped
+  # working. This runs the Worker here without an origin and asks the real model. Its free
+  # daily allowance may be used up, so a failure here does not fail the run.
+  smoke-backup:
+    name: The backup model answers
+    needs: deploy-edge
+    if: ${{ !failure() && !cancelled() && needs.deploy-edge.result == 'success' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    continue-on-error: true
+    environment: production
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: deploy/cloudflare-worker/package-lock.json
+      - run: npm ci && bash test/real-backup.sh
+        working-directory: deploy/cloudflare-worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+
   # Every deployed commit starts with an empty answer cache. This asks the example
   # questions of the web UI, so that visitors who click one do not wait for the model. A
   # release is not worse without it, so a failure here does not fail the run.

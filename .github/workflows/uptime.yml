@@ -21,7 +21,12 @@ jobs:
     timeout-minutes: 10
     steps:
       - name: Edge health
-        run: curl -fsS --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 "${{ vars.EDGE_URL }}/health"
+        run: |
+          curl -fsS --retry 3 --retry-delay 15 --retry-all-errors --max-time 30 \
+            "${{ vars.EDGE_URL }}/health" -o health.json
+          cat health.json
+          # While no origin can be reached, the edge answers with the status "backup".
+          jq -e '.status == "ok"' health.json
       # /health needs no credentials, so it stays green when the edge and origin
       # disagree on the origin secret or the key is wrong. /v1/models is authenticated
       # end to end and costs no generation.

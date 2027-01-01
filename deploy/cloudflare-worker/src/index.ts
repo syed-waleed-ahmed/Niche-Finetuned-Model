@@ -9,8 +9,10 @@
  *      an in-memory per-isolate counter when Upstash is absent or failing
  *   5. 429 when over the limit, cached answer when allowed
  *   6. forward with failover and a circuit breaker; cache writes in waitUntil
+ *   7. no origin can be reached: another model answers, where one is configured
  */
 
+import { askBackup, readQuestion, renderAnswer, renderHealth } from "./backup";
 import {
   cacheKey,
   cacheWriteCommand,
@@ -41,7 +43,7 @@ import {
   rateLimitCommands,
   rateLimitHeaders,
 } from "./ratelimit";
-import { classifyPath, isCacheableEndpoint, MCP_PATH } from "./routes";
+import { classifyPath, HEALTH_PATH, isCacheableEndpoint, MCP_PATH } from "./routes";
 import { recordStream } from "./stream";
 import {
   createUpstashClient,
@@ -105,6 +107,9 @@ interface RequestLog {
   request_id: string;
   redis_error?: string;
   upstream_failures?: string[];
+  /** No origin could be reached, and the backup model was asked. */
+  backup?: "answered" | "failed";
+  backup_error?: string;
   error?: string;
 }
 
@@ -185,6 +190,74 @@ async function lookUp(
     cached: typeof cached === "string" ? cached : null,
     keyVerified: marker !== null && marker !== undefined,
   };
+}
+
+/** The result when no origin was asked. */
+function notAsked(origins: readonly string[]): ForwardResult {
+  return {
+    response: null,
+    originIndex: null,
+    originBase: null,
+    attempts: 0,
+    failures: [],
+    timedOut: false,
+    skipped: origins.map((_, i) => i),
+    clientGone: false,
+  };
+}
+
+/**
+ * True for an error of the platform that says nothing runs behind the address: the app's
+ * own errors are JSON. A 429 is its word for a service that is only busy.
+ */
+function isOutage(upstream: Response): boolean {
+  return (
+    upstream.status >= 400 &&
+    upstream.status !== 429 &&
+    !isJsonContentType(upstream.headers.get("content-type"))
+  );
+}
+
+/** What the backup says to this request, or null when it cannot answer it either. */
+async function answerFromBackup(
+  backup: NonNullable<Config["backup"]>,
+  path: string,
+  body: ArrayBuffer | null,
+  headers: Record<string, string>,
+  now: number,
+  log: RequestLog,
+): Promise<Response | null> {
+  let text: string;
+  let contentType = "application/json";
+  if (path === HEALTH_PATH) {
+    text = renderHealth(backup.model);
+  } else {
+    const question = readQuestion(path, body);
+    if (!question) return null;
+    try {
+      const answer = await askBackup(backup.ai, backup.model, question);
+      text = renderAnswer(path, question, answer, {
+        model: backup.model,
+        requestId: log.request_id,
+        now,
+      });
+    } catch (err) {
+      log.backup = "failed";
+      log.backup_error = errorMessage(err);
+      return null;
+    }
+    if (question.stream) contentType = "text/event-stream";
+  }
+  log.backup = "answered";
+  return new Response(text, {
+    headers: {
+      "content-type": contentType,
+      "cache-control": "no-store",
+      "x-served-by": "backup",
+      ...SECURITY_HEADERS,
+      ...headers,
+    },
+  });
 }
 
 /** The answer when no origin gave one. */
@@ -409,32 +482,54 @@ async function handle(
   // the other one fails.
   const tools = isMcp ? config.toolsOrigins : [];
   const origins = [...tools, ...config.origins];
-  const result = await forwardWithFailover(
-    {
-      method: request.method,
-      pathAndQuery: path + url.search,
-      headers: buildForwardHeaders(request.headers, {
-        originSecret: config.originSecret,
-        requestId: log.request_id,
-        clientIp: clientIp(request.headers),
-      }),
-      body,
-    },
-    {
-      origins,
-      timeoutMs: config.originTimeoutMs,
-      fetch: deps.fetch,
-      breaker: tools.length > 0 ? state.toolsBreaker : state.breaker,
-      now: deps.now,
-      clientSignal: request.signal,
-    },
-  );
+  // Only an origin can tell whether a key is valid, and only it knows its CORS headers. So
+  // the backup answers the callers of a public demo who send no key.
+  const backup =
+    !config.requireApiKey &&
+    !apiKey &&
+    !isCrossOrigin(request.headers, url.origin) &&
+    (isCacheableEndpoint(method, path) || (method === "GET" && path === HEALTH_PATH))
+      ? config.backup
+      : null;
+  // With a backup, nobody needs to wait for the timeout of an origin that is known to be away.
+  const allAway = origins.every((_, i) => state.breaker.isOpen(i, now));
+  const result =
+    backup && allAway
+      ? notAsked(origins)
+      : await forwardWithFailover(
+          {
+            method: request.method,
+            pathAndQuery: path + url.search,
+            headers: buildForwardHeaders(request.headers, {
+              originSecret: config.originSecret,
+              requestId: log.request_id,
+              clientIp: clientIp(request.headers),
+            }),
+            body,
+          },
+          {
+            origins,
+            timeoutMs: config.originTimeoutMs,
+            fetch: deps.fetch,
+            breaker: tools.length > 0 ? state.toolsBreaker : state.breaker,
+            now: deps.now,
+            clientSignal: request.signal,
+          },
+        );
   log.attempts = result.attempts;
   log.origin_index = result.originIndex;
   if (result.failures.length) log.upstream_failures = result.failures;
   if (result.skipped.length) log.skipped_origins = result.skipped;
 
   const upstream = result.response;
+  if (backup && !result.clientGone && (!upstream || isOutage(upstream))) {
+    const headers = { ...idHeader, ...rlHeaders, "x-cache": "BYPASS" };
+    const answer = await answerFromBackup(backup, path, body, headers, now, log);
+    if (answer) {
+      await upstream?.body?.cancel();
+      return answer;
+    }
+  }
   if (!upstream) {
     if (result.clientGone) log.client_gone = true;
     return noUpstream(result, origins.length > 0, {

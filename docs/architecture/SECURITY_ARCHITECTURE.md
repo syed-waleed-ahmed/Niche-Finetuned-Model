@@ -126,12 +126,13 @@ Each limit stops a class of abuse before it reaches the expensive step.
 | --- | --- | --- | --- |
 | Path allowlist | Unknown paths 404 | Edge | `src/routes.ts` |
 | Request body | 65,536 bytes, declared and streamed | Edge and origin | `src/body.ts`, `limits.py` |
-| Rate limit | 20 per minute per key, 10 per minute per IP | Edge, Redis or per isolate | `src/ratelimit.ts` |
+| Rate limit | 20 per minute per key, 10 per minute per IP; for `/mcp` 60 per minute per key or IP, counted apart | Edge, Redis or per isolate | `src/ratelimit.ts` |
 | Schema | Up to 100 messages of up to 8,000 characters; `max_tokens` up to 1,024, lowered to `MAX_NEW_TOKENS_LIMIT`; question up to 4,000 characters | Origin | `schemas.py` |
 | Conversation | The last 6 messages, at most 6,000 characters (`MAX_INPUT_CHARS`); older ones are left out, and a single question over the limit is refused | Origin | `api.py`, `prompts.py` |
 | System prompt | Client system messages are dropped; the service's own prompt is always used. Chat-template control tokens in the text are neutralized, so it cannot open a system turn | Origin | `prompts.py` `normalize_chat`, `neutralize_markers` |
 | Prompt tokens | Must leave 16 tokens of the 2,048-token context; answer clamped to the room left | Origin, before admission | `engines/base.py` `fit` |
 | Concurrency | 1 generation per instance, 3 waiting, 60 s queue timeout | Origin | `admission.py`, `service.yaml` |
+| Tools for coding agents (`/mcp`) | Code up to 20,000 characters, parsed and never run; at most 20 problems explained; query up to 500 characters; 2 calls at a time. Same key and origin lock as the rest of the API, and a web page may call it only from an origin that CORS allows | Origin | `mcp.py` |
 | Generation time | 60 s per generation on Cloud Run (120 s default), checked per token; queue plus generation stays under the edge's 150 s timeout | Origin | `engines/base.py` `Deadline`, `service.yaml` |
 | Spend | `maxScale` 2 by default, 1 on the live demo; budget alert notifies only | Cloud Run | `service.yaml`, `bootstrap.sh` |
 
@@ -151,7 +152,8 @@ ready"). Load errors are logged server-side and never returned (`api.py` `ready`
 
 No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the
 service spec references Secret Manager entries by name. The runtime service account
-can only read secrets (`roles/secretmanager.secretAccessor`).
+can only read these secrets (`roles/secretmanager.secretAccessor` on each of them,
+`deploy/gcp/secret_access.sh`).
 
 ## Model artifact integrity
 

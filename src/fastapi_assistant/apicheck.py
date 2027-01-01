@@ -39,6 +39,10 @@ CHECKED = {
 }
 
 
+# What ast.parse raises for code that is not Python, or is too deeply nested to parse.
+UNPARSABLE = (SyntaxError, ValueError, RecursionError, MemoryError)
+
+
 class ProblemKind(enum.StrEnum):
     UNKNOWN_NAME = "unknown_name"
     UNKNOWN_ARGUMENT = "unknown_argument"
@@ -82,7 +86,7 @@ def check_code(blocks: Sequence[str]) -> ApiCheck:
     for block in blocks:
         try:
             trees.append(ast.parse(block))
-        except (SyntaxError, ValueError, RecursionError):
+        except UNPARSABLE:
             continue
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")

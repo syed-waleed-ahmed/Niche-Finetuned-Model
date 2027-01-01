@@ -15,6 +15,7 @@ export interface Env {
   UPSTASH_REDIS_REST_TOKEN?: VarValue;
   RATE_LIMIT_PER_MINUTE?: VarValue;
   RATE_LIMIT_PER_MINUTE_ANON?: VarValue;
+  RATE_LIMIT_PER_MINUTE_MCP?: VarValue;
   CACHE_TTL_SECONDS?: VarValue;
   ORIGIN_TIMEOUT_MS?: VarValue;
   MODEL_VERSION?: VarValue;
@@ -31,6 +32,8 @@ export interface Config {
   upstash: { url: string; token: string } | null;
   rateLimitPerMinute: number;
   rateLimitPerMinuteAnon: number;
+  /** For /mcp, with or without a key, counted apart from the rest. */
+  rateLimitPerMinuteMcp: number;
   cacheTtlSeconds: number;
   originTimeoutMs: number;
   modelVersion: string;
@@ -51,6 +54,7 @@ export interface Config {
 export const DEFAULTS = {
   RATE_LIMIT_PER_MINUTE: 20,
   RATE_LIMIT_PER_MINUTE_ANON: 10,
+  RATE_LIMIT_PER_MINUTE_MCP: 60,
   CACHE_TTL_SECONDS: 86_400,
   ORIGIN_TIMEOUT_MS: 60_000,
   MODEL_VERSION: "v1",
@@ -108,6 +112,10 @@ export function loadConfig(env: Env): Config {
     rateLimitPerMinuteAnon: positiveInt(
       env.RATE_LIMIT_PER_MINUTE_ANON,
       DEFAULTS.RATE_LIMIT_PER_MINUTE_ANON,
+    ),
+    rateLimitPerMinuteMcp: positiveInt(
+      env.RATE_LIMIT_PER_MINUTE_MCP,
+      DEFAULTS.RATE_LIMIT_PER_MINUTE_MCP,
     ),
     cacheTtlSeconds: positiveInt(env.CACHE_TTL_SECONDS, DEFAULTS.CACHE_TTL_SECONDS),
     originTimeoutMs: positiveInt(env.ORIGIN_TIMEOUT_MS, DEFAULTS.ORIGIN_TIMEOUT_MS),

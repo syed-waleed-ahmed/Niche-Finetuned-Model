@@ -1,4 +1,4 @@
-"""Files that must agree with each other: the version, and the license audit."""
+"""Files that must agree with each other: the version, the license audit, the secrets."""
 
 from __future__ import annotations
 
@@ -31,3 +31,14 @@ def test_license_audit_lists_every_package_of_the_image():
     pinned = set(re.findall(r"^([a-z0-9-]+)==", lock, re.M))
     listed = set(re.findall(r"^\| ([a-z0-9-]+) \|", section, re.M))
     assert pinned and not pinned - listed, f"check the license of {sorted(pinned - listed)}"
+
+
+def test_every_secret_of_the_service_has_its_access_granted():
+    """The deployer and the service reach only the secrets that secret_access.sh names."""
+    script = (ROOT / "deploy" / "gcp" / "secret_access.sh").read_text(encoding="utf-8")
+    release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
+    service = (ROOT / "deploy" / "cloudrun" / "service.yaml").read_text(encoding="utf-8")
+    granted = set(re.search(r"^SECRETS=\((.+)\)$", script, re.M)[1].split())
+    written = set(re.findall(r"^ +sync ([a-z-]+) ", release, re.M))
+    read = set(re.findall(r"secretKeyRef: \{ name: ([a-z-]+),", service))
+    assert granted == written == read

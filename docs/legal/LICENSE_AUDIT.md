@@ -173,6 +173,7 @@ written, not in the production image.
 | datasets | 5.2.0 | Apache-2.0 | `train` |
 | vllm | 0.32.0 | Apache-2.0 | none: installed by `kaggle/rows.py` on Kaggle, where it runs the model that writes the training rows |
 | openai | 3.68.0 | Apache-2.0 | `dev` (runs `examples/openai_sdk.py` in the tests) |
+| mcp | 2.4.1 | MIT | `dev` (the official client, run by `tests/test_mcp.py`) |
 | ruff | 0.17.7 | MIT | `dev` |
 | pyflakes | 4.1.0 | MIT | `dev` (the rules for written training rows, `scripts/rows/rules.py`) |
 

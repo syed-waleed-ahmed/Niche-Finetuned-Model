@@ -36,6 +36,9 @@ ORIGINS = ""
 # Requests per minute per API key, and per client IP for anonymous/public calls.
 RATE_LIMIT_PER_MINUTE = "20"
 RATE_LIMIT_PER_MINUTE_ANON = "10"
+# The same for the tools at /mcp, counted apart: agents call them often, and no call
+# generates text.
+RATE_LIMIT_PER_MINUTE_MCP = "60"
 # Shared answer cache lifetime.
 CACHE_TTL_SECONDS = "86400"
 # Per-origin wait for response headers before failing over. A non-streaming answer

@@ -26,12 +26,14 @@ answer in production, and the free plan allows 10 ms per request. To check it, r
 0. Static assets first: a `GET` whose path matches a file built from `web/` is served
    by Cloudflare's asset layer and never reaches this code. `wrangler dev` and
    `wrangler deploy` therefore need `npm run build` in `web/` beforehand.
-1. `/metrics` and unknown paths: 404 at the edge (no Redis, no origin).
-2. `/generate`, `/v1/*` without `X-API-Key` / `Authorization: Bearer`: 401 at the edge
-   (when `REQUIRE_API_KEY=true`). CORS preflights (`OPTIONS`) skip this check.
+1. `/metrics` and unknown paths: 404 at the edge (no Redis, no origin). `/mcp` with
+   another method than `POST`: 405, because it has no stream of events to offer.
+2. `/generate`, `/v1/*`, `/mcp` without `X-API-Key` / `Authorization: Bearer`: 401 at the
+   edge (when `REQUIRE_API_KEY=true`). CORS preflights (`OPTIONS`) skip this check.
    A body over `MAX_REQUEST_BYTES`: 413.
-3. One Upstash `/pipeline`: `INCR` + `EXPIRE 70` on `rl:{identity}:{epochMinute}`, plus
-   `GET` of the cache entry and key marker for cacheable requests.
+3. One Upstash `/pipeline`: `INCR` + `EXPIRE 70` on `rl:{identity}:{epochMinute}`
+   (`rl:mcp:{identity}:…` for `/mcp`), plus `GET` of the cache entry and key marker for
+   cacheable requests.
 4. Over the limit: 429 `{"error": {"message", "type": "rate_limited"}}` with
    `Retry-After`.
 5. Cache hit allowed: answer from Redis (`X-Cache: HIT`), as JSON or, for
@@ -58,6 +60,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>` (o
 | `UPSTASH_REDIS_REST_TOKEN` | secret | unset | Upstash REST token |
 | `RATE_LIMIT_PER_MINUTE` | var | `20` | Requests/minute per API key |
 | `RATE_LIMIT_PER_MINUTE_ANON` | var | `10` | Requests/minute per IP (anonymous and public paths) |
+| `RATE_LIMIT_PER_MINUTE_MCP` | var | `60` | Requests/minute to `/mcp` per API key, or per IP without one. Counted apart from the others: agents call the tools often, and no call generates text |
 | `CACHE_TTL_SECONDS` | var | `86400` | Lifetime of a cached answer |
 | `ORIGIN_TIMEOUT_MS` | var | `150000` | Per-origin wait for response headers before failover. Must exceed the origin's queue plus generation budget (60 s + 60 s on Cloud Run); the code default is `60000` |
 | `MODEL_VERSION` | var | `v1` | Cache namespace, used for nothing else; change it to invalidate every cached answer. Release sets `<model_version>-<first 12 characters of the commit>`, so every deployed commit starts an empty cache |

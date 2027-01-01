@@ -27,6 +27,12 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   forgotten imports, and code that does not parse. The code is not run, and nothing is said
   about an answer without a finding, because it can still be wrong. `ANSWER_CHECK=false`
   turns it off. New metrics: `assistant_answer_checks_total`, `assistant_answer_problems_total`.
+- Two tools for coding agents at `POST /mcp`, over the Model Context Protocol:
+  `search_fastapi_docs` searches the documentation of the installed FastAPI, and
+  `check_fastapi_code` finds names, arguments and attributes in Python code that do not exist.
+  Neither uses the model. `MCP_ENABLED=true` turns them on, as on the live demo; the edge
+  counts their calls apart from the questions (`RATE_LIMIT_PER_MINUTE_MCP`, 60), and
+  `assistant_mcp_tool_calls_total` counts them by result.
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without
@@ -66,6 +72,11 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Changed
 
+- The `arm64` image uses the dot product instructions of the CPU, which makes it write answers
+  twice as fast. It needs ARMv8.2 with them, so it no longer runs on a Raspberry Pi 4 or an
+  AWS Graviton of the first generation.
+- The image is about 160 MB smaller to download: it no longer stores the wheels of its packages
+  and a second copy of the documentation index.
 - The training rows are written by an open model and chosen by programs: Qwen2.5-Coder-32B
   writes questions and answers from the documentation of FastAPI 0.168.4 on Kaggle
   (`rows.yml`, `kaggle/rows.py`, `scripts/rows/`). A first answer becomes a row if the
@@ -148,6 +159,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ### Security
 
+- The deployer and the service reach only the five secrets of this service, no longer every
+  secret of the cloud project: `deploy/gcp/secret_access.sh` grants access on each secret and
+  takes the roles on the project away. For an existing project, deploy this version first and
+  then run the script once.
 - The development tools of the Worker take `ws` 8.23.4 through an override. `miniflare` asks
   for exactly 8.23.1, which two advisories of 30 December 2026 concern (GHSA-rx28-c24h-x234
   and GHSA-w7p6-25gg-jppr: a WebSocket peer can exhaust the memory of the process or stop

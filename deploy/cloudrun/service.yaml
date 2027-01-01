@@ -78,6 +78,7 @@ spec:
             # prompt with documentation in it. More could only end in a timeout.
             - { name: MAX_NEW_TOKENS_LIMIT, value: "384" }
             - { name: RAG_ENABLED, value: "false" }  # opt-in per request; see eval/
+            - { name: MCP_ENABLED, value: "true" }
             - { name: SENTRY_ENVIRONMENT, value: "cloud-run" }
             # "true" only when the repository variable PUBLIC_DEMO is true (release.yml).
             - { name: PUBLIC_DEMO, value: "${PUBLIC_DEMO}" }

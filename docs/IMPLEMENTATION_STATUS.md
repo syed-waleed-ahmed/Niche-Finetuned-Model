@@ -1,8 +1,8 @@
 # Implementation status
 
-What runs in the live deployment and what is optional. Last updated 2026-12-29. Every merge to
-`main` that changes the service is deployed, so the live service is ahead of the last release,
-2.5.0: the [changelog](../CHANGELOG.md) lists the difference under Unreleased.
+What runs in the live deployment and what is optional. Last updated 2027-01-02. Every merge to
+`main` that changes the service is deployed, so the live service can be ahead of the last
+release, 2.6.0: the [changelog](../CHANGELOG.md) lists the difference under Unreleased.
 
 ## What is live
 

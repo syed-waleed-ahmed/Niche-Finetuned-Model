@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.6.0] - 2027-01-02
+
 ### Added
 
 - Questions that have nothing to do with FastAPI get a fixed reply without the model, if a
@@ -156,8 +158,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 ### Fixed
 
 - The service starts with a Sentry DSN again. It passed `send_default_pii`, which sentry-sdk 3
-  no longer takes, so `sentry_sdk.init` raised a `TypeError` at the start. No DSN has been set
-  in production, which is why it went unnoticed since the lock moved to sentry-sdk 3 (#70).
+  no longer takes, so `sentry_sdk.init` raised a `TypeError` at the start. No DSN was set in
+  production then, which is why it went unnoticed since the lock moved to sentry-sdk 3 (#70).
   A report now carries the error and the place in the code, and nothing that came with the
   request: by the defaults of sentry-sdk 3 it would have the question, the local variables,
   headers and the address of the client. The `sentry` extra needs sentry-sdk 3. CI looks at a
@@ -953,7 +955,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.5.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.0...HEAD
+[2.6.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...v2.5.0
 [2.4.8]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...v2.4.8
 [2.4.7]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.6...v2.4.7

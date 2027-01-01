@@ -25,8 +25,8 @@ logs and metrics are, and how to do the routine tasks. For outages use
 - **Grafana Cloud:** a Metrics Endpoint job scrapes `/metrics` every minute; the
   dashboard and the rules in `deploy/grafana/alerts.yaml` are loaded as Grafana-managed
   rules (folder "FastAPI Assistant") that email the owner when they fire.
-
-**Not configured:** Sentry (no error tracking).
+- **Sentry:** the project `fastapi-assistant` gets what either Cloud Run service logs as an
+  error. The environment says which one: `cloud-run` with the model, `cloud-run-tools` without.
 
 **Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
 `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
@@ -35,10 +35,11 @@ through the edge (`smoke-edge`). A merge to `main` therefore redeploys Cloud Run
 Worker together. A [manual deploy](#deploy-the-worker-by-hand-emergency-fallback) is an
 emergency fallback only.
 
-**Paging.** Three signals reach a person, all by email:
+**Paging.** Four signals reach a person, all by email:
 
 - GitHub's notification for a failed Uptime run;
 - Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
+- Sentry, for an issue that it rates as high priority;
 - the GCP budget alert emails (at 50% and 100% of the budget).
 
 ## Session setup

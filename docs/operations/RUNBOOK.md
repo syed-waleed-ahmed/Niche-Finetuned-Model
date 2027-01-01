@@ -99,6 +99,9 @@ and fails if the answer is empty. The temperature of that request is above 0, be
 edge would answer it from its cache otherwise. The probe does not exercise `/ready`,
 streaming or the quality of an answer.
 
+While no origin can be reached, `/health` at the edge answers 200 with the status `backup`
+(the backup model answers the demo). The probe asks for the status `ok`, so it fails then.
+
 Without `SMOKE_API_KEY`, only `/health` is checked, and a secret mismatch or a broken
 model leaves the probe green.
 
@@ -208,7 +211,8 @@ The Worker writes one JSON line per request (`event: "request"`):
 | `origin_index` | Index in `ORIGINS` of the origin that answered (0 is Cloud Run). `null` when none did. |
 | `attempts` | How many origin fetches were made. |
 | `upstream_failures` | One entry per failed attempt, for example `origin-0: timeout after 150000 ms`, `origin-0: TypeError: ...`, or `origin-0: HTTP 503`. An HTTP status is recorded only when another origin was tried after it. |
-| `skipped_origins` | Origins skipped because their circuit breaker was open: 3 consecutive network failures or timeouts open it for 30 s. With a single origin nothing is skipped, because the last origin is always tried. |
+| `skipped_origins` | Origins skipped because their circuit breaker was open: 3 consecutive network failures or timeouts open it for 30 s. With a single origin nothing is skipped, because the last origin is always tried, unless the backup model can answer. |
+| `backup` | `answered` when the backup model answered because no origin could be reached (`X-Served-By: backup`), `failed` when it could not either; `backup_error` has the reason, for example a used-up allowance. |
 | `client_gone` | `true`, with `status: 499`, when the client disconnected before an origin answered. The Worker aborted its origin request; the origin is not counted as failed and no backup origin is tried. |
 | `upstream_normalized` | `true` when the origin's platform (Cloud Run's front end) answered 429, 502, 503 or 504 with a non-JSON body. The edge rewrote it into the JSON error shape and added `Retry-After: 10` when it was missing. |
 | `redis_error` | Upstash transport or command errors (only when Upstash is configured). |

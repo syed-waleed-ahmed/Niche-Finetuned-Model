@@ -28,6 +28,11 @@ enabled = true
 [assets]
 directory = "../../web/dist"
 
+# Workers AI, for BACKUP_MODEL below. On the Workers Free plan it has a free daily allowance,
+# and a call beyond it fails and is not billed.
+[ai]
+binding = "AI"
+
 [vars]
 # Comma-separated origin base URLs, primary first (Cloud Run, then backups). Empty
 # here on purpose: deploys pass it (`--var ORIGINS:...`, from the EDGE_ORIGINS
@@ -36,6 +41,10 @@ ORIGINS = ""
 # The service for the tools at /mcp, which has no model (deploy/cloudrun/tools.yaml). CI
 # passes its URL. Empty, or when it does not answer: the tools of ORIGINS are used.
 TOOLS_ORIGINS = ""
+# The model on Workers AI that answers a caller without a key while none of ORIGINS can be
+# reached (src/backup.ts). Empty: such a request gets the error. It needs
+# REQUIRE_API_KEY = "false", because only an origin can tell whether a key is valid.
+BACKUP_MODEL = "@cf/qwen/qwen2.5-coder-32b-instruct"
 # Requests per minute per API key, and per client IP for anonymous/public calls.
 RATE_LIMIT_PER_MINUTE = "20"
 RATE_LIMIT_PER_MINUTE_ANON = "10"

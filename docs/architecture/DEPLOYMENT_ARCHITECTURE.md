@@ -26,6 +26,7 @@ Worker from there. The evidence in the table refers to the
 | Sentry | Live: both services report their errors | `SENTRY_DSN` secret; `_init_sentry` in `api.py` |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
+| Backup model on Workers AI | Deployed with the Worker | `BACKUP_MODEL` in `deploy/cloudflare-worker/wrangler.toml`; [ADR-011](DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away) |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
 | Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. It trained the deployed model (Train run 43622001406). | `.github/workflows/train.yml`; [MODEL_PIPELINE.md](MODEL_PIPELINE.md#current-state) |
 
@@ -87,6 +88,7 @@ and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelle
 | `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` and `tools.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys both services, grants `allUsers` the invoker role on them, then polls `/health` and `/ready` of each. | Smoke: `/ready` of both must answer 200 |
 | `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit), `ORIGINS` from `vars.EDGE_ORIGINS`, and `TOOLS_ORIGINS`, the URL of the tools service that was just deployed. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set. Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
 | `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
+| `smoke-backup` | `deploy-edge` succeeded | Runs the Worker on the runner without an origin (`deploy/cloudflare-worker/test/real-backup.sh`), so that the real backup model on Workers AI has to answer a question. | No: its free daily allowance may be used up |
 | `warm-cache` | After `smoke-edge`, under the same conditions | Asks the web UI's example questions through the edge (`web/scripts/warm-cache.ts`), because every deployed commit starts with an empty answer cache. Takes up to a few minutes of the one instance; without Upstash it changes nothing. | None: a failure does not fail the run |
 
 Both deploy jobs use the `production` GitHub environment.
@@ -198,7 +200,7 @@ and the next Release replaces it.
 
 | Origin | Files | Shape |
 | --- | --- | --- |
-| Hugging Face Docker Space | `deploy/hf-space/Dockerfile`, `README.md` | Runs the published GHCR image unchanged as uid 1000. |
+| Hugging Face Docker Space | `deploy/hf-space/Dockerfile`, `README.md` | Runs the published GHCR image unchanged as uid 1000. Hugging Face offers Docker Spaces on paid plans only. |
 | Oracle Cloud Always Free VM | `deploy/vm/cloud-init.yaml`, `docker-compose.yml`, `config.alloy`, `.env.example` | `app`, `cloudflared` (outbound-only tunnel, no inbound ports) and Grafana Alloy (metrics and logs). `MAX_QUEUE=4`. |
 
 To activate one, append its URL to `EDGE_ORIGINS` and re-run Release, which redeploys

@@ -3,7 +3,9 @@ import type { ReactNode } from "react";
 import type { RateResult, RetryState } from "../hooks/useChats";
 import { isRunning, type Answer, type Exchange } from "../state/chat";
 import type { FailureContext, NextStep } from "../state/outcome";
+import { isFromBackup } from "../state/run";
 import { AnswerNotice } from "./AnswerNotice";
+import { BackupNotice } from "./BackupNotice";
 import { CheckNotice } from "./CheckNotice";
 import { CopyButton } from "./CopyButton";
 import { Feedback } from "./Feedback";
@@ -55,6 +57,7 @@ export function AnswerView({
           <LazyMarkdown text={answer.content} />
         </div>
       ) : null}
+      <BackupNotice answer={answer} />
       <CheckNotice key={answer.id} answer={answer} />
       {answer.sources.length ? <SourceLinks sources={answer.sources} /> : null}
       <AnswerNotice answer={answer} last={last} context={context} onStep={onStep} />
@@ -68,8 +71,8 @@ export function AnswerView({
             {last && answer.status === "done" ? (
               <Action icon={<RefreshIcon size={14} />} label="Regenerate" onClick={onRegenerate} />
             ) : null}
-            {/* The server records only answers that reached their end. */}
-            {answer.status === "done" && answer.requestId ? (
+            {/* The server records only its own answers, and only those that reached their end. */}
+            {answer.status === "done" && answer.requestId && !isFromBackup(answer) ? (
               <Feedback key={answer.id} answer={answer} onRate={onRate} />
             ) : null}
             <button

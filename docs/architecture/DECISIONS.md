@@ -404,3 +404,29 @@ their own.
 - The tools can share an instance with the model, as on a server of your own. On Cloud Run they
   have a service without it, because a call would wait there while an answer is written (the
   last update of ADR-003).
+
+## ADR-011: Let another model answer while the origin is away
+
+**Context.** The demo has one origin. A second one with the fine-tuned model is not to be had
+for free without limits that defeat it: a Docker Space on Hugging Face needs a paid plan, a
+free GPU Space allows a few runs a day (8 for the owner's account on 2027-01-01), and an Oracle
+VM may be taken back when it is idle.
+
+**Decision.**
+- When no origin can be reached, the edge asks Qwen2.5-Coder-32B on Workers AI. The Worker and
+  the account exist already. The free allowance is 10,000 neurons a day, about 150 answers, and
+  a call beyond it fails and is not billed on the Workers Free plan.
+- It is a backup, not a second model to choose from. The demo is there to show the fine-tuned
+  one, so a model that is starting or busy keeps its questions.
+- Every answer says which model wrote it: in the body, in `X-Served-By: backup`, and in the web
+  UI under the answer. Ratings are not offered, because no origin knows the answer.
+- Only callers without a key get it. The edge cannot tell whether a key is valid.
+
+**Consequences.**
+- During an outage a visitor gets an answer that is not checked and has no sources. Its quality
+  is not measured here.
+- The allowance belongs to the account, so other projects on it use it too.
+- `/health` at the edge has the status `backup` instead of an error. The uptime check asks for
+  `ok`, so an outage still shows there, and `/ready` still fails.
+- The questions that it answers are processed by Cloudflare, which carries them to the origin
+  anyway.

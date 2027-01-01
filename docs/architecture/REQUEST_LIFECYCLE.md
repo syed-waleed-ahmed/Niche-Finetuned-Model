@@ -47,6 +47,7 @@ sequenceDiagram
     opt every origin failed at the network level
         W-->>C: 502 upstream_unavailable or 504 upstream_timeout
     end
+    Note over C,W: on a public demo a caller without a key gets an answer of the backup model instead
     opt platform in front of the origin answered a non-JSON 429 or 5xx
         W-->>C: same status as a JSON error with Retry-After
     end
@@ -115,7 +116,8 @@ All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
 | 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
 | 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written after its end, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
 | 12. Platform errors | If the response that survives failover is a 429, 502, 503 or 504 without a JSON content type, it came from the platform in front of the origin (for example Cloud Run's front end while a new instance starts), not from the app. The Worker discards the body and answers the same status in its JSON shape: type `overloaded` for 429, `upstream_unavailable` otherwise, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized: true`. The app's own 429 and 503 are JSON and pass through unchanged. | `index.ts` (`PLATFORM_RETRY_AFTER_SECONDS`) |
-| 13. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
+| 13. Backup model | No origin sent a response, or the last one is an error without a JSON content type that is not a 429. A caller without a key on a public demo then gets the answer of `BACKUP_MODEL` on Workers AI, in the format of the endpoint and with the status 200. It is not cached. If it fails, the error of step 9 or 12 stands. While every circuit is open, the origins are not asked at all. | `src/backup.ts`, `index.ts` |
+| 14. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache`, `backup` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
 
 Upstash is configured on the deployed Worker, so limits are shared and deterministic
 requests can be cache hits. If Upstash fails, a request is `X-Cache: BYPASS` and rate

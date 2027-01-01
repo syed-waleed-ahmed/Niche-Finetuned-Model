@@ -24,6 +24,14 @@ function describeHealth({ health, error }: HealthState): ServiceSummary {
       : { tone: "neutral", state: "Checking", version: null, text: "Checking the service" };
   }
   const version = health.model_version || null;
+  if (health.status === "backup") {
+    return {
+      tone: "warn",
+      state: "Backup model",
+      version,
+      text: `The fine-tuned model cannot be reached, so ${version ?? "a backup model"} answers`,
+    };
+  }
   const weights = health.uses_adapter ? "fine-tuned" : "base model, not fine-tuned";
   const text = (state: string) => [version, weights, state].filter(Boolean).join(", ");
   if (!health.model_loaded) {

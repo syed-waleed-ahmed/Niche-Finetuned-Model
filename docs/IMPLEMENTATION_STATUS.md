@@ -23,6 +23,7 @@ What runs in the live deployment and what is optional. Last updated 2026-12-29. 
 | Per-user keys, usage, feedback storage | Live (Neon Postgres, database `fastapi_assistant`): migrations applied; the CI smoke-test key is a database key |
 | Dashboards and alert rules | Live: A Grafana Cloud Metrics Endpoint job scrapes the Cloud Run `/metrics` every minute with `METRICS_TOKEN`; the dashboard (`deploy/grafana/dashboard.json`) and the 7 rules in `deploy/grafana/alerts.yaml` are loaded in the stack as Grafana-managed rules, routed to an email contact point (a test notification was delivered) |
 | Error tracking | Live (Sentry, both Cloud Run services): what the service logs as an error, without anything that came with the request |
+| Backup model | Qwen2.5-Coder-32B on Workers AI answers callers without a key while the origin cannot be reached ([ADR-011](architecture/DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away)) |
 | Backup origins | Not deployed (Hugging Face Space and VM configurations exist) |
 | Code scanning and reporting | CodeQL alerts #1 and #2 are dismissed as "won't fix" (intended behaviour, F-15), and Dependabot alert #1 (`diskcache`) because the code it is about is never reached ([reason](security/SECURITY_AUDIT.md#accepted-advisory-diskcache-pysec-2026-2447)). Private vulnerability reporting is enabled |
 
@@ -33,4 +34,4 @@ None of them is required for the service to work.
 
 | Item | Why blocked | What to do |
 |---|---|---|
-| Backup origin (F-11) | Needs a Hugging Face Space or a VM | See `deploy/hf-space/` or `deploy/vm/` |
+| Backup origin (F-11) | Needs a VM, or a Hugging Face Space on a paid plan | See `deploy/vm/` or `deploy/hf-space/` |

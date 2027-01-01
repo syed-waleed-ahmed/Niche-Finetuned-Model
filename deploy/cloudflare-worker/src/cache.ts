@@ -71,6 +71,19 @@ export function isCrossOrigin(headers: Headers, edgeOrigin: string): boolean {
 
 const decoder = new TextDecoder();
 
+/** The JSON object in this body, or null when it holds anything else. */
+export function parseJsonObject(body: ArrayBuffer | null): Record<string, unknown> | null {
+  if (!body) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(decoder.decode(body));
+  } catch {
+    return null;
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
+  return parsed as Record<string, unknown>;
+}
+
 /**
  * Returns the parsed JSON object when this request body may be served from or
  * stored in the cache, or null when the request must bypass the cache.
@@ -79,16 +92,9 @@ export function parseCacheableBody(
   body: ArrayBuffer | null,
   maxBytes: number,
 ): Record<string, unknown> | null {
-  if (!body || body.byteLength === 0 || body.byteLength > maxBytes) return null;
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(decoder.decode(body));
-  } catch {
-    return null;
-  }
-  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return null;
-  const obj = parsed as Record<string, unknown>;
-  return isStreamFlagClear(obj) && !wantsSampling(obj) ? obj : null;
+  if (!body || body.byteLength > maxBytes) return null;
+  const obj = parseJsonObject(body);
+  return obj && isStreamFlagClear(obj) && !wantsSampling(obj) ? obj : null;
 }
 
 /** `stream` absent, null and false ask for the same answer, so they share one key. */

@@ -35,6 +35,8 @@ npm run build        # writes dist/
   model, ready or starting), how the server can be used, and example questions, each
   beside the title of the FastAPI documentation page that covers it. The examples are
   the exported constant `EXAMPLES` in `src/examples.ts`.
+- **Backup model.** When the service cannot be reached, the edge may let another model answer
+  (`X-Served-By: backup`). The answer then says so and cannot be rated.
 - **Access.** `/health` may report `access`: `"public"` (no key needed, rate-limited
   per IP at the edge) or `"key"`. A server that needs a key and has none saved says so,
   and a question asked anyway opens the settings at the key field instead of being
@@ -139,7 +141,7 @@ src/
                      (30 s poll, paused when hidden), useFollow (scrolling with the text),
                      useShortcuts, useAnnouncement, useRefocus and smaller ones
   components/        Rail and ChatRow (the chat list), TopBar, Transcript with Question and
-                     AnswerView (AnswerNotice, CheckNotice, Sources, Feedback, Markdown),
+                     AnswerView (AnswerNotice, BackupNotice, CheckNotice, Sources, Feedback, Markdown),
                      Composer, Inspector (the details), EmptyState, ServiceState, RetryBanner,
                      SettingsDialog, ShortcutsDialog, ConfirmDialog, and the shared Dialog,
                      Menu, Tabs, Toast, Progress, Keys, CopyButton, ExternalLink, Icons

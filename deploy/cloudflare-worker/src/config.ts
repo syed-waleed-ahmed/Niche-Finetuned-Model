@@ -6,11 +6,16 @@
  * back to its documented default when absent or invalid.
  */
 
+import type { WorkersAi } from "./backup";
+
 type VarValue = string | number | boolean | undefined;
 
 export interface Env {
   ORIGINS?: VarValue;
   TOOLS_ORIGINS?: VarValue;
+  /** The Workers AI binding. */
+  AI?: WorkersAi;
+  BACKUP_MODEL?: VarValue;
   ORIGIN_SHARED_SECRET?: VarValue;
   UPSTASH_REDIS_REST_URL?: VarValue;
   UPSTASH_REDIS_REST_TOKEN?: VarValue;
@@ -30,6 +35,8 @@ export interface Config {
   origins: string[];
   /** The same for /mcp, asked before `origins`. Empty: the tools are where the model is. */
   toolsOrigins: string[];
+  /** The model that answers while no origin can be reached. Null: none. */
+  backup: { ai: WorkersAi; model: string } | null;
   originSecret: string;
   /** Null when either Upstash var is missing: no cache, and each isolate counts requests itself. */
   upstash: { url: string; token: string } | null;
@@ -107,9 +114,11 @@ export function parseOrigins(value: VarValue): string[] {
 export function loadConfig(env: Env): Config {
   const redisUrl = trimTrailingSlashes(str(env.UPSTASH_REDIS_REST_URL));
   const redisToken = str(env.UPSTASH_REDIS_REST_TOKEN);
+  const backupModel = str(env.BACKUP_MODEL);
   return {
     origins: parseOrigins(env.ORIGINS),
     toolsOrigins: parseOrigins(env.TOOLS_ORIGINS),
+    backup: env.AI && backupModel ? { ai: env.AI, model: backupModel } : null,
     originSecret: str(env.ORIGIN_SHARED_SECRET),
     upstash: redisUrl && redisToken ? { url: redisUrl, token: redisToken } : null,
     rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE, DEFAULTS.RATE_LIMIT_PER_MINUTE),

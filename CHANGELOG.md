@@ -36,6 +36,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   without a model. Release deploys such a service on Cloud Run (`deploy/cloudrun/tools.yaml`),
   where a call would otherwise wait for an answer that is being written, and the edge sends
   `/mcp` there (`TOOLS_ORIGINS`).
+- A backup model for the public demo. While no origin can be reached, the edge lets
+  Qwen2.5-Coder-32B on Workers AI answer the callers without a key (`BACKUP_MODEL`, empty turns
+  it off). Such an answer has `X-Served-By: backup` and names the model; the web UI says so under
+  it. `/health` then has the status `backup`, and the uptime check fails.
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without

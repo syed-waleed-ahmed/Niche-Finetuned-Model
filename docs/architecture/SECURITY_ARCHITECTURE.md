@@ -194,6 +194,7 @@ can only read these secrets (`roles/secretmanager.secretAccessor` on each of the
 | --- | --- | --- |
 | API keys | Never logged at the edge or the origin; the edge logs the identity type (`key` or `ip`) and, for a key, the first 12 hex characters of its SHA-256 (`rl_key_id`) | `index.ts`, `api.py` |
 | Questions and answers | Stored with usage events only when `STORE_TRANSCRIPTS=true` (default false) | `service.py` `record_usage` |
+| Questions during an outage | Sent to Workers AI, which runs the backup model, if the caller has no key. Cloudflare states that it does not train on them | `src/backup.ts` |
 | Feedback | Stored in Postgres; without a database, only the rating and the comment length are written to the log, never the comment text | `service.py` `record_feedback` |
 | Errors | Sentry only when `SENTRY_DSN` is a URL. A report has the error, its message and the place in the code, the path of the request and the method. It has no body, header, cookie or query string of the request, no address of the client and no local variables, so neither a question nor a key | `api.py` `_init_sentry`, `tests/test_sentry.py` |
 | Request ids | Client `X-Request-ID` accepted at the edge only if it matches `[A-Za-z0-9._:-]{1,128}` | `src/http.ts` `sanitizeRequestId` |

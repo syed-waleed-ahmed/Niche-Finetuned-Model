@@ -7,6 +7,7 @@ import tomllib
 from pathlib import Path
 
 import fastapi_assistant
+from fastapi_assistant.prompts import SYSTEM_PROMPT
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -31,6 +32,11 @@ def test_license_audit_lists_every_package_of_the_image():
     pinned = set(re.findall(r"^([a-z0-9-]+)==", lock, re.M))
     listed = set(re.findall(r"^\| ([a-z0-9-]+) \|", section, re.M))
     assert pinned and not pinned - listed, f"check the license of {sorted(pinned - listed)}"
+
+
+def test_the_backup_model_of_the_edge_gets_the_same_system_prompt():
+    source = (ROOT / "deploy/cloudflare-worker/src/backup.ts").read_text(encoding="utf-8")
+    assert SYSTEM_PROMPT in re.sub(r'"\s*\+\s*"', "", source)
 
 
 def test_every_secret_of_the_service_has_its_access_granted():

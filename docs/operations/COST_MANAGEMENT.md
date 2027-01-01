@@ -41,6 +41,7 @@ service supports. The only capacity evidence is the set of one-off probes in
 |---|---|---|---|
 | Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, `/health` from the uptime probe and from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. [The arithmetic](#cloud-run-what-consumes-the-allowance) is below. |
 | Cloudflare Workers, Free plan | 100,000 requests per day, 10 ms CPU per invocation [vendor, re-check]. Requests that Workers Static Assets serves (the web UI files) are free and do not count [vendor, re-check]. Workers Logs has a daily event allowance and a few days of retention [vendor, re-check]. | Every API call, `/health` and `/ready` call, and edge-generated 401, 404, 413 or 429 counts as one Worker request | Not billed on the Free plan. Further requests fail until the daily reset [vendor, re-check], and the whole edge goes down with them: API and probe. |
+| Cloudflare Workers AI | 10,000 neurons per day for the account [vendor, re-check]. An answer of the backup model with 600 tokens in and 300 out takes about 63, so that is about 150 answers. | `BACKUP_MODEL`, only while no origin can be reached. Other projects on the account share the allowance. | Not billed on the Workers Free plan: calls fail until 00:00 UTC, and the client gets the error of the origin |
 | Artifact Registry | 0.5 GB of storage per month [vendor, re-check] | One amd64 image per Release. The cleanup policy keeps the two most recent versions and deletes older ones after a day. | Billed per GB-month above 0.5 GB |
 | Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
 | Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
@@ -242,5 +243,5 @@ raises the worst case.
 | Paid Upstash, Neon, Sentry or Grafana tiers | Higher quotas | Monthly fees |
 | GPU inference (`ENGINE_BACKEND=remote` against a GPU server) | Much higher throughput | A GPU server; not a free tier |
 
-Backup origins that are free on paper, the Oracle VM and the Hugging Face Space (audit
-F-11), add no Cloud Run cost. They have their own limits and are not deployed.
+The backup origins (audit F-11) are not deployed. The Oracle VM is free within its own limits;
+the Hugging Face Docker Space needs a paid plan.

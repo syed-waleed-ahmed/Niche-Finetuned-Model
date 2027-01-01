@@ -10,8 +10,10 @@
 
 export type RouteKind = "protected" | "public" | "blocked" | "unknown";
 
+export const HEALTH_PATH = "/health";
+
 const PUBLIC_PATHS: ReadonlySet<string> = new Set([
-  "/health",
+  HEALTH_PATH,
   "/ready",
   "/docs",
   "/docs/oauth2-redirect",

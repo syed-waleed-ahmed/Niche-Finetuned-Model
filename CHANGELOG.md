@@ -15,6 +15,13 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+### Fixed
+
+- A caller that sends a body over `MAX_REQUEST_BYTES` straight to the service, without the edge,
+  reads the 413. Hypercorn took no more of the body once the answer was out, so a client that was
+  still sending got a connection error or waited until its own time limit. The service now reads
+  the rest of such a body and drops it, up to 10 MiB or 10 seconds.
+
 ## [2.6.0] - 2027-01-02
 
 ### Added

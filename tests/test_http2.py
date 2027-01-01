@@ -55,6 +55,13 @@ class H2Client:
 
     def post(self, path: str, payload: dict) -> int:
         body = json.dumps(payload).encode()
+        stream = self.start_post(path, size=len(body))
+        self.conn.send_data(stream, body, end_stream=True)
+        self._flush()
+        return stream
+
+    def start_post(self, path: str, size: int) -> int:
+        """Announce a body of ``size`` bytes; the caller sends it."""
         stream = self.conn.get_next_available_stream_id()
         self.conn.send_headers(
             stream,
@@ -64,12 +71,16 @@ class H2Client:
                 (":scheme", "http"),
                 (":authority", f"127.0.0.1:{self.port}"),
                 ("content-type", "application/json"),
-                ("content-length", str(len(body))),
+                ("content-length", str(size)),
             ],
         )
-        self.conn.send_data(stream, body, end_stream=True)
-        self._flush()
         return stream
+
+    def send_bytes(self, stream: int, size: int, end_stream: bool = False) -> None:
+        for sent in range(0, size, 10_000):  # a frame holds at most 16 KiB
+            last = sent + 10_000 >= size
+            self.conn.send_data(stream, b"x" * 10_000, end_stream=end_stream and last)
+        self._flush()
 
     def reset(self, stream: int) -> None:
         """Abandon one request, as a proxy does when its own client goes away."""
@@ -147,6 +158,46 @@ def test_http11_is_still_served(h2_server):
     )
     assert too_big.status_code == 413
     assert httpx.post(f"{url}/generate", json={}, timeout=10).status_code == 422
+
+
+def test_a_client_that_sends_a_large_body_first_still_reads_the_413(h2_server):
+    # Most clients do so. 9 MB do not fit into the buffers of the connection, so sending
+    # fails or never ends unless the server takes them.
+    _, port, _, _ = h2_server
+    size = 9_000_000
+    with socket.create_connection(("127.0.0.1", port), timeout=10) as client:
+        client.sendall(
+            b"POST /generate HTTP/1.1\r\nhost: test\r\ncontent-type: application/json\r\n"
+            b"content-length: %d\r\n\r\n" % size
+        )
+        client.sendall(b"x" * size)
+        assert client.recv(65536).startswith(b"HTTP/1.1 413 ")
+        # The body has been read to its end, so the connection can carry another request.
+        client.sendall(b"GET /health HTTP/1.1\r\nhost: test\r\n\r\n")
+        received = b""
+        while b"HTTP/1.1 200 " not in received:
+            data = client.recv(65536)
+            assert data, "the server closed the connection"
+            received += data
+
+
+def test_h2c_a_413_goes_out_before_the_rest_of_the_body_has_come(h2_server):
+    _, port, _, _ = h2_server
+    client = H2Client(port)
+    try:
+        stream = client.start_post("/generate", size=90_000)
+        client.send_bytes(stream, 60_000)
+        client.pump(lambda: stream in client.body)
+        assert client.status[stream] == 413 and stream not in client.ended
+        client.pump(lambda: client.conn.local_flow_control_window(stream) >= 30_000)
+        client.send_bytes(stream, 30_000, end_stream=True)
+        client.pump(lambda: stream in client.ended)
+        # The connection, which carries the requests of other callers too, still works.
+        other = client.post("/generate", {"question": "q", "max_new_tokens": 3})
+        client.pump(lambda: other in client.ended)
+        assert client.status[other] == 200
+    finally:
+        client.close()
 
 
 def test_h2c_request_is_answered(h2_server):

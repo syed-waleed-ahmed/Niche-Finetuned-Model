@@ -124,7 +124,7 @@ flowchart LR
 | Module | Responsibility |
 | --- | --- |
 | `api.py` | App factory `create_app`, routes, middleware (origin lock, request id, access log, metrics, security headers), error mapping to the native or OpenAI envelope. |
-| `limits.py` | `BodySizeLimitMiddleware`: 413 before the body is parsed. |
+| `limits.py` | `BodySizeLimitMiddleware`: 413 before the body is parsed; the rest of the body is read and dropped, within limits. |
 | `auth.py`, `storage/` | Static `API_KEY` (constant-time compare) and per-user keys stored as SHA-256 hashes in Postgres, with an in-process TTL cache. Usage events and feedback. SQL migrations in `storage/migrations/`. |
 | `service.py` | One code path for both APIs: scope check, retrieval, token budget (`fit`, `fit_chat`), admission, generation, API check, metrics, usage accounting. |
 | `scope.py` | Declines questions that are certainly not about FastAPI, before a generation (`OFF_TOPIC_BELOW`). |

@@ -276,9 +276,9 @@ shortcuts and a phone layout, and meets WCAG AA contrast.
 
 [![Play the demo video of FastAPI Niche Assistant](docs/assets/demo-video.jpg)](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo)
 
-The live demo as a [silent video of 30 seconds](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo):
-a question, the answer as the model writes it (played about 2.6 times faster), the code
-to copy, and the details of the answer: 101 tokens in 16.4 seconds, generated and not
+The live demo as a [silent video of 29 seconds](https://www.syedwaleedahmed.me/work/fastapi-niche-assistant/#demo):
+a question, the answer as the model writes it (played about twice as fast), the code
+to copy, and the details of the answer: 100 tokens in 11.0 seconds, generated and not
 from the cache.
 
 ```bash

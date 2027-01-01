@@ -32,3 +32,7 @@ export function sanitizeRequestId(value: string | null): string | null {
   const trimmed = value?.trim();
   return trimmed && SAFE_REQUEST_ID.test(trimmed) ? trimmed : null;
 }
+
+export function errorMessage(err: unknown): string {
+  return err instanceof Error ? err.message : String(err);
+}

@@ -8,6 +8,7 @@
  */
 
 import type { Config } from "./config";
+import { errorMessage } from "./http";
 import { buildForwardHeaders } from "./proxy";
 import { MCP_PATH } from "./routes";
 import type { FetchLike, RedisClient } from "./upstash";
@@ -17,10 +18,6 @@ const MONITOR = "edge-uptime";
 const CHECK_IN_TIMEOUT_MS = 10_000;
 
 const PING = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 /** Asks everything at once and returns what did not answer, in words for the log. */
 export async function findFailures(

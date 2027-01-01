@@ -31,7 +31,7 @@ import {
 } from "./cache";
 import { readBodyCapped } from "./body";
 import { DEFAULTS, loadConfig, type Config, type Env } from "./config";
-import { jsonError, sanitizeRequestId, sanitizeResponseHeaders, SECURITY_HEADERS } from "./http";
+import { errorMessage, jsonError, sanitizeRequestId, sanitizeResponseHeaders, SECURITY_HEADERS } from "./http";
 import { clientIp, extractApiKey, ipIdentity, keyIdentity, type Identity } from "./identity";
 import {
   buildForwardHeaders,
@@ -149,10 +149,6 @@ const PLATFORM_RETRY_AFTER_SECONDS = 10;
 
 function newBreaker(): CircuitBreaker {
   return new CircuitBreaker(DEFAULTS.BREAKER_FAILURES, DEFAULTS.BREAKER_COOLDOWN_MS);
-}
-
-function errorMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }
 
 function redisFor(config: Config, deps: Deps): RedisClient | null {

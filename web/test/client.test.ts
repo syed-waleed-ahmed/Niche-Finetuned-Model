@@ -118,6 +118,8 @@ describe("askNative", () => {
     expect(apiError.status).toBe(429);
     expect(apiError.retryAfterS).toBe(3);
     expect(apiError.isRetryable).toBe(true);
+    const limit = new ApiError("used up", { status: 503, errorType: "monthly_limit" });
+    expect(limit.isRetryable).toBe(false);
     expect(apiError.message).toBe("Queue full");
     expect(apiError.requestId).toBe("r1");
   });

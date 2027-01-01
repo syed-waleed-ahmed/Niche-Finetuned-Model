@@ -40,6 +40,10 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   Qwen2.5-Coder-32B on Workers AI answer the callers without a key (`BACKUP_MODEL`, empty turns
   it off). Such an answer has `X-Served-By: backup` and names the model; the web UI says so under
   it. `/health` then has the status `backup`, and the uptime check fails.
+- A monthly limit for what Cloud Run works for questions and tool calls
+  (`ORIGIN_SECONDS_PER_MONTH`, 60,000 s on the demo, two thirds of what is free). The edge counts
+  it in Redis. Once it is reached, the backup model answers callers without a key, and anybody
+  else gets a 503 of the type `monthly_limit`; cached answers still work.
 - The web UI says under an answer what to correct in its code: names, arguments and attributes
   that do not exist, with similar ones that do, and forgotten imports with the line to copy.
   Chats keep it, and the Markdown export contains it. It says nothing about an answer without

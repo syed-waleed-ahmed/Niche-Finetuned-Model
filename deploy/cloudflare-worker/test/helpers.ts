@@ -37,6 +37,11 @@ export class FakeRedis implements RedisClient {
         this.store.set(key, String(next));
         return { result: next };
       }
+      case "INCRBY": {
+        const next = Number(this.store.get(key) ?? "0") + Number(args[0]);
+        this.store.set(key, String(next));
+        return { result: next };
+      }
       case "EXPIRE":
         this.ttl.set(key, Number(args[0]));
         return { result: 1 };

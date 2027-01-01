@@ -37,7 +37,7 @@ export function isReplay(answer: Answer): boolean {
   return answer.meta?.cache === "HIT";
 }
 
-/** Whether the edge let another model answer, because the service could not be reached. */
+/** Whether the edge let another model answer, because the service was not available. */
 export function isFromBackup(answer: Answer): boolean {
   return answer.meta?.servedBy === "backup" && answer.status === "done";
 }

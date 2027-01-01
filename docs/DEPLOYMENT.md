@@ -18,7 +18,7 @@ Allowances as published in November 2026; check each provider before relying on 
 | Backup model | Cloudflare Workers AI | 10,000 neurons a day, about 150 answers | only while no origin can be reached |
 | Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total | one VM |
 | Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | 1 to 2 ms CPU for a cached answer or one that is only passed on; storing a streamed answer adds one read of it at its end |
-| Cache and rate limits | Upstash Redis | about 500k commands/month | 0 to 6 commands per request |
+| Cache and rate limits | Upstash Redis | about 500k commands/month | 0 to 9 commands per request |
 | Database | Neon Postgres | 0.5-1 GB storage, compute scales to zero | keys, usage, feedback, optional pgvector index |
 | Metrics and logs | Grafana Cloud | 10k active series, 50 GB logs, 14-day retention | about 150 series |
 | Errors | Sentry | developer plan | optional |

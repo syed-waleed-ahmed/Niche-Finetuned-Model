@@ -25,7 +25,7 @@ describe("an answer of the backup model", () => {
 
     await user.click(screen.getByRole("button", { name: EXAMPLE }));
     const notice = await screen.findByRole("region", { name: "Backup model" });
-    expect(notice).toHaveTextContent(`could not be reached, so ${MODEL} answered`);
+    expect(notice).toHaveTextContent(`was not available, so ${MODEL} answered`);
     expect(screen.getByRole("button", { name: "Copy answer as Markdown" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Rate this answer" })).toBeNull();
   });

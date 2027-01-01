@@ -1,10 +1,11 @@
-"""What an error report to Sentry carries, with the SDK that is installed."""
+"""What is reported to Sentry and what a report carries, with the SDK that is installed."""
 
 from __future__ import annotations
 
 import json
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -63,15 +64,50 @@ codes = [
 ]
 print(json.dumps({"codes": codes, "events": events}, default=str))
 """
+# The service itself: first while its model loads, then with a model that fails.
+SERVICE = """
+import json
+
+import sentry_sdk
+from conftest import FakeEngine
+from fastapi.testclient import TestClient
+
+from fastapi_assistant.api import create_app
+from fastapi_assistant.config import Settings
+
+settings = Settings(
+    _env_file=None, warmup_on_startup=False, sentry_dsn="http://key@127.0.0.1:9/1"
+)
+loading = create_app(settings, engine=FakeEngine(loaded=False))
+failing = create_app(settings, engine=FakeEngine(fail_generate=True))
+events = []
+sentry_sdk.get_client().options["before_send"] = lambda event, hint: events.append(event)
+codes = [TestClient(loading).get("/ready").status_code]
+counts = [len(events)]
+for stream in (False, True):
+    ask = {"question": "PRIVATE-QUESTION?", "stream": stream}
+    codes.append(TestClient(failing).post("/generate", json=ask).status_code)
+    counts.append(len(events))
+print(json.dumps({"codes": codes, "counts": counts, "events": events}, default=str))
+"""
+
+
+def run(code: str) -> dict:
+    ran = subprocess.run(
+        [sys.executable, "-c", code],
+        capture_output=True,
+        text=True,
+        timeout=180,
+        check=False,
+        cwd=Path(__file__).parent,
+    )
+    assert ran.returncode == 0, ran.stderr[-2000:]
+    return json.loads(ran.stdout.splitlines()[-1])
 
 
 def test_a_report_has_the_error_and_nothing_of_the_request() -> None:
     pytest.importorskip("sentry_sdk")
-    ran = subprocess.run(
-        [sys.executable, "-c", REPORTS], capture_output=True, text=True, timeout=180, check=False
-    )
-    assert ran.returncode == 0, ran.stderr[-2000:]
-    report = json.loads(ran.stdout.splitlines()[-1])
+    report = run(REPORTS)
     assert report["codes"] == [500, 500]
     # Without a report there would be nothing to look through.
     assert len(report["events"]) == 2
@@ -88,3 +124,15 @@ def test_a_report_has_the_error_and_nothing_of_the_request() -> None:
         ]
         assert frames
         assert [frame["function"] for frame in frames if "vars" in frame] == []
+
+
+def test_a_failure_is_reported_once_and_a_start_not_at_all() -> None:
+    pytest.importorskip("sentry_sdk")
+    report = run(SERVICE)
+    # A stream has begun with a 200 when the model fails.
+    assert report["codes"] == [503, 500, 200]
+    assert report["counts"] == [0, 1, 2]
+    for event in report["events"]:
+        sent = json.dumps(event)
+        assert "generation exploded" in sent
+        assert "PRIVATE-QUESTION" not in sent

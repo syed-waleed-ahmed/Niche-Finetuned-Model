@@ -53,10 +53,17 @@ def test_derived_paths():
 def test_sentry_placeholder_does_not_initialize(monkeypatch):
     """The Cloud Run spec always mounts sentry-dsn; a non-URL value keeps Sentry off."""
     calls = []
-    # sentry-sdk is an optional extra; a stand-in module keeps the test hermetic.
-    fake = types.ModuleType("sentry_sdk")
-    fake.init = lambda **kw: calls.append(kw)
-    monkeypatch.setitem(sys.modules, "sentry_sdk", fake)
+    # sentry-sdk is an optional extra; stand-in modules keep the test hermetic.
+    integrations = "sentry_sdk.integrations"
+    for name, member, value in (
+        ("sentry_sdk", "init", lambda **kw: calls.append(kw)),
+        (integrations, "__path__", []),
+        (f"{integrations}.logging", "LoggingIntegration", dict),
+        (f"{integrations}.starlette", "StarletteIntegration", dict),
+    ):
+        fake = types.ModuleType(name)
+        setattr(fake, member, value)
+        monkeypatch.setitem(sys.modules, name, fake)
     for value in (None, "", "disabled"):
         _init_sentry(Settings(_env_file=None, sentry_dsn=value))
     assert calls == []

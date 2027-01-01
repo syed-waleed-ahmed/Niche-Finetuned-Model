@@ -175,7 +175,7 @@ marked "edge" are enforced by the Worker.
 | T3 | Compromised GitHub Action | Every action, GitHub's own included, is pinned to a full commit SHA (O-10). Dependabot watches the `github-actions` ecosystem. | **Low** |
 | T4 | Tampered image between build and deploy | Release copies the scanned amd64 digest into Artifact Registry under the commit tag. Cloud Run pulls from Artifact Registry with the runtime identity. | **Low** |
 | T5 | Poisoning of the edge answer cache (Upstash) | The cache key is the model version and commit, path and canonical JSON body. Only 200 responses are stored: JSON up to 64 KiB, and streams up to 256 KiB that the origin marked complete. Model text cannot forge that mark, because it is JSON-encoded and never starts a line. When keys are required, hits are served only to keys the origin accepted within 300 s; in public demo mode they are served to every caller. | **Low.** Answers are shared across callers who send the same request, by design. |
-| T6 | Oversized or malformed bodies | 64 KiB cap at the edge (declared length and a streaming count) and at the origin (ASGI middleware before parsing) (F-02). Pydantic bounds on every field. | **Low** |
+| T6 | Oversized or malformed bodies | 64 KiB cap at the edge (declared length and a streaming count) and at the origin (ASGI middleware before parsing) (F-02). The origin reads on after the refusal, without keeping anything, for at most 10 MiB or 10 s. Pydantic bounds on every field. | **Low** |
 
 ### Repudiation
 

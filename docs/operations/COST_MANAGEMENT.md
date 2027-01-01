@@ -22,9 +22,24 @@ Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md#session-setup).
 service supports. The only capacity evidence is the set of one-off probes in
 [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).
 
-## The one hard limit
+## The hard limits
 
-**`maxScale` is the only setting that caps spend.**
+**The edge stops asking Cloud Run when it worked 60,000 seconds in a month**
+(`ORIGIN_SECONDS_PER_MONTH` in `deploy/cloudflare-worker/wrangler.toml`;
+[ADR-012](../architecture/DECISIONS.md#adr-012-limit-the-month-at-the-edge-by-the-time-the-origins-work)).
+
+- That is two thirds of the free 90,000 seconds of the service with the model. It counts
+  questions and tool calls, from asking the service to the end of its answer.
+- Starts without a caller, the scrapes of Grafana, `/health` and the release checks are not
+  counted. The remaining third is for them.
+- Then the backup model answers callers without a key, and others get a 503 of the type
+  `monthly_limit`. Cached answers still work. The count starts again with Google's billing
+  month, at midnight Pacific Time.
+- It needs Upstash. While Redis fails, nothing is counted and nobody is stopped.
+- To see the count, read the key `work:<YYYY-MM>` (milliseconds) in the data browser of the
+  Upstash console.
+
+**`maxScale` caps what is left.**
 
 - Cloud Run never runs more than `CLOUD_RUN_MAX_INSTANCES` instances (default 2,
   rendered into `deploy/cloudrun/service.yaml`). The live deployment sets it to 1,
@@ -56,7 +71,7 @@ their free plans. Sentry is not configured.
 
 | Service | Free allowance | Usage pattern in this repository |
 |---|---|---|
-| Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 6 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
+| Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 9 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
 | Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
 | Sentry | Developer plan event quota [vendor, re-check] | Unhandled errors only; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
 | Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 20 metric families in `metrics.py`, each with a few bounded labels |
@@ -150,6 +165,7 @@ would run, and bill, to the end of its budget
 | `minScale 0` and request-based billing | `service.yaml` | No charge while idle |
 | One generation per instance, a queue of 3, and `containerConcurrency 8` | `service.yaml` | Excess load is refused quickly (429 or 503) instead of piling up billable work |
 | `QUEUE_TIMEOUT_S=60`, `GENERATION_TIMEOUT_S=60` (sum under the edge's 150 s) | `service.yaml`, `config.py`, `wrangler.toml` | Bound how long one request can hold an instance |
+| `ORIGIN_SECONDS_PER_MONTH` | `budget.ts`, `wrangler.toml` | Stops questions and tool calls when two thirds of the free month are used |
 | Budget alert at 50% and 100% of `BUDGET_USD` (default 5 USD) | `deploy/gcp/bootstrap.sh` | Early warning only |
 | Edge returns 404 for unknown paths and `/metrics` | `deploy/cloudflare-worker/src/routes.ts` | Scanners never wake a scaled-to-zero origin |
 | Edge returns 401 when no key is sent, with `PUBLIC_DEMO=false` | `deploy/cloudflare-worker/src/index.ts` | Keyless traffic never reaches Cloud Run. The live demo is public, so there the per-IP limit and `maxScale 1` bound it instead. |

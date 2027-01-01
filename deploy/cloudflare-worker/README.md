@@ -43,9 +43,13 @@ answer in production, and the free plan allows 10 ms per request. To check it, r
 6. Otherwise forward. Failover on network error, timeout, 429, 502, 503, 504; any other
    status (including 400/401/500) is returned as is. SSE bodies are streamed, never
    buffered; one that may be cached is copied while it passes (`src/stream.ts`).
-7. No origin can be reached: `BACKUP_MODEL` answers `POST /generate` and
+   While `ORIGIN_SECONDS_PER_MONTH` is used up, questions and tool calls are not forwarded
+   (`src/budget.ts`). The time from asking an origin to the end of its answer counts, in
+   `work:{YYYY-MM}`, where the month begins at midnight Pacific Time as Google's does.
+   Without an answer of the backup the client gets a 503 of the type `monthly_limit`.
+7. No origin can be reached, or the month is used up: `BACKUP_MODEL` answers `POST /generate` and
    `POST /v1/chat/completions`, and `GET /health` has the status `backup`.
-   - That is the case when every attempt failed without a response, or when the last one got
+   - An origin cannot be reached when every attempt failed without a response, or when the last one got
      an error that is not JSON and not a 429: a page of the platform, which says that nothing
      runs there. A model that is starting or busy answers with JSON of its own, so it still
      gets its questions.
@@ -82,6 +86,7 @@ Response headers added: `X-Cache: HIT|MISS|BYPASS`, `X-Served-By: origin-<i>`
 | `RATE_LIMIT_PER_MINUTE_MCP` | var | `60` | Requests/minute to `/mcp` per API key, or per IP without one. Counted apart from the others: agents call the tools often, and no call generates text |
 | `CACHE_TTL_SECONDS` | var | `86400` | Lifetime of a cached answer |
 | `ORIGIN_TIMEOUT_MS` | var | `150000` | Per-origin wait for response headers before failover. Must exceed the origin's queue plus generation budget (60 s + 60 s on Cloud Run); the code default is `60000` |
+| `ORIGIN_SECONDS_PER_MONTH` | var | `60000` in `wrangler.toml`, else `0` | How long the origins may work for questions and tool calls in a month. `0`, or no Upstash: no limit. While Redis fails, requests are forwarded and not counted |
 | `MODEL_VERSION` | var | `v1` | Cache namespace, used for nothing else; change it to invalidate every cached answer. Release sets `<model_version>-<first 12 characters of the commit>`, so every deployed commit starts an empty cache |
 | `REQUIRE_API_KEY` | var | `true` | Reject keyless calls to protected paths at the edge. Release sets it to `false` while the repository variable `PUBLIC_DEMO` is on |
 | `KEY_VERIFIED_TTL_SECONDS` | var | `300` | Lifetime of the "origin accepted this key" marker |
@@ -127,16 +132,18 @@ The cache is shared across users, but only the origin can validate a key. So:
 | Request | Before origin | After origin | Commands |
 |---|---|---|---|
 | 401 (no key), 404, `/metrics` | none | none | 0 |
-| Public path, preflight or non-cacheable call | INCR, EXPIRE | none | 2 |
-| Cacheable, HIT | INCR, EXPIRE, GET entry, GET marker | none | 4 |
-| Cacheable, MISS, origin 200 | same 4 | SET entry (+ SET marker if absent) | 5-6 |
+| Public path, preflight, `/v1/models` or feedback | INCR, EXPIRE | none | 2 |
+| Tool call, or a question that is not cacheable | INCR, EXPIRE, GET work | INCRBY work, EXPIRE | 5 |
+| Cacheable, HIT | INCR, EXPIRE, GET entry, GET marker, GET work | none | 5 |
+| Cacheable, MISS, origin 200 | same 5 | SET entry (+ SET marker if absent), INCRBY work, EXPIRE | 8-9 |
 
 With `REQUIRE_API_KEY=false`, as on the public demo, no key marker is read, and one is written
-only for a request with a key: a HIT then needs 3 commands.
+only for a request with a key: a HIT then needs 4 commands. With `ORIGIN_SECONDS_PER_MONTH` at
+0, the commands for `work` are left out.
 
-Each row is at most two HTTP subrequests to Upstash; a streamed miss takes a third when
-it writes the marker, because its answer is written later. At ~4 commands per request the
-500k/month free tier covers roughly 125k requests/month (~4k/day), well below the
+Each row is at most four HTTP subrequests to Upstash: the lookup, the answer, the marker and
+the work, each written when it is known. At ~5 commands per request the
+500k/month free tier covers roughly 100k requests/month (~3k/day), well below the
 Workers limit of 100k/day, so Upstash is the quota to watch.
 
 ## Local development
@@ -149,7 +156,7 @@ npm run typecheck   # tsc --noEmit, strict
 
 `fetch` and the Redis client are injected via `createHandler()` in `src/index.ts`, so
 the tests use an in-memory Redis and mocked origins. Source layout: `index.ts`,
-`config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `cache.ts`,
+`config.ts`, `routes.ts`, `identity.ts`, `body.ts`, `ratelimit.ts`, `budget.ts`, `cache.ts`,
 `stream.ts`, `upstash.ts`, `proxy.ts`, `backup.ts`, `http.ts`.
 
 The npm scripts call `node ./node_modules/...` directly: Windows `.cmd` shims break

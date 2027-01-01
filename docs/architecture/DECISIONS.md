@@ -430,3 +430,28 @@ VM may be taken back when it is idle.
   `ok`, so an outage still shows there, and `/ready` still fails.
 - The questions that it answers are processed by Cloudflare, which carries them to the origin
   anyway.
+
+## ADR-012: Limit the month at the edge, by the time the origins work
+
+**Context.** Google Cloud has no switch that stops spending: a budget only sends emails.
+`maxScale 1` bounds the cost, but one instance that is busy for a whole month takes 29 times
+the free allowance. Google's own way to stop is to turn off billing for the project, which
+stops everything in it.
+
+**Decision.**
+- The edge counts how long the origins take for questions and tool calls, and stops asking them
+  at `ORIGIN_SECONDS_PER_MONTH`. A refusal at the edge costs nothing, while one of the service
+  would start an instance first.
+- The limit of the demo is 60,000 s. Cloud Run gives away 90,000 s of an instance with 2 vCPU
+  and 4 GiB. The rest is for what the edge does not count: starts without a caller, the scrapes
+  of Grafana, and `/health`.
+- The count lives in Redis, next to the rate limits, so all isolates share it.
+
+**Consequences.**
+- It is an estimate. Requests that wait for each other are billed once and counted each, and a
+  tool call counts as much as if it ran on the larger service. The bill is the truth: compare
+  the count with `billable_instance_time` now and then.
+- While Redis fails nothing is counted and nobody is stopped. `maxScale 1` and the budget alert
+  still hold.
+- The owner's key is stopped too. To go on in such a month, raise the variable and deploy.
+- Probes and deploys reach Cloud Run without the edge, so they are not stopped.

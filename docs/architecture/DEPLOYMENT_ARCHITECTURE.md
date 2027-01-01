@@ -23,7 +23,7 @@ Worker from there. The evidence in the table refers to the
 | Upstash Redis (shared rate limit and cache) | Live (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | Implementation status |
 | Neon Postgres (per-user keys, usage, feedback) | Live (database `fastapi_assistant`, free plan) | Implementation status |
 | Grafana Cloud | Live: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
-| Sentry | Not connected (`sentry-dsn` holds the `disabled` placeholder) | Implementation status |
+| Sentry | Live: both services report their errors | `SENTRY_DSN` secret; `_init_sentry` in `api.py` |
 | `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
 | Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
 | Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
@@ -104,7 +104,7 @@ the value changed. Cloud Run reads them as environment variables.
 | `api-key` | `API_KEY` | Yes |
 | `metrics-token` | `METRICS_TOKEN` | Yes |
 | `database-url` | `DATABASE_URL` | No. `disabled` placeholder, treated as unset by `config.py`. |
-| `sentry-dsn` | `SENTRY_DSN` | No. `disabled` placeholder. |
+| `sentry-dsn` | `SENTRY_DSN` | No. A `disabled` placeholder when it is not set. |
 
 `deploy/gcp/bootstrap.sh` grants the deployer service account `roles/run.admin` and
 `roles/artifactregistry.writer` on the project. Access to secrets is granted on each of

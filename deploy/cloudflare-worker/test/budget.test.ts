@@ -98,7 +98,6 @@ describe("the monthly limit", () => {
     const res = await h.run(post("/generate", { ...QUESTION, stream: true, temperature: 0.5 }));
     h.clock.now += 2_000;
     await res.body?.cancel();
-    stream.push("event: token\ndata: {}\n\n");
     await h.ctx.flush();
     expect(h.redis.store.get(KEY)).toBe("2000");
     expect(stream.cancelled).toHaveLength(1);

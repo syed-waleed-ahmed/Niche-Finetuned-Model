@@ -22,7 +22,7 @@ What runs in the live deployment and what is optional. Last updated 2026-12-29. 
 | Answer cache | Live (Upstash): an identical deterministic request is answered from the edge. Complete streamed answers are cached too, requests with a `temperature` above 0 are not, and every deployed commit starts an empty cache |
 | Per-user keys, usage, feedback storage | Live (Neon Postgres, database `fastapi_assistant`): migrations applied; the CI smoke-test key is a database key |
 | Dashboards and alert rules | Live: A Grafana Cloud Metrics Endpoint job scrapes the Cloud Run `/metrics` every minute with `METRICS_TOKEN`; the dashboard (`deploy/grafana/dashboard.json`) and the 7 rules in `deploy/grafana/alerts.yaml` are loaded in the stack as Grafana-managed rules, routed to an email contact point (a test notification was delivered) |
-| Error tracking | Off (no Sentry DSN) |
+| Error tracking | Live (Sentry, both Cloud Run services): what the service logs as an error, without anything that came with the request |
 | Backup origins | Not deployed (Hugging Face Space and VM configurations exist) |
 | Code scanning and reporting | CodeQL alerts #1 and #2 are dismissed as "won't fix" (intended behaviour, F-15), and Dependabot alert #1 (`diskcache`) because the code it is about is never reached ([reason](security/SECURITY_AUDIT.md#accepted-advisory-diskcache-pysec-2026-2447)). Private vulnerability reporting is enabled |
 
@@ -33,5 +33,4 @@ None of them is required for the service to work.
 
 | Item | Why blocked | What to do |
 |---|---|---|
-| Error tracking | Needs a Sentry project | Set the `SENTRY_DSN` secret |
 | Backup origin (F-11) | Needs a Hugging Face Space or a VM | See `deploy/hf-space/` or `deploy/vm/` |

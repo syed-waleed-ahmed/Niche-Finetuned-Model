@@ -50,14 +50,14 @@ service supports. The only capacity evidence is the set of one-off probes in
 | Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
 | Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1.5 hours per run with both evaluations and the export | The kernel stops |
 
-Optional services. Upstash Redis, Neon Postgres and Grafana Cloud are connected, on
-their free plans. Sentry is not configured.
+Optional services. Upstash Redis, Neon Postgres, Grafana Cloud and Sentry are connected, on
+their free plans.
 
 | Service | Free allowance | Usage pattern in this repository |
 |---|---|---|
 | Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 6 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
 | Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
-| Sentry | Developer plan event quota [vendor, re-check] | Unhandled errors only; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
+| Sentry | Developer plan event quota [vendor, re-check] | Errors only, not the 503 of a service that starts; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
 | Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 20 metric families in `metrics.py`, each with a few bounded labels |
 
 ## Cloud Run: what consumes the allowance

@@ -192,7 +192,7 @@ An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`).
   24h.
 - Cloud Run's own request, latency, and instance metrics are free in Cloud
   Monitoring and can be added to Grafana as a Google Cloud Monitoring data source.
-- Sentry receives unhandled errors once `SENTRY_DSN` is set.
+- Sentry receives what the service logs as an error once `SENTRY_DSN` is set.
 
 ## Releasing a new model
 

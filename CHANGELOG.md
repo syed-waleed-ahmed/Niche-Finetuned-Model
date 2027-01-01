@@ -148,6 +148,9 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
   request: by the defaults of sentry-sdk 3 it would have the question, the local variables,
   headers and the address of the client. The `sentry` extra needs sentry-sdk 3. CI looks at a
   report with the SDK installed, and starts Sentry in the built image with the SDK of the lock.
+- Sentry gets what the service logs as an error, each failure once. sentry-sdk 3 does not report
+  logged errors unless told to, so a stream that broke off or a database that was away went
+  unreported, while every 503 of `/ready` from a service that was still starting was reported.
 - Web UI: the counter of a question that is too long turns red, the knob of a switch that is on
   stands out in the dark theme, and selected text is readable everywhere.
 - An answer no longer starts 4 to 5 s late on Cloud Run when its question was embedded first, to

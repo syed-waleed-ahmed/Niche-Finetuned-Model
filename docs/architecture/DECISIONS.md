@@ -131,8 +131,9 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
   `MAX_QUEUE` and are then rejected with 429
   ([audit](../audit/INITIAL_AUDIT.md#capacity-statement)).
 - Cold starts include the GGUF download, hash check and load. The startup probe
-  allows up to 240 s. `uptime.yml` was meant to keep one instance warm, but GitHub runs it
-  only a few times a day, so the first request after a pause meets a cold start.
+  allows up to 240 s. The uptime check of the edge asks every 5 minutes, which usually keeps
+  an instance running. Cloud Run may stop an idle one at any time, and the next request then
+  meets a cold start.
 - Scale-out is not instant. While a second instance starts, Cloud Run's front end
   can refuse requests itself with a plain-text 429
   ([docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md)); the edge
@@ -426,8 +427,8 @@ VM may be taken back when it is idle.
 - During an outage a visitor gets an answer that is not checked and has no sources. Its quality
   is not measured here.
 - The allowance belongs to the account, so other projects on it use it too.
-- `/health` at the edge has the status `backup` instead of an error. The uptime check asks for
-  `ok`, so an outage still shows there, and `/ready` still fails.
+- `/health` at the edge has the status `backup` instead of an error. The Uptime workflow
+  asks for `ok`, so an outage still shows there, and `/ready` still fails.
 - The questions that it answers are processed by Cloudflare, which carries them to the origin
   anyway.
 
@@ -454,6 +455,6 @@ stops everything in it.
 - While Redis fails nothing is counted and nobody is stopped. `maxScale 1` and the budget alert
   still hold.
 - The owner's key is stopped too. To go on in such a month, raise the variable and deploy.
-- The generation of the uptime check and the edge smoke test of a release go through the edge
+- The generation of the Uptime workflow and the edge smoke test of a release go through the edge
   with a key. They are counted, and they fail in a month that is used up. That is how the owner
   hears of it. A release is deployed by then.

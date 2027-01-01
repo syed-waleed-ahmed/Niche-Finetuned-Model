@@ -35,7 +35,7 @@ service supports. The only capacity evidence is the set of one-off probes in
 - Then the backup model answers callers without a key, and others get a 503 of the type
   `monthly_limit`. Cached answers still work. The count starts again with Google's billing
   month, at midnight Pacific Time.
-- The uptime check then fails at its generation, which is how you hear of it. So does the edge
+- The Uptime workflow then fails at its generation, which is how you hear of it. So does the edge
   smoke test of a release, after everything is deployed.
 - It needs Upstash. While Redis fails, nothing is counted and nobody is stopped.
 - To see the count, read the key `work:<YYYY-MM>` (milliseconds) in the data browser of the
@@ -56,14 +56,14 @@ service supports. The only capacity evidence is the set of one-off probes in
 
 | Service | Free allowance | What uses it here | When exceeded |
 |---|---|---|---|
-| Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, `/health` from the uptime probe and from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. [The arithmetic](#cloud-run-what-consumes-the-allowance) is below. |
+| Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, the uptime check every 5 minutes, `/health` from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. [The arithmetic](#cloud-run-what-consumes-the-allowance) is below. |
 | Cloudflare Workers, Free plan | 100,000 requests per day, 10 ms CPU per invocation [vendor, re-check]. Requests that Workers Static Assets serves (the web UI files) are free and do not count [vendor, re-check]. Workers Logs has a daily event allowance and a few days of retention [vendor, re-check]. | Every API call, `/health` and `/ready` call, and edge-generated 401, 404, 413 or 429 counts as one Worker request | Not billed on the Free plan. Further requests fail until the daily reset [vendor, re-check], and the whole edge goes down with them: API and probe. |
 | Cloudflare Workers AI | 10,000 neurons per day for the account [vendor, re-check]. An answer of the backup model with 600 tokens in and 300 out takes about 63, so that is about 150 answers. | `BACKUP_MODEL`, only while no origin can be reached. Other projects on the account share the allowance. | Not billed on the Workers Free plan: calls fail until 00:00 UTC, and the client gets the error of the origin |
 | Artifact Registry | 0.5 GB of storage per month [vendor, re-check] | One amd64 image per Release. The cleanup policy keeps the two most recent versions and deletes older ones after a day. | Billed per GB-month above 0.5 GB |
 | Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
 | Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
 | Cloud Billing budgets | Free | One budget | |
-| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Docs, Model eval gate (about 40 minutes when a change can affect answers), Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (at most 4,320 runs per 30 days; GitHub started 82 in the 30 days to 2026-12-22) | Free while the repository is public; see [Watching spend](#watching-spend) |
+| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Docs, Model eval gate (about 40 minutes when a change can affect answers), Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (6 runs a day) | Free while the repository is public; see [Watching spend](#watching-spend) |
 | GitHub Container Registry | Free for public packages [vendor, re-check] | Multi-arch images, tagged `sha-<12>` and `latest` | Private packages count against account storage [vendor, re-check] |
 | Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
 | Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1.5 hours per run with both evaluations and the export | The kernel stops |
@@ -75,7 +75,7 @@ their free plans.
 |---|---|---|
 | Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 9 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
 | Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
-| Sentry | Developer plan event quota [vendor, re-check] | Errors only, not the 503 of a service that starts; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0) |
+| Sentry | Developer plan event quota [vendor, re-check] | Errors only, not the 503 of a service that starts; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0). Every plan has one cron monitor [vendor, re-check], and the uptime check uses it |
 | Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 20 metric families in `metrics.py`, each with a few bounded labels |
 
 ## Cloud Run: what consumes the allowance
@@ -127,17 +127,16 @@ Other inputs:
   the 1 GB GGUF and loading it. The log lines `Verified sha256 of ... in N s` and
   `Model ready ... in N s` give the time for each start.
 - **Probe traffic.** It is cheap per request but continuous:
-  - the uptime probe sends at most 4,320 `/health` calls per 30 days (one every
-    10 minutes, plus up to 3 retries when a run fails), and as many authenticated
-    `/v1/models` calls and generations of 16 tokens when `SMOKE_API_KEY` is set. If all
-    of them ran, at about 5 s each on 2 vCPU, the generations would take 43,000 of the
-    180,000 free vCPU-seconds. GitHub skips most scheduled runs,
-    so the real number is far lower (82 runs in the 30 days to 2026-12-22);
+  - the uptime check runs 8,640 times in 30 days and sends three short requests, two of
+    them at the same time to the service with the model. At the 100 ms that are billed at
+    least, that is about 1% of the allowance for that service and half of that for the tools;
+  - the Uptime workflow asks for 180 answers of 16 tokens in 30 days, about 5 s each, which is
+    1% too;
   - each UI tab left open sends one `/health` every 30 seconds, about 86,400 calls
     per 30 days.
 
-  Both are far below 2 million requests. Each call can also keep an instance warm or
-  start one.
+  Together they are far below 2 million requests. Each call can also keep an instance warm or
+  start one. The uptime check is meant to: an idle instance costs nothing, a start does.
 
 **The tools for coding agents** run in a service of their own (`deploy/cloudrun/tools.yaml`)
 with 1 vCPU and 1 GiB, and take from the same allowance:
@@ -178,7 +177,7 @@ would run, and bill, to the end of its budget
 | Weights not baked into the image (`BAKE_MODEL=false`) | `Dockerfile`, Release does not set it | The 1 GB GGUF alone exceeds Artifact Registry's 0.5 GB free storage |
 | Artifact Registry cleanup policy: keep 2 versions, delete older after a day | `deploy/gcp/bootstrap.sh` | Keeps image storage near the free allowance |
 | Secret Manager version added only when a value changed | `release.yml`, "Sync secrets" | Rotations, not deploys, create versions |
-| Uptime probe every 10 minutes, not more often | `uptime.yml` | Keeps probe volume to at most about 4,300 runs per month (three requests each with `SMOKE_API_KEY` set, one of them a generation of 16 tokens) |
+| The uptime check generates nothing, and the Uptime workflow runs every 4 hours | `uptime.ts`, `uptime.yml` | An answer of 16 tokens every 5 minutes would take about 43,000 of the 60,000 seconds of `ORIGIN_SECONDS_PER_MONTH` |
 | Build artifacts kept for 1 day | `release.yml` (`retention-days: 1`) | Minimal artifact storage |
 
 ## Watching spend
@@ -222,10 +221,7 @@ shows daily requests, errors and CPU time. Compare daily requests with 100,000.
 **GitHub Actions.** Free while the repository is public. If it ever becomes private:
 
 - Actions minutes are metered, with each job rounded up to a minute [vendor, re-check];
-- the Uptime workflow alone could use up to 4,320 minutes per 30 days, more than the
-  minutes included with GitHub Free for private repositories [vendor, re-check].
-
-In that case, lower the probe frequency or move the probe elsewhere first.
+- the Uptime workflow alone uses at least 180 minutes per 30 days.
 
 ## When a budget alert fires
 

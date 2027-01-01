@@ -13,8 +13,9 @@ logs and metrics are, and how to do the routine tasks. For outages use
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
 | Tools at `/mcp` | Cloud Run service `fastapi-assistant-tools`: the same image without a model, 1 vCPU and 1 GiB, `minScale 0`, `maxScale 1`. The edge sends `/mcp` there (`X-Served-By: tools-0`), and to the origin above if it does not answer (`origin-0`) | `deploy/cloudrun/tools.yaml`, `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 as described in [ROLLBACK.md](ROLLBACK.md#model-rollback) | `model-release.json` |
-| Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
-| Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
+| Uptime check | A cron trigger of the edge Worker, every 5 minutes: asks both Cloud Run services and Redis, and reports to Sentry ([what it covers](#the-uptime-check)) | `deploy/cloudflare-worker/src/uptime.ts` |
+| Uptime workflow | GitHub Actions through the edge, every 4 hours: `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
+| Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; four Worker secrets (the origin secret, the Upstash URL and token, and the Sentry DSN) | `scripts/setup_secrets.sh` |
 
 **Connected services:**
 
@@ -27,6 +28,7 @@ logs and metrics are, and how to do the routine tasks. For outages use
   rules (folder "FastAPI Assistant") that email the owner when they fire.
 - **Sentry:** the project `fastapi-assistant` gets what either Cloud Run service logs as an
   error. The environment says which one: `cloud-run` with the model, `cloud-run-tools` without.
+  Its cron monitor `edge-uptime` gets the result of the [uptime check](#the-uptime-check).
 
 **Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
 `main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
@@ -37,9 +39,9 @@ emergency fallback only.
 
 **Paging.** Four signals reach a person, all by email:
 
-- GitHub's notification for a failed Uptime run;
+- GitHub's notification for a failed run of the Uptime workflow;
 - Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
-- Sentry, for an issue that it rates as high priority;
+- Sentry, for an issue that it rates as high priority, such as a failed uptime check;
 - the GCP budget alert emails (at 50% and 100% of the budget).
 
 ## Session setup
@@ -89,30 +91,46 @@ Notes:
 | `GET /ready` | Public, same limit | Open | **Readiness.** 200 with `status: "ready"` once the GGUF has been downloaded, hash-checked and loaded. Otherwise 503 with `{"detail": "Model not ready: <load_state>"}`. A 503 call also starts a load if none is running, so a failed load is retried. Cloud Run's startup probe calls it every 5 s and allows 48 failures (240 s) before it restarts the instance. |
 | `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see [Metrics](#metrics)). |
 
-**What the uptime probe covers.** `uptime.yml` runs
-`curl -fsS --retry 3 ... "$EDGE_URL/health"`, which proves that the edge, Cloud Run
-and one container answer. When the `SMOKE_API_KEY` secret is set, it then calls
-`GET /v1/models` through the edge with that key. That call is authenticated end to
-end and passes the origin secret check, so a secret mismatch (every API call 403) or
-a rejected key (401) fails the probe. Finally it asks a question with `max_new_tokens` 16
-and fails if the answer is empty. The temperature of that request is above 0, because the
-edge would answer it from its cache otherwise. The probe does not exercise `/ready`,
-streaming or the quality of an answer.
-
-While no origin can be reached, `/health` at the edge answers 200 with the status `backup`
-(the backup model answers the demo). The probe asks for the status `ok`, so it fails then.
-
-Without `SMOKE_API_KEY`, only `/health` is checked, and a secret mismatch or a broken
-model leaves the probe green.
-
-**Scheduled runs are best effort.** The schedule asks for a run every 10 minutes, but
-GitHub delays or skips most of them: 82 runs started in the 30 days to 2026-12-22, 1 to
-6 a day. An outage can therefore go unnoticed for hours. GitHub also disables scheduled
-runs in a public repository after 60 days without repository activity. Check that the
-probe is still running with `gh run list --workflow uptime.yml --limit 5`.
-
-**Other `/health` traffic.** The web UI calls `/health` every 30 seconds per open tab
+**`/health` in the logs.** The web UI calls `/health` every 30 seconds per open tab
 (`web/src/hooks/useHealth.ts`), so `/health` traffic in the logs is normal.
+
+### The uptime check
+
+Two checks look after the service. Both send an email when something is wrong.
+
+**Every 5 minutes, from the edge** (`src/uptime.ts`). A cron trigger of the Worker asks at once:
+
+- `GET /ready` of the service with the model, which answers 200 only with the model loaded;
+- `GET /v1/models` of the same service, which fails if its secret differs from that of the edge;
+- a `ping` to `/mcp` of the service for the tools, which needs the secret too;
+- Redis. Without it nothing counts towards the [monthly limit](COST_MANAGEMENT.md#the-hard-limits).
+
+It waits as long as a user's request would (`ORIGIN_TIMEOUT_MS`), because a service that is
+writing an answer lets everything else wait. The result goes to the cron monitor `edge-uptime`
+in Sentry, which opens an issue after two failures in a row and closes it after the next success.
+It opens one too when the checks stop coming, so a Worker that no longer runs is noticed.
+
+Sentry does not say what failed. That is in the Worker's log, one line per check:
+
+```bash
+wr tail --format json --search uptime   # live; older ones are in the dashboard
+```
+
+`failures` then has for example `origin-0 /ready: HTTP 503` or `tools-0 /mcp: fetch failed`.
+Without the Worker secret `SENTRY_DSN` the check only writes to this log.
+
+**Every 4 hours, from outside** (`uptime.yml`). GitHub Actions does what a user does, through the
+edge: `/health`, then, with the `SMOKE_API_KEY` secret, `/v1/models` with that key and a question
+with `max_new_tokens` 16. It fails if the answer is empty. The temperature of that request is above
+0, because the edge would answer it from its cache otherwise. While no origin can be reached,
+`/health` at the edge answers 200 with the status `backup` (the backup model answers the demo).
+The workflow asks for the status `ok`, so it fails then.
+
+GitHub starts scheduled runs late and skips some, and it disables them in a public repository
+after 60 days without activity. See the last runs with
+`gh run list --workflow uptime.yml --limit 5`.
+
+Neither check covers streaming or the quality of an answer.
 
 ## Checking the edge and the origin
 
@@ -220,7 +238,8 @@ The Worker writes one JSON line per request (`event: "request"`):
 | `error` | An exception inside the Worker. The client got `500 Internal edge error` (`edge_error`). |
 
 A separate `event: "cache_write_error"` line means an answer could not be written to
-the cache (only with Upstash).
+the cache (only with Upstash). A line with `event: "uptime"` is a run of the
+[uptime check](#the-uptime-check); `report_error` in it says why Sentry did not take the result.
 
 ### Cloud Run logs
 
@@ -517,8 +536,8 @@ well.
 
 - **Metric alerts only send email.** There is no phone or chat paging, and the rules
   in Grafana are a copy of `deploy/grafana/alerts.yaml`: reload them after changing it.
-- **The uptime probe runs only a few times a day** ([Health and readiness
-  endpoints](#health-and-readiness-endpoints)).
+- **An answer is asked for only every 4 hours.** A model that is loaded but writes nothing goes
+  unnoticed until then ([The uptime check](#the-uptime-check)).
 - **On Cloud Run everything waits while an answer is written**, `/health` and the metrics scrape
   too, except the tools at `/mcp`, which have a service of their own. A slow `/health` is no
   fault by itself

@@ -4,8 +4,7 @@
  *
  * Sentry writes an email when two checks in a row fail, and also when they stop coming, which
  * is how a Worker that no longer runs is noticed. No text is generated: an answer every few
- * minutes would take half of ORIGIN_SECONDS_PER_MONTH. uptime.yml asks for one a few times a
- * day.
+ * minutes would take most of ORIGIN_SECONDS_PER_MONTH. uptime.yml asks for one every 4 hours.
  */
 
 import type { Config } from "./config";

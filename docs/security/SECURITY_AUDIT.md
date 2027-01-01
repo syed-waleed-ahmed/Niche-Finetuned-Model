@@ -91,7 +91,7 @@ flowchart LR
     subgraph Z1["Cloudflare edge"]
         Assets["Static assets<br/>web/dist + CSP headers"]
         Worker["Worker fastapi-assistant-edge<br/>key presence (off in public demo mode),<br/>64 KiB cap, rate limit, answer cache,<br/>failover, header hygiene"]
-        WSecret[("Worker secrets<br/>ORIGIN_SHARED_SECRET,<br/>Upstash URL and token")]
+        WSecret[("Worker secrets<br/>ORIGIN_SHARED_SECRET,<br/>Upstash URL and token,<br/>Sentry DSN")]
     end
 
     subgraph Z2["Google Cloud project"]

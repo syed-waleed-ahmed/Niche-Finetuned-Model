@@ -19,9 +19,7 @@ last row under Later), so the deployed model stays.
 
 ## Next
 
-| Item | Why |
-| --- | --- |
-| An uptime check that runs every few minutes | GitHub skips most scheduled runs, so the check runs only a few times a day. A cron trigger of the edge Worker would run on time. |
+Nothing is planned for now.
 
 ## Later
 

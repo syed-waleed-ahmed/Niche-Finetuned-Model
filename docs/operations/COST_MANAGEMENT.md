@@ -30,11 +30,13 @@ service supports. The only capacity evidence is the set of one-off probes in
 
 - That is two thirds of the free 90,000 seconds of the service with the model. It counts
   questions and tool calls, from asking the service to the end of its answer.
-- Starts without a caller, the scrapes of Grafana, `/health` and the release checks are not
-  counted. The remaining third is for them.
+- Starts without a caller, the scrapes of Grafana, `/health` and the checks that a release makes
+  before it gets traffic are not counted. The remaining third is for them.
 - Then the backup model answers callers without a key, and others get a 503 of the type
   `monthly_limit`. Cached answers still work. The count starts again with Google's billing
   month, at midnight Pacific Time.
+- The uptime check then fails at its generation, which is how you hear of it. So does the edge
+  smoke test of a release, after everything is deployed.
 - It needs Upstash. While Redis fails, nothing is counted and nobody is stopped.
 - To see the count, read the key `work:<YYYY-MM>` (milliseconds) in the data browser of the
   Upstash console.

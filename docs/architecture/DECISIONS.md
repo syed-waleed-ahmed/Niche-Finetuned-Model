@@ -444,7 +444,7 @@ stops everything in it.
   would start an instance first.
 - The limit of the demo is 60,000 s. Cloud Run gives away 90,000 s of an instance with 2 vCPU
   and 4 GiB. The rest is for what the edge does not count: starts without a caller, the scrapes
-  of Grafana, and `/health`.
+  of Grafana, `/health`, and the checks that a release makes before it gets traffic.
 - The count lives in Redis, next to the rate limits, so all isolates share it.
 
 **Consequences.**
@@ -454,4 +454,6 @@ stops everything in it.
 - While Redis fails nothing is counted and nobody is stopped. `maxScale 1` and the budget alert
   still hold.
 - The owner's key is stopped too. To go on in such a month, raise the variable and deploy.
-- Probes and deploys reach Cloud Run without the edge, so they are not stopped.
+- The generation of the uptime check and the edge smoke test of a release go through the edge
+  with a key. They are counted, and they fail in a month that is used up. That is how the owner
+  hears of it. A release is deployed by then.

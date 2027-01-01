@@ -264,6 +264,11 @@ ask without a key, limited per IP at the edge, and the UI says so. With the defa
 
 ## Evaluation
 
+The same questions are a public [FastAPI benchmark](docs/BENCHMARK.md), which four other open
+models have answered too. The best of them is Qwen2.5-Coder-7B: more than four times as large as
+the deployed model and without fine-tuning, it gets more right. The deployed model is ahead of
+its own base in the names an answer needs.
+
 `fastapi-assistant eval` answers every held-out question with greedy decoding and
 scores keyword recall (required API identifiers), code validity (every Python block
 parses), and ROUGE-L against a reference. The composite score gates releases, together
@@ -446,6 +451,7 @@ main.py                              run from a clone without installing (python
 data/                                train, eval, development, behavior and scope questions
 eval/                                baseline reports and best.json, which the gate compares with
 eval/reference/                      stored reports of dated measurements
+eval/benchmark/                      other models on the same questions: their files and reports
 eval/sandbox/                        the container that runs the code of evaluated answers
 model-release.json                   the deployed model, pinned to Hub revisions
 docs/                                architecture, operations, security, audit reports
@@ -459,7 +465,7 @@ requirements/serve.txt               hash-pinned lock for the production image (
 mkdocs.yml, requirements/docs.txt    the documentation website
 .devcontainer/                       Codespaces and VS Code
 Dockerfile, docker-compose.yml       production image; local stack with Postgres + pgvector
-.github/workflows/                   ci, release, security, eval, train, rows, uptime, codeql, docs
+.github/workflows/                   ci, release, security, eval, benchmark, train, rows, uptime, codeql, docs
 ```
 
 ## Documentation
@@ -471,7 +477,7 @@ Dockerfile, docker-compose.yml       production image; local stack with Postgres
 | Operations | [Deployment](docs/DEPLOYMENT.md), [runbook](docs/operations/RUNBOOK.md), [incident response](docs/operations/INCIDENT_RESPONSE.md), [rollback](docs/operations/ROLLBACK.md), [cost management](docs/operations/COST_MANAGEMENT.md), [backup and recovery](docs/operations/BACKUP_AND_RECOVERY.md) |
 | Security | [Security policy](SECURITY.md), [security audit and threat model](docs/security/SECURITY_AUDIT.md), [license audit](docs/legal/LICENSE_AUDIT.md) |
 | Audit | [Audit of December 2026](docs/audit/2026-12-AUDIT.md), [initial audit](docs/audit/INITIAL_AUDIT.md), [performance baseline](docs/audit/PERFORMANCE_BASELINE.md), [final verification](docs/audit/FINAL_VERIFICATION.md), [implementation status](docs/IMPLEMENTATION_STATUS.md) |
-| Project | [Model card](MODEL_CARD.md), [roadmap](docs/project/roadmap.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [changelog](CHANGELOG.md), [citation](CITATION.cff), [third-party notices](THIRD_PARTY_NOTICES.md) |
+| Project | [Model card](MODEL_CARD.md), [FastAPI benchmark](docs/BENCHMARK.md), [roadmap](docs/project/roadmap.md), [contributing](CONTRIBUTING.md), [code of conduct](CODE_OF_CONDUCT.md), [changelog](CHANGELOG.md), [citation](CITATION.cff), [third-party notices](THIRD_PARTY_NOTICES.md) |
 
 ## Development
 

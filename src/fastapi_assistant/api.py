@@ -193,6 +193,7 @@ def _init_sentry(settings: Settings) -> None:
     if not (settings.sentry_dsn or "").startswith(("https://", "http://")):
         return
     import sentry_sdk
+    from sentry_sdk.integrations.logging import LoggingIntegration
     from sentry_sdk.integrations.starlette import StarletteIntegration
 
     sentry_sdk.init(
@@ -200,10 +201,14 @@ def _init_sentry(settings: Settings) -> None:
         environment=settings.sentry_environment,
         release=f"fastapi-assistant@{__version__}+{settings.model_version}",
         traces_sample_rate=settings.sentry_traces_sample_rate,
-        # By its default every answer with a 5xx is an error, also the 503 of /ready while the
-        # model loads, several times at each start. A failure is logged as an error, and the SDK
-        # reports that.
-        integrations=[StarletteIntegration(failed_request_status_codes=set())],
+        integrations=[
+            # What the service logs as an error is reported. Without this, a stream that breaks
+            # off or a database that is away would not be. Other log lines stay here.
+            LoggingIntegration(level=None, breadcrumb_level=None, event_level=logging.ERROR),
+            # By its default every answer with a 5xx is an error, also the 503 of /ready while
+            # the model loads, several times at each start.
+            StarletteIntegration(failed_request_status_codes=set()),
+        ],
         # A report is the error and the place in the code. By its defaults the SDK adds what
         # came with the request and the local variables of every frame: the question, the
         # prompt, keys and the address of the client.

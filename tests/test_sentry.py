@@ -84,8 +84,10 @@ events = []
 sentry_sdk.get_client().options["before_send"] = lambda event, hint: events.append(event)
 codes = [TestClient(loading).get("/ready").status_code]
 counts = [len(events)]
-codes.append(TestClient(failing).post("/generate", json={"question": "Hi?"}).status_code)
-counts.append(len(events))
+for stream in (False, True):
+    ask = {"question": "PRIVATE-QUESTION?", "stream": stream}
+    codes.append(TestClient(failing).post("/generate", json=ask).status_code)
+    counts.append(len(events))
 print(json.dumps({"codes": codes, "counts": counts, "events": events}, default=str))
 """
 
@@ -127,6 +129,10 @@ def test_a_report_has_the_error_and_nothing_of_the_request() -> None:
 def test_a_failure_is_reported_once_and_a_start_not_at_all() -> None:
     pytest.importorskip("sentry_sdk")
     report = run(SERVICE)
-    assert report["codes"] == [503, 500]
-    assert report["counts"] == [0, 1]
-    assert "generation exploded" in json.dumps(report["events"])
+    # A stream has begun with a 200 when the model fails.
+    assert report["codes"] == [503, 500, 200]
+    assert report["counts"] == [0, 1, 2]
+    for event in report["events"]:
+        sent = json.dumps(event)
+        assert "generation exploded" in sent
+        assert "PRIVATE-QUESTION" not in sent

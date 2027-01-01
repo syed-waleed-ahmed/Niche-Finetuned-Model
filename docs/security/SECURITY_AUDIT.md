@@ -212,9 +212,9 @@ marked "edge" are enforced by the Worker.
 
 | ID | Threat | Mitigations | Residual risk |
 |---|---|---|---|
-| E1 | Code execution in the origin container | Non-root uid 10001. No compiler, pip, setuptools or wheel in the image. Debian security updates applied at build. Release fails on fixable HIGH and CRITICAL CVEs (F-20). gen2 sandbox. | **Low.** If code does run, the runtime service account can read every secret in the project (project-level `secretAccessor`). The secrets are also in the process environment. |
+| E1 | Code execution in the origin container | Non-root uid 10001. No compiler, pip, setuptools or wheel in the image. Debian security updates applied at build. Release fails on fixable HIGH and CRITICAL CVEs (F-20). gen2 sandbox. | **Low.** If code does run, the runtime service account can read the service's five secrets, and no other of the project (`secret_access.sh`). The secrets are also in the process environment. |
 | E2 | Unsafe deserialisation (`diskcache`, PYSEC-2026-2447) | [Unreachable](#accepted-advisory-diskcache-pysec-2026-2447) | **Low** |
-| E3 | Abuse of CI deploy rights | WIF limited to `main` | **Medium.** The deployer account has project-level `run.admin`, `artifactregistry.writer` and `secretmanager.admin`, and can act as the runtime account (`bootstrap.sh`). A merged workflow change can read or replace every secret (O-4). |
+| E3 | Abuse of CI deploy rights | WIF limited to `main` | **Medium.** The deployer account has project-level `run.admin` and `artifactregistry.writer`, and can act as the runtime account (`bootstrap.sh`). A merged workflow change can deploy anything to Cloud Run, and read the service's five secrets or add a version to them, but reach no other secret (O-4). |
 | E4 | Prompt injection gaining capabilities | The model has no tools, no network access and no write access. Retrieval reads only the documentation index baked at build time. Client `system` messages are dropped (`prompts.normalize_chat`). | **Low.** The only effect is on [the answer text](#prompt-injection-and-model-output-risks). |
 | E5 | Authentication silently disabled | Release refuses an empty `API_KEY` | **Low.** A placeholder `API_KEY` (`disabled`, `none`, `null`, `change-me`) stops the service at startup. An empty one means unset; with no `DATABASE_URL` either, the origin accepts any caller and logs a warning (O-3, fixed). |
 | E6 | Key minting by anyone holding `DATABASE_URL` | `keys create` needs a direct database connection | **Low.** Treat `DATABASE_URL` as an administrator credential. |
@@ -280,7 +280,7 @@ it; the status says what holds today.
 | O-1 | Low | The GCP project id, the runtime service-account address and the Cloud Run URL appear in Release logs, which anyone with read access to the repository's Actions can see. The origin is protected by the shared secret, so this is not exploitable by itself, but it publishes values the operations docs treat as private. | `release.yml`: `cat service.rendered.yaml`; the `Smoke test the origin` step expands the URL |
 | O-2 | Low (was Medium) | The origin could go on generating after the edge had returned 504, or after its caller had left. **Status:** Fixed. In #13: `GENERATION_TIMEOUT_S=60` and `QUEUE_TIMEOUT_S=60` on Cloud Run fit inside the edge's `ORIGIN_TIMEOUT_MS=150000`. In #26 and #38: a generation is cancelled, and its slot released, when its caller's disconnect reaches the service, streaming or not. Cloud Run passes a disconnect on only over HTTP/2, so #38 serves the origin that way (ADR-009). Measured live on 2026-11-14, a request sent right behind an abandoned generation waited 59.8 s (non-streaming) and 58.4 s (streamed) over HTTP/1.1, and was answered in 1.3 s and 2.2 s over HTTP/2. | `schemas.py` (`le=1024`); `service.complete` watches the connection and passes a cancel event to `engine.generate`; `tests/test_disconnect.py` |
 | O-3 | Low | Placeholder values (`""`, `disabled`, `none`, `null`) for `API_KEY` silently disable origin authentication when no database is configured. Release rejects only an empty value. **Status:** Fixed (merged in #13): a placeholder `API_KEY` is rejected at startup, an empty one means unset, and an origin with no authentication logs a warning. | `config.py` `_unset_placeholders`; `auth.Authenticator.enabled`; `release.yml` "Sync secrets" |
-| O-4 | Medium | The deployer service account holds project-wide `roles/secretmanager.admin` and `roles/run.admin`. Its protection is only as strong as the branch protection on `main`. **Status:** Partly mitigated. The "Protect main" ruleset is active: pull requests and the core CI and security checks are required, and force-pushes and deletion are blocked, with admin bypass only through a pull request. The roles themselves are still project-wide. | `bootstrap.sh` lines 52 to 55 and 78 |
+| O-4 | Medium | The deployer service account holds project-wide `roles/secretmanager.admin` and `roles/run.admin`. Its protection is only as strong as the branch protection on `main`. **Status:** Fixed for the secrets on 2026-12-31: the deployer may read the service's five secrets and add versions, the runtime account may read them, and neither has a Secret Manager role on the project. A release with these roles succeeded the same day. `roles/run.admin` stays on the project. The "Protect main" ruleset is active: pull requests and the core CI and security checks are required, and force-pushes and deletion are blocked, with admin bypass only through a pull request. | `secret_access.sh`, `bootstrap.sh` |
 | O-5 | Low | Worker request logs omitted the key identity (a truncated SHA-256 that is already computed) and the client IP, so abuse could not be attributed. **Status:** Fixed for keys (#27): the log records `rl_key_id`, the first 12 hex characters of the key's SHA-256. The IP is deliberately not logged, to keep personal data out of the logs. | `deploy/cloudflare-worker/src/index.ts` `RequestLog`; `test/worker.test.ts` ("logging") |
 | O-6 | Low (latent) | With Upstash configured, if the pipeline returns HTTP 200 but the `INCR` reply is an error, the request proceeds with no rate limit. Errors at the HTTP level correctly fall back to the local limiter. **Status:** Fixed (merged in #13): an unusable `INCR` reply falls back to the in-isolate limiter (test: "rate limit when Redis replies with a command error"). | `index.ts`: `rateLimit` stays null when `toCount` returns null |
 | O-7 | Low | Without a database, feedback comments are logged at INFO, including the user's text. **Status:** Fixed (merged in #13): only the rating and the comment length are logged. | `api.py`, `feedback` |
@@ -358,7 +358,7 @@ demonstration. Add a usage policy before opening the service more widely.
 These are open:
 
 1. **Protect the `production` environment.** Merging to `main` is equivalent to deploying
-   with secret-administrator rights (S4, E3, O-4). `main` itself is protected by the
+   with the rights to read and replace the service's secrets (S4, E3, O-4). `main` itself is protected by the
    "Protect main" ruleset, which:
    - requires pull requests;
    - requires the checks Python 3.11 and 3.12, Postgres + pgvector integration,
@@ -369,17 +369,15 @@ These are open:
 
    Protection rules for the `production` environment are a separate setting. It costs
    nothing and is an owner setting.
-2. **Narrow the deployer's IAM.** Grant Secret Manager rights on the five named
-   secrets instead of the whole project (O-4).
-3. **Fail closed on missing authentication.** Refuse to start when
+2. **Fail closed on missing authentication.** Refuse to start when
    `ORIGIN_SHARED_SECRET` is set but neither a real `API_KEY` nor a `DATABASE_URL` is
    configured (O-3).
-4. **Stop publishing infrastructure identifiers in Actions logs** (O-1). Drop the
+3. **Stop publishing infrastructure identifiers in Actions logs** (O-1). Drop the
    `cat` of the rendered spec, or mask the values with `::add-mask::`.
-5. **Keep an offline, verified copy of the model weights** (D6, F-11). The weights are in
+4. **Keep an offline, verified copy of the model weights** (D6, F-11). The weights are in
    the owner's Hugging Face namespace (`HF_NAMESPACE`), and Release keeps a copy in the
    GitHub release `weights-<model version>`.
-6. **Set a rotation schedule** for the origin secret and the API key. Destroy
+5. **Set a rotation schedule** for the origin secret and the API key. Destroy
    superseded Secret Manager versions
    ([RUNBOOK.md](../operations/RUNBOOK.md#rotate-one-secret)).
 

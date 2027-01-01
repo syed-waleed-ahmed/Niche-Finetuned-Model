@@ -510,6 +510,9 @@ well.
   in Grafana are a copy of `deploy/grafana/alerts.yaml`: reload them after changing it.
 - **The uptime probe runs only a few times a day** ([Health and readiness
   endpoints](#health-and-readiness-endpoints)).
+- **On Cloud Run everything waits while an answer is written**, `/health` and the metrics scrape
+  too. A slow `/health` is no fault by itself
+  ([DECISIONS.md](../architecture/DECISIONS.md), ADR-003).
 - **Metrics are per instance and short-lived** ([Metrics](#metrics)).
 - **A manual Worker deploy drifts from `main` until the next Release.** Use
   `wr deployments list` and the deploy message to see what is live.

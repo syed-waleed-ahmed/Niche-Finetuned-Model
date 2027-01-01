@@ -230,15 +230,17 @@ Errors are explicit, and `/v1/*` errors use the OpenAI error shape:
 ## Tools for coding agents
 
 `POST /mcp` is a server of the [Model Context Protocol](https://modelcontextprotocol.io/)
-with two tools. Neither asks the model, so nobody waits for an answer to be written:
+with two tools. Neither asks the model:
 
 | Tool | What it does |
 | --- | --- |
 | `search_fastapi_docs` | Searches the documentation of the FastAPI version that the service has installed, by meaning and by words. Returns passages with their examples and the address of the page. |
 | `check_fastapi_code` | Finds imports, attributes and arguments in Python code that do not exist in the installed FastAPI, Starlette, Pydantic, HTTPX and Uvicorn, and imports it forgot. Names what is similar, or the right import. The code is parsed, never run. |
 
-The live demo needs no key and allows 60 calls a minute. Most agents take its address in
-their MCP configuration:
+The live demo needs no key and allows 60 calls a minute. A call takes about half a second, but
+while the demo writes an answer for someone, it waits until that one is finished
+([why](docs/architecture/DECISIONS.md#adr-003-cloud-run-with-request-based-billing-and-a-maxscale-cap-as-the-primary-origin)).
+Most agents take the address in their MCP configuration:
 
 ```json
 {

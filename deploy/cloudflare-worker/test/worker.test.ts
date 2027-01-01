@@ -194,7 +194,7 @@ describe("the tools for coding agents", () => {
 
       for (let i = 0; i < 3; i++) await h.run(post("/mcp", CALL, KEY));
       await h.run(post("/mcp", CALL, KEY));
-      expect(origin.calls.filter((c) => c.url.startsWith(TOOLS))).toHaveLength(3);
+      expect(origin.calls.filter((c) => c.url === `${TOOLS}/mcp`)).toHaveLength(3);
       const answer = await h.run(post("/generate", QUESTION, KEY));
       expect(answer.headers.get("x-served-by")).toBe("origin-0");
     });

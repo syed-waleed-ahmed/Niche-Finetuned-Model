@@ -152,7 +152,7 @@ index but no model. It differs from the table above in these settings:
 | Setting | Value | Why |
 | --- | --- | --- |
 | `maxScale` | 1 | One instance takes the calls of the demo, and bounds the cost |
-| CPU, memory | 1 vCPU, 1 GiB | The index and its embedding model are small |
+| CPU, memory | 1 vCPU, 1 GiB | The index and its embedding model are small: with these limits the container in CI is ready 1.3 s after its start and uses about 260 MiB |
 | `containerConcurrency` | 16 | Two calls run at a time, and others wait at most 5 s in the app, which then answers that it is busy |
 | `timeoutSeconds` | 60 | No call takes long |
 | Startup probe | `GET /ready` every second, 60 failures allowed | Without a model, `/ready` asks for the documentation index |

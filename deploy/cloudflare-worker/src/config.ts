@@ -10,6 +10,7 @@ type VarValue = string | number | boolean | undefined;
 
 export interface Env {
   ORIGINS?: VarValue;
+  TOOLS_ORIGINS?: VarValue;
   ORIGIN_SHARED_SECRET?: VarValue;
   UPSTASH_REDIS_REST_URL?: VarValue;
   UPSTASH_REDIS_REST_TOKEN?: VarValue;
@@ -27,6 +28,8 @@ export interface Env {
 export interface Config {
   /** Origin base URLs without trailing slash, primary first. */
   origins: string[];
+  /** The same for /mcp, asked before `origins`. Empty: the tools are where the model is. */
+  toolsOrigins: string[];
   originSecret: string;
   /** Null when either Upstash var is missing: no cache, and each isolate counts requests itself. */
   upstash: { url: string; token: string } | null;
@@ -106,6 +109,7 @@ export function loadConfig(env: Env): Config {
   const redisToken = str(env.UPSTASH_REDIS_REST_TOKEN);
   return {
     origins: parseOrigins(env.ORIGINS),
+    toolsOrigins: parseOrigins(env.TOOLS_ORIGINS),
     originSecret: str(env.ORIGIN_SHARED_SECRET),
     upstash: redisUrl && redisToken ? { url: redisUrl, token: redisToken } : null,
     rateLimitPerMinute: positiveInt(env.RATE_LIMIT_PER_MINUTE, DEFAULTS.RATE_LIMIT_PER_MINUTE),

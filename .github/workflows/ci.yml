@@ -192,6 +192,28 @@ jobs:
           # Bodies over MAX_REQUEST_BYTES (64 KiB) are refused before parsing or auth.
           python3 -c "import json; print(json.dumps({'question': 'hi', 'pad': 'a' * 70000}))" > big.json
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8080/generate -H 'Content-Type: application/json' -d @big.json)" = 413
+      # As in deploy/cloudrun/tools.yaml, with its CPU and memory.
+      - name: The image without a model offers the tools
+        run: |
+          docker run -d --name tools -p 8081:8080 --cpus 1 --memory 1g --memory-swap 1g \
+            -e API_KEY=ci -e ENGINE_BACKEND=none -e MCP_ENABLED=true fastapi-assistant:ci
+          started=$(date +%s%N)
+          until curl -fsS localhost:8081/ready 2>/dev/null; do
+            test $(( ($(date +%s%N) - started) / 1000000 )) -lt 60000
+            sleep 0.2
+          done
+          echo " ready after $(( ($(date +%s%N) - started) / 1000000 )) ms"
+          call() {
+            curl -fsS -X POST localhost:8081/mcp -H 'X-API-Key: ci' -H 'Content-Type: application/json' \
+              -w '\n%{stderr}%{time_total} s\n' \
+              -d "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"$1\",\"arguments\":$2}}"
+          }
+          call search_fastapi_docs '{"query":"How do I declare a path parameter?"}' > search.json
+          jq -e '.result.structuredContent.results | length == 3' search.json
+          call check_fastapi_code '{"code":"from fastapi import FastAPY"}' > check.json
+          jq -e '.result.structuredContent.problems | length == 1' check.json
+          test "$(curl -s -o /dev/null -w '%{http_code}' -X POST localhost:8081/generate -H 'X-API-Key: ci' -d '{}')" = 404
+          docker stats --no-stream --format 'memory {{.MemUsage}}' tools
       # A new index moves every similarity. No question about FastAPI may be declined.
       - name: Questions outside FastAPI are declined, and no others
         run: |

@@ -1,0 +1,66 @@
+# Cloud Run service for the tools at /mcp: the same image as service.yaml, without the
+# model. There, every request waits while an answer is being written (DECISIONS.md,
+# ADR-003), and the tools need no model. Rendered and deployed by release.yml, after
+# service.yaml. The edge sends /mcp here first (TOOLS_ORIGINS) and to service.yaml when this
+# service does not answer.
+#
+# Free-tier posture: as in service.yaml. Half of its CPU and a quarter of its memory, billed
+# only while a call runs.
+apiVersion: serving.knative.dev/v1
+kind: Service
+metadata:
+  name: fastapi-assistant-tools
+  labels:
+    cloud.googleapis.com/location: ${REGION}
+  annotations:
+    run.googleapis.com/ingress: all
+spec:
+  template:
+    metadata:
+      annotations:
+        autoscaling.knative.dev/minScale: "0"
+        autoscaling.knative.dev/maxScale: "1"
+        run.googleapis.com/cpu-throttling: "true"
+        run.googleapis.com/startup-cpu-boost: "true"
+        run.googleapis.com/execution-environment: gen2
+    spec:
+      # Two calls run at a time and the next ones wait up to 5 s (mcp.py).
+      containerConcurrency: 16
+      timeoutSeconds: 60
+      serviceAccountName: fastapi-assistant-run@${PROJECT_ID}.iam.gserviceaccount.com
+      containers:
+        - name: app
+          image: ${IMAGE}
+          ports:
+            - name: h2c
+              containerPort: 8080
+          resources:
+            limits:
+              cpu: "1"
+              memory: 1Gi
+          env:
+            - { name: ENGINE_BACKEND, value: "none" }
+            - { name: MCP_ENABLED, value: "true" }
+            - { name: MODEL_VERSION, value: "${MODEL_VERSION}" }
+            - { name: SENTRY_ENVIRONMENT, value: "cloud-run-tools" }
+            - { name: PUBLIC_DEMO, value: "${PUBLIC_DEMO}" }
+            - name: ORIGIN_SHARED_SECRET
+              valueFrom: { secretKeyRef: { name: origin-shared-secret, key: latest } }
+            - name: API_KEY
+              valueFrom: { secretKeyRef: { name: api-key, key: latest } }
+            - name: DATABASE_URL
+              valueFrom: { secretKeyRef: { name: database-url, key: latest } }
+            - name: METRICS_TOKEN
+              valueFrom: { secretKeyRef: { name: metrics-token, key: latest } }
+            - name: SENTRY_DSN
+              valueFrom: { secretKeyRef: { name: sentry-dsn, key: latest } }
+          startupProbe:
+            # Without a model /ready asks for the documentation index.
+            httpGet: { path: /ready, port: 8080 }
+            periodSeconds: 1
+            timeoutSeconds: 1
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: { path: /health, port: 8080 }
+            periodSeconds: 30
+            timeoutSeconds: 5

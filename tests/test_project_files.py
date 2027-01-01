@@ -37,8 +37,12 @@ def test_every_secret_of_the_service_has_its_access_granted():
     """The deployer and the service reach only the secrets that secret_access.sh names."""
     script = (ROOT / "deploy" / "gcp" / "secret_access.sh").read_text(encoding="utf-8")
     release = (ROOT / ".github" / "workflows" / "release.yml").read_text(encoding="utf-8")
-    service = (ROOT / "deploy" / "cloudrun" / "service.yaml").read_text(encoding="utf-8")
+    services = [
+        (ROOT / "deploy" / "cloudrun" / name).read_text(encoding="utf-8")
+        for name in ("service.yaml", "tools.yaml")
+    ]
     granted = set(re.search(r"^SECRETS=\((.+)\)$", script, re.M)[1].split())
     written = set(re.findall(r"^ +sync ([a-z-]+) ", release, re.M))
-    read = set(re.findall(r"secretKeyRef: \{ name: ([a-z-]+),", service))
-    assert granted == written == read
+    for service in services:
+        read = set(re.findall(r"secretKeyRef: \{ name: ([a-z-]+),", service))
+        assert granted == written == read

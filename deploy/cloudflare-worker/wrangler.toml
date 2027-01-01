@@ -33,6 +33,9 @@ directory = "../../web/dist"
 # here on purpose: deploys pass it (`--var ORIGINS:...`, from the EDGE_ORIGINS
 # repository variable in CI), and an unset value fails closed with 502.
 ORIGINS = ""
+# The service for the tools at /mcp, which has no model (deploy/cloudrun/tools.yaml). CI
+# passes its URL. Empty, or when it does not answer: the tools of ORIGINS are used.
+TOOLS_ORIGINS = ""
 # Requests per minute per API key, and per client IP for anonymous/public calls.
 RATE_LIMIT_PER_MINUTE = "20"
 RATE_LIMIT_PER_MINUTE_ANON = "10"

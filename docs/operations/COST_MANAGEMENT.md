@@ -121,6 +121,15 @@ Other inputs:
   Both are far below 2 million requests. Each call can also keep an instance warm or
   start one.
 
+**The tools for coding agents** run in a service of their own (`deploy/cloudrun/tools.yaml`)
+with 1 vCPU and 1 GiB, and take from the same allowance:
+
+- a call of half a second costs half a vCPU-second, so 10,000 calls a month take about 3% of
+  the free vCPU-seconds;
+- the worst case, its one instance busy for a 30-day month, is 2,592,000 vCPU-seconds, about 14
+  times the free allowance, on top of that of the service with the model. The edge's limit of
+  60 calls a minute per caller and `maxScale 1` bound it.
+
 **Long generations.** A non-streaming request with a large `max_new_tokens`
 (lowered to 384 on Cloud Run) generates for at most `GENERATION_TIMEOUT_S` (60 s
 there). The edge waits 150 s, longer than queue plus generation, so that time always

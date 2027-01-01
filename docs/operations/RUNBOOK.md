@@ -11,6 +11,7 @@ logs and metrics are, and how to do the routine tasks. For outages use
 |---|---|---|
 | Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
 | Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
+| Tools at `/mcp` | Cloud Run service `fastapi-assistant-tools`: the same image without a model, 1 vCPU and 1 GiB, `minScale 0`, `maxScale 1`. The edge sends `/mcp` there (`X-Served-By: tools-0`), and to the origin above if it does not answer (`origin-0`) | `deploy/cloudrun/tools.yaml`, `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 as described in [ROLLBACK.md](ROLLBACK.md#model-rollback) | `model-release.json` |
 | Uptime probe | GitHub Actions through the edge, scheduled every 10 minutes but started only [a few times a day](#health-and-readiness-endpoints): `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
 | Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; three Worker secrets (the origin secret, and the Upstash URL and token) | `scripts/setup_secrets.sh` |
@@ -468,6 +469,8 @@ replaces whatever you deploy here with `main`.
 pass both `--var ORIGINS:...` and `--var MODEL_VERSION:...`, as below. While
 `PUBLIC_DEMO` is on, also pass `--var REQUIRE_API_KEY:false`, as Release does;
 otherwise the edge asks every caller for a key.
+Without `--var TOOLS_ORIGINS:...` (the URL of the Cloud Run service `fastapi-assistant-tools`)
+the tools at `/mcp` work too, from the service with the model.
 
 ```bash
 git switch main && git pull --ff-only
@@ -511,9 +514,11 @@ well.
 - **The uptime probe runs only a few times a day** ([Health and readiness
   endpoints](#health-and-readiness-endpoints)).
 - **On Cloud Run everything waits while an answer is written**, `/health` and the metrics scrape
-  too. A slow `/health` is no fault by itself
+  too, except the tools at `/mcp`, which have a service of their own. A slow `/health` is no
+  fault by itself
   ([DECISIONS.md](../architecture/DECISIONS.md), ADR-003).
-- **Metrics are per instance and short-lived** ([Metrics](#metrics)).
+- **Metrics are per instance and short-lived** ([Metrics](#metrics)). Those of the tools service
+  are not scraped; its calls are in the Worker's and Cloud Run's request logs.
 - **A manual Worker deploy drifts from `main` until the next Release.** Use
   `wr deployments list` and the deploy message to see what is live.
 - **Keyless abuse cannot be attributed.** Worker logs record part of a key's hash

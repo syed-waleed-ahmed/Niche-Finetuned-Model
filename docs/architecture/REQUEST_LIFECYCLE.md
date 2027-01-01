@@ -194,9 +194,10 @@ paths `{"detail": ...}` (`api.py` `_error`).
 `POST /mcp` (`mcp.py`) passes the same checks at the edge and at the origin, with a rate limit
 of its own, and ends there: it does not wait for an admission slot, because no tool uses the
 model. At most two calls run at a time, and one that waits longer than 5 s is told to try
-again. On Cloud Run a call can also wait in front of the service while an answer is written
-([DECISIONS.md](DECISIONS.md), ADR-003). Errors of the protocol are JSON-RPC errors; what an agent can put right itself, such as
-a missing argument, is a result with `isError`, so that its model gets to read it.
+again. On the live demo the edge sends it to a service without the model (`TOOLS_ORIGINS`), and
+to the one with the model only if that service does not answer ([DECISIONS.md](DECISIONS.md),
+ADR-003). Errors of the protocol are JSON-RPC errors; what an agent can put right itself, such
+as a missing argument, is a result with `isError`, so that its model gets to read it.
 
 The Cloud Run front end can also refuse a request by itself, for example with a
 plain-text `429 Rate exceeded.` while a second instance starts

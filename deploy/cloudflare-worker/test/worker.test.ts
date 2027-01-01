@@ -163,6 +163,43 @@ describe("the tools for coding agents", () => {
     expect(redis.store.get(`rl:${ABC_KEY_ID}:${EPOCH_MINUTE}`)).toBe("1");
   });
 
+  describe("with a service of their own", () => {
+    const TOOLS = "https://tools.test";
+    const env = (overrides = {}) => baseEnv({ ORIGINS: ORIGIN_0, TOOLS_ORIGINS: `${TOOLS}/`, ...overrides });
+
+    it("go there, and everything else goes to the model", async () => {
+      const origin = mockFetch({ [TOOLS]: () => json({}), [ORIGIN_0]: () => json(ANSWER) });
+      const h = harness({ fetch: origin.fetch, redis: new FakeRedis() }, env());
+
+      const tools = await h.run(post("/mcp", CALL, KEY));
+      expect(tools.headers.get("x-served-by")).toBe("tools-0");
+      const answer = await h.run(post("/generate", QUESTION, KEY));
+      expect(answer.headers.get("x-served-by")).toBe("origin-0");
+      expect(origin.calls.map((c) => c.url)).toEqual([`${TOOLS}/mcp`, `${ORIGIN_0}/generate`]);
+      expect(origin.calls[0]?.headers.get("x-origin-secret")).toBeTruthy();
+    });
+
+    it("go to the service with the model when their own does not answer", async () => {
+      const origin = mockFetch({ [TOOLS]: () => networkError(), [ORIGIN_0]: () => json({}) });
+      const h = harness({ fetch: origin.fetch, redis: new FakeRedis() }, env());
+
+      const res = await h.run(post("/mcp", CALL, KEY));
+      expect(res.status).toBe(200);
+      expect(res.headers.get("x-served-by")).toBe("origin-0");
+    });
+
+    it("leave the circuit of the service with the model closed when theirs opens", async () => {
+      const origin = mockFetch({ [TOOLS]: () => networkError(), [ORIGIN_0]: () => json(ANSWER) });
+      const h = harness({ fetch: origin.fetch, redis: new FakeRedis() }, env({ ORIGINS: `${ORIGIN_0},${ORIGIN_1}` }));
+
+      for (let i = 0; i < 3; i++) await h.run(post("/mcp", CALL, KEY));
+      await h.run(post("/mcp", CALL, KEY));
+      expect(origin.calls.filter((c) => c.url.startsWith(TOOLS))).toHaveLength(3);
+      const answer = await h.run(post("/generate", QUESTION, KEY));
+      expect(answer.headers.get("x-served-by")).toBe("origin-0");
+    });
+  });
+
   it("answers GET itself, because there is no stream of events", async () => {
     const redis = new FakeRedis();
     const origin = mockFetch({ [ORIGIN_0]: () => json({}) });

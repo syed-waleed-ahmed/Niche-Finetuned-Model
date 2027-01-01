@@ -172,7 +172,12 @@ Implemented in `engines/llamacpp_engine.py`, `scripts/export_gguf.sh` and the
 - So on Cloud Run the queue and the quick 429 of the service matter only in the first seconds
   of an answer. They work as described on any other host.
 - More CPU than llama.cpp uses would avoid it. Four vCPU for two threads use up the free
-  vCPU-seconds twice as fast, so it stays as it is for the demo.
+  vCPU-seconds twice as fast, so it stays as it is for the questions.
+- The tools at `/mcp` do not need the model, so they have a service of their own,
+  `fastapi-assistant-tools` (`deploy/cloudrun/tools.yaml`): the same image with
+  `ENGINE_BACKEND=none`, one vCPU and 1 GiB, at most one instance. The edge asks it first and
+  the service with the model if it does not answer. It scales to zero on its own, so the first
+  call after a pause waits for its start, which loads no model.
 
 ---
 
@@ -395,6 +400,7 @@ their own.
   server does not have are told which ones it has.
 - Resources, prompts, streams of events and OAuth are not offered. A tool that needs one of
   them is a reason to look at `app.mcp()` again.
-- The tools share the instance with the model. The edge limits their calls apart from the
-  questions, and at most two run at a time. On Cloud Run a call waits while an answer is
-  written (the last update of ADR-003).
+- The edge limits their calls apart from the questions, and at most two run at a time.
+- The tools can share an instance with the model, as on a server of your own. On Cloud Run they
+  have a service without it, because a call would wait there while an answer is written (the
+  last update of ADR-003).

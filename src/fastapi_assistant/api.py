@@ -12,6 +12,9 @@ Routes:
 * ``GET /v1/models``, ``POST /v1/chat/completions`` — OpenAI-compatible
 * ``POST /v1/feedback`` — rate an answer by request id
 * ``POST /mcp`` — tools for coding agents, with ``MCP_ENABLED``
+
+With ``ENGINE_BACKEND=none`` there is no model, and only the probes, the metrics and
+``/mcp`` are served.
 """
 
 from __future__ import annotations
@@ -176,8 +179,9 @@ def create_app(
     _add_error_handlers(app, metrics)
     require_principal = _principal_dependency(authenticator, store)
     app.include_router(_ops_routes(service, authenticator))
-    app.include_router(_native_routes(service, require_principal))
-    app.include_router(_openai_routes(service, require_principal))
+    if settings.engine_backend != "none":
+        app.include_router(_native_routes(service, require_principal))
+        app.include_router(_openai_routes(service, require_principal))
     if settings.mcp_enabled:
         app.include_router(mcp_routes(service, require_principal, settings.cors_allow_origins))
     return app
@@ -582,8 +586,13 @@ def _ops_routes(service: AssistantService, authenticator: Authenticator) -> APIR
     def ready() -> HealthResponse:
         """Readiness probe: 200 once the model is loaded; starts loading if idle.
 
-        Non-blocking, so platform probes never time out while weights download.
+        Non-blocking, so platform probes never time out while weights download. Without a
+        model, the service is ready when it has the documentation to search.
         """
+        if settings.engine_backend == "none":
+            if service.retriever is None:
+                raise HTTPException(status_code=503, detail="The documentation index is missing")
+            return _health("ready")
         if engine.is_loaded:
             return _health("ready")
         engine.start_background_load()

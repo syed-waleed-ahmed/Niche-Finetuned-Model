@@ -16,6 +16,7 @@ Worker from there. The evidence in the table refers to the
 | --- | --- | --- |
 | Edge Worker `fastapi-assistant-edge` with the web UI, at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev | Live. Deployed by Release (`deploy-edge`) from `main`. | `.github/workflows/release.yml`; implementation status |
 | Cloud Run service `fastapi-assistant` | Live, deployed by Release from `main` | Audit header; `.github/workflows/release.yml` |
+| Cloud Run service `fastapi-assistant-tools`, the tools at `/mcp` without the model | Deployed by Release from `main`, from the same image | `deploy/cloudrun/tools.yaml`; `.github/workflows/release.yml` |
 | Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB) | `model-release.json` (`"finetuned": true`) |
 | Authentication | Public demo (`PUBLIC_DEMO=true`): no key needed, limited per IP address. The static owner key (Secret Manager) and the per-user keys (Neon) are accepted too; origin locked to the edge | Implementation status |
 | Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | [Audit](../audit/INITIAL_AUDIT.md#strengths-confirmed); `deploy/gcp/bootstrap.sh` |
@@ -56,13 +57,13 @@ flowchart TB
     subgraph GCP["Google Cloud project"]
         AR[("Artifact Registry<br/>amd64 image")]
         SM[("Secret Manager")]
-        CR["Cloud Run<br/>fastapi-assistant"]
+        CR["Cloud Run<br/>fastapi-assistant<br/>fastapi-assistant-tools"]
     end
 
     DeployRun -->|"Workload Identity Federation"| GCP
     DeployRun -->|"copy amd64 digest"| AR
     DeployRun -->|"add version only if changed"| SM
-    DeployRun -->|"service.yaml rendered from model-release.json"| CR
+    DeployRun -->|"service.yaml and tools.yaml, rendered from model-release.json"| CR
     AR --> CR
     SM --> CR
 
@@ -83,8 +84,8 @@ and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelle
 | `publish` | After `build` | Creates one multi-arch manifest tagged `sha-<12 chars>` and `latest`. | |
 | `scan` | After `publish` | Trivy scans the published image twice: once to upload SARIF to code scanning, once with `exit-code: 1` on fixable `CRITICAL,HIGH` (`ignore-unfixed: true`). `/models/rag_index` is skipped because the baked documentation contains an example JWT (F-21). | Fails the release on a fixable HIGH or CRITICAL CVE |
 | `mirror-weights` | `vars.GCP_PROJECT_ID` set | Copies the GGUF pinned in `model-release.json` to the GitHub release `weights-<model version>`, with its NOTICE and licence, unless that release already holds a file with the same SHA-256. | A failure is a warning: the service then downloads from the Hub |
-| `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys, grants `allUsers` the invoker role, then polls `/health` and `/ready` on the new URL. | Smoke: `/ready` must answer 200 |
-| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit) and `ORIGINS` from `vars.EDGE_ORIGINS`. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set. Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
+| `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` and `tools.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys both services, grants `allUsers` the invoker role on them, then polls `/health` and `/ready` of each. | Smoke: `/ready` of both must answer 200 |
+| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit), `ORIGINS` from `vars.EDGE_ORIGINS`, and `TOOLS_ORIGINS`, the URL of the tools service that was just deployed. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set. Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
 | `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
 | `warm-cache` | After `smoke-edge`, under the same conditions | Asks the web UI's example questions through the edge (`web/scripts/warm-cache.ts`), because every deployed commit starts with an empty answer cache. Takes up to a few minutes of the one instance; without Upstash it changes nothing. | None: a failure does not fail the run |
 
@@ -142,6 +143,23 @@ Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVIS
 `model-release.json` through `export.manifest_env`. `GGUF_MIRROR_URL` is built in
 `release.yml` from the model version; it names the copy that `mirror-weights` keeps.
 
+### The service for the tools
+
+`deploy/cloudrun/tools.yaml` runs the same image as `fastapi-assistant-tools`, with
+`ENGINE_BACKEND=none`: it serves the probes, `/metrics` and `/mcp`, and loads the documentation
+index but no model. It differs from the table above in these settings:
+
+| Setting | Value | Why |
+| --- | --- | --- |
+| `maxScale` | 1 | One instance takes the calls of the demo, and bounds the cost |
+| CPU, memory | 1 vCPU, 1 GiB | The index and its embedding model are small |
+| `containerConcurrency` | 16 | Two calls run at a time, and others wait at most 5 s in the app, which then answers that it is busy |
+| `timeoutSeconds` | 60 | No call takes long |
+| Startup probe | `GET /ready` every second, 60 failures allowed | Without a model, `/ready` asks for the documentation index |
+
+It reads the same five secrets with the same service account, so a key works on both. Grafana
+does not scrape it: a scrape every minute would start it again and again for a few calls.
+
 ## Container image
 
 `Dockerfile`, two stages:
@@ -166,10 +184,10 @@ than baked: [DECISIONS.md](DECISIONS.md), ADR-007.
 `REQUIRE_API_KEY` true,
 `KEY_VERIFIED_TTL_SECONDS` 300, `MAX_REQUEST_BYTES` 65,536) and the static assets
 directory `../../web/dist`. `ORIGINS` is empty in the file on purpose; an unset value
-fails closed with 502. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set
+fails closed with 502. `TOOLS_ORIGINS` is empty too; without it `/mcp` goes to `ORIGINS`. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set
 with `wrangler secret put`, never in the file.
 
-Release deploys the Worker on every run, passing `ORIGINS`, `MODEL_VERSION` and
+Release deploys the Worker on every run, passing `ORIGINS`, `TOOLS_ORIGINS`, `MODEL_VERSION` and
 `REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live Worker and its cache
 namespace track `main`: each deployed commit starts an empty cache. A manual
 `wrangler deploy` is an emergency fallback only; it must pass the same vars

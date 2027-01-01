@@ -54,6 +54,7 @@ flowchart LR
 
     subgraph GCP["Google Cloud"]
         Run["Cloud Run origin<br/>FastAPI service, src/fastapi_assistant"]
+        Tools["Cloud Run, tools only<br/>the same image without a model"]
         Engine["llama.cpp engine<br/>in-process, GGUF Q4_K_M"]
         SM[("Secret Manager")]
         AR[("Artifact Registry")]
@@ -71,6 +72,7 @@ flowchart LR
     Client -->|HTTPS| Worker
     Worker -->|"REST pipeline"| Redis
     Worker -->|"X-Origin-Secret"| Run
+    Worker -->|"/mcp"| Tools
     Worker -.->|"failover"| Backup
     Run --> Engine
     Run -->|"keys, usage, feedback"| PG

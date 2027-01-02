@@ -50,6 +50,7 @@ So this brings back code and model together.
 
     For an older commit, [run its Release again](#run-an-earlier-release-again). That copies
     the image from GHCR once more.
+
 4. Send all traffic to it, and confirm:
 
     ```bash
@@ -131,6 +132,7 @@ nothing is trained again.
     Leave the files in `eval/` as they are: the questions are newer than that release. For a
     later release whose evaluation used the present questions,
     [revert](#revert-on-main-preferred) its pull request as a whole.
+
 3. **The gate:** the pull request starts the "Model eval gate", which refuses a model that
    is worse than the one on `main`
    ([rules](../architecture/MODEL_PIPELINE.md#gate-2-production-backend-eval)). For

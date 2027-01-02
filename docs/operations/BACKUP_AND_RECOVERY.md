@@ -85,6 +85,7 @@ If the owner or the name is different afterwards:
 
     Then run `bootstrap.sh` with the new `GITHUB_REPO`
     ([step 2 of the rebuild](#rebuild-the-whole-stack-from-scratch)).
+
 3. Take the access from the old repository: look at the deployer account with
    `gcloud iam service-accounts get-iam-policy`, and remove the principal set of the old
    repository with `gcloud iam service-accounts remove-iam-policy-binding`.
@@ -117,6 +118,7 @@ revisions never become ready. Instances that run keep serving until Cloud Run st
     - **The Hub repository is gone:** upload the file to a repository that the owner
       controls, change `repo_id` and `revision` in `model-release.json`, keep `sha256`, and
       merge.
+
 4. The same `sha256` proves that it is the same model. Never change the hash to fit a file
    that you have not verified.
 

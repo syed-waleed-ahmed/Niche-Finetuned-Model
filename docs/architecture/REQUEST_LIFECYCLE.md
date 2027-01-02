@@ -124,9 +124,10 @@ They are tried in the order of the list.
   to the next one. The response of the last one is returned, whatever it is. A deployment
   with one origin therefore passes its 429 and 503 to the client.
 - **Circuit breaker.** Three network errors or timeouts in a row open the circuit of an
-  origin for 30 s. It is then skipped while another one is available, and if all are open,
-  all are tried. Any HTTP response closes a circuit, even a 503. The state belongs to one
-  isolate, and the tools service has a breaker of its own.
+  origin for 30 s. It is then skipped while another one is available. If all are open, the
+  [backup model](#backup-model) answers where it may, and for other callers all origins are
+  tried. Any HTTP response closes a circuit, even a 503. The state belongs to one isolate,
+  and the tools service has a breaker of its own.
 - **Added headers.** `X-Origin-Secret`, `X-Request-ID` and `X-Forwarded-For`. Headers with
   which a client could pretend to be the edge are removed.
 

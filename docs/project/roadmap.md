@@ -11,9 +11,9 @@ request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/c
 
 ## The open problem
 
-The model is wrong too often. About one in five answers with code uses an API that does not
-exist. The evaluation measures this, the release gate judges it, and every answer names what
-the check found. What is missing is a model that is right more often.
+The model is wrong too often. More than one in five answers with code use an API that does
+not exist. The evaluation measures this, the release gate judges it, and every answer names
+what the check found. What is missing is a model that is right more often.
 
 It lacks the names of APIs. With exactly the right names in the prompt it answers 33 of 96
 development questions fully right, against 9 without documentation and 12 with it. Three

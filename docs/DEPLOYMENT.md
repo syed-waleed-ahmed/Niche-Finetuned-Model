@@ -19,7 +19,7 @@ service to others.
 
 ## Before you start
 
-Install these tools: `git`, `gh`, `gcloud`, Node 22, Python 3.11 or newer, and bash (Git
+Install these tools: `git`, `gh`, `gcloud`, Node 22, Python 3.11 or 3.12, and bash (Git
 Bash on Windows).
 
 1. Fork the repository, clone your fork, and enable the workflows on its **Actions** page.

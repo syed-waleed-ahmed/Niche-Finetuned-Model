@@ -10,6 +10,8 @@ card](MODEL_CARD.md#previous-releases).
 
 ## [Unreleased]
 
+## [2.7.0] - 2027-01-02
+
 ### Added
 
 - The evaluation report has `no_code`, the share of the answers without any Python block
@@ -20,7 +22,7 @@ card](MODEL_CARD.md#previous-releases).
 
 - All documents are written anew. The [API reference](docs/API.md), the
   [configuration](docs/CONFIGURATION.md) and the [evaluation](docs/EVALUATION.md) have pages
-  of their own, and the documentation site has a new menu.
+  of their own, and the documentation site has a new menu (#206, #207, #208).
 
 ## [2.6.1] - 2027-01-02
 
@@ -640,7 +642,8 @@ The GitHub release of this version was published on 2026-11-13.
 Scripts that fine-tuned TinyLlama-1.1B-Chat with LoRA on 5 training and 2 evaluation rows,
 an interactive command line (`main.py`), and the resulting adapter in `outputs/`.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.1...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.7.0...HEAD
+[2.7.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.1...v2.7.0
 [2.6.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...v2.5.0

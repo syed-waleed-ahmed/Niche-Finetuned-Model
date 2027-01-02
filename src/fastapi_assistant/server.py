@@ -15,9 +15,10 @@ Two servers are supported (``HTTP_SERVER``):
 from __future__ import annotations
 
 import asyncio
+import importlib.metadata
 import logging
 from collections.abc import Awaitable, Callable
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, cast
 
 from .config import Settings
 
@@ -57,7 +58,46 @@ async def serve_hypercorn(
     """Serve ``app`` until ``shutdown_trigger`` returns (or SIGINT/SIGTERM without one)."""
     from hypercorn.asyncio import serve
 
+    if importlib.metadata.version("hypercorn").startswith("0.18."):
+        _let_early_answers_keep_the_connection()
     await serve(app, config, shutdown_trigger=shutdown_trigger)
+
+
+def _let_early_answers_keep_the_connection() -> None:
+    """Keep an HTTP/2 connection alive when a request is answered before its body has come.
+
+    A 403 or a 405 does not wait for the body. Hypercorn 0.18 then stops reading from the
+    connection: a piece of the body that comes after the answer raises a ``KeyError``, and
+    one that waits for room in the queue of the app waits for ever. Cloud Run sends the
+    requests of many callers over one connection, so all of them would hang
+    (https://github.com/pgjones/hypercorn/issues/389). Version 0.19 reads on, but needs
+    Python 3.13. This can go once the image has both.
+    """
+    import hypercorn.protocol
+    from h2.events import DataReceived, Event
+    from hypercorn.protocol.h2 import H2Protocol
+
+    class PatientH2Protocol(H2Protocol):
+        async def _handle_events(self, events: list[Event]) -> None:
+            for event in events:
+                if isinstance(event, DataReceived) and event.stream_id not in self.streams:
+                    # Dropped, but counted, or the client could send nothing more.
+                    self.connection.acknowledge_received_data(
+                        event.flow_controlled_length, event.stream_id
+                    )
+                else:
+                    await super()._handle_events([event])
+            await self._flush()
+
+        async def _close_stream(self, stream_id: int) -> None:
+            put = getattr(self.streams.get(stream_id), "app_put", None)
+            if put is not None:  # the ``put`` of a queue that nobody reads any more
+                queue = cast("asyncio.Queue[Any]", put.__self__)
+                while not queue.empty():
+                    queue.get_nowait()
+            await super()._close_stream(stream_id)
+
+    hypercorn.protocol.H2Protocol = PatientH2Protocol  # type: ignore[misc]
 
 
 def run(settings: Settings) -> None:

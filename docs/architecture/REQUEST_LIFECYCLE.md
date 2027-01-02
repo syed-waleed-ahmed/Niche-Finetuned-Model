@@ -1,12 +1,22 @@
+---
+description: "The way of one request through the edge Worker and the origin: every step, the source of every status code, streaming, and the time limits."
+---
+
 # Request lifecycle
 
-How one `POST /v1/chat/completions` request travels through the edge Worker and the
-origin, in the order the code runs, and where every status code comes from.
-Component overview: [SYSTEM_ARCHITECTURE.md](SYSTEM_ARCHITECTURE.md).
+This page follows one `POST /v1/chat/completions` request from the edge Worker to the engine
+and back, in the order in which the code runs. It is for engineers who debug or change this
+path. What a client sees is in the [API reference](../API.md).
 
-Defaults in this document are the values in `deploy/cloudflare-worker/wrangler.toml`,
-`deploy/cloudflare-worker/src/config.ts`, `src/fastapi_assistant/config.py`, and
-the Cloud Run overrides in `deploy/cloudrun/service.yaml`.
+- The **edge Worker** is the Cloudflare Worker that receives every request
+  (`deploy/cloudflare-worker/src/`).
+- An **origin** is a server behind it that runs the FastAPI service
+  (`src/fastapi_assistant/`).
+- The **tools service** is the same service without the model. It answers `/mcp`.
+- The **backup model** is a model on Cloudflare Workers AI that answers while no origin can.
+
+Values are those of the deployment, from `wrangler.toml` and `deploy/cloudrun/service.yaml`.
+[Timeouts and budgets](#timeouts-and-budgets) also has the defaults of the code.
 
 ## Sequence
 
@@ -15,263 +25,277 @@ sequenceDiagram
     autonumber
     participant C as Client
     participant W as Edge Worker
-    participant R as Upstash Redis, optional
-    participant M as Origin middleware
-    participant H as Route handler
+    participant R as Upstash Redis
+    participant O as Origin checks
     participant A as Admission
-    participant E as llama.cpp engine
+    participant E as Engine (llama.cpp)
 
-    C->>W: POST /v1/chat/completions with API key
-    Note over W: classifyPath. /metrics and unknown paths get 404
-    opt no key and REQUIRE_API_KEY is true
-        W-->>C: 401 authentication_error
+    C->>W: POST /v1/chat/completions
+    Note over W: path, key present, size of the body
+    opt refused
+        W-->>C: 404, 405, 401 or 413
     end
-    Note over W: readBodyCapped, limit 64 KiB
-    opt body larger than MAX_REQUEST_BYTES
-        W-->>C: 413 request_too_large
+    W->>R: one pipeline: count the request, read answer, key marker and month
+    R-->>W: values (without Redis the isolate counts by itself)
+    opt over the rate limit
+        W-->>C: 429 rate_limited
     end
-    alt Upstash configured and answering
-        W->>R: one pipeline: INCR and EXPIRE rate key, GET cache entry, GET key marker
-        R-->>W: count, cached body, marker
-    else Upstash absent or failing
-        W->>W: LocalRateLimiter.hit, counted in this isolate
+    opt stored answer, and the key is known or not needed
+        W-->>C: 200, X-Cache HIT
     end
-    opt count above the per-minute limit
-        W-->>C: 429 rate_limited with Retry-After
+    W->>O: forward with X-Origin-Secret and X-Request-ID
+    opt no origin answers
+        W-->>C: answer of the backup model, or 502, 503, 504
     end
-    opt cached answer present and key marker present
-        W-->>C: 200 from cache, X-Cache HIT
+    Note over O: origin secret, size, key, schema
+    opt refused
+        O-->>C: 403, 413, 401 or 400
     end
-    W->>M: forward with X-Origin-Secret, X-Request-ID, X-Forwarded-For
-    Note over W,M: forwardWithFailover skips origins with an open circuit
-    opt every origin failed at the network level
-        W-->>C: 502 upstream_unavailable or 504 upstream_timeout
+    opt certainly not about FastAPI
+        O-->>C: 200 with a fixed reply
     end
-    Note over C,W: on a public demo a caller without a key gets an answer of the backup model instead
-    opt platform in front of the origin answered a non-JSON 429 or 5xx
-        W-->>C: same status as a JSON error with Retry-After
+    Note over O: shorten the conversation, count the tokens of the prompt
+    O->>A: ask for a slot
+    opt no slot
+        A-->>C: 429 or 503 overloaded
     end
-    opt X-Origin-Secret missing or wrong
-        M-->>W: 403
+    A->>E: generate in a worker thread
+    alt stream
+        E-->>C: one chunk per token
+    else JSON
+        E-->>O: whole text
     end
-    opt body larger than MAX_REQUEST_BYTES while reading
-        M-->>W: 413
-    end
-    M->>H: JSON decode, require_principal, schema validation
-    opt key missing or invalid
-        H-->>W: 401 authentication_error
-    end
-    opt invalid schema, over 6000 characters, or last message not from the user
-        H-->>W: 400 invalid_request_error
-    end
-    opt index loaded and the questions are certainly not about FastAPI
-        H-->>W: 200 with a fixed reply, no slot and no model
-    end
-    Note over H: retrieval if enabled, then normalize_chat
-    H->>E: service.fit_chat counts prompt tokens with the model tokenizer
-    opt the last question alone leaves fewer than 16 of the 2048 context tokens
-        H-->>W: 400 context_length_exceeded
-    end
-    H->>A: service.admit
-    opt queue full
-        A-->>W: 429 overloaded with Retry-After
-    end
-    opt no slot within QUEUE_TIMEOUT_S
-        A-->>W: 503 overloaded with Retry-After
-    end
-    A->>E: generate in a worker thread while holding the slot
-    Note over H: service.check compares the code of the complete answer with the installed libraries (api_check)
-    alt stream is true
-        E-->>C: SSE chunks through origin and Worker, api_check in the last one, then a final DONE event
-        W-)R: waitUntil: SET key marker, and SET cache entry if the stream is complete
-    else stream is false
-        E-->>H: text and token counts
-        H-->>W: 200 chat.completion JSON
-        W-)R: waitUntil: SET cache entry, SET key marker
-        W-->>C: 200 with X-Cache MISS or BYPASS
-    end
+    Note over O: slot free again, check the code of the answer
+    O-->>C: last chunk or JSON body, with api_check
+    W-)R: after the response: store key marker and answer
 ```
 
-An origin response of 429, 502, 503 or 504 is retried on the next origin when one
-exists. The last origin's response, whatever its status, is returned to the client,
-rewritten into the edge's JSON error shape only if it is a non-JSON platform error.
-`ORIGINS` lists only Cloud Run (audit F-11), so origin 429 and 503 responses reach the
-client directly.
+Responses of the origin pass through the edge Worker, which the diagram leaves out.
 
 ## Edge steps
 
-All in `deploy/cloudflare-worker/src/index.ts` (`handle`), unless noted.
+All steps are in `handle` in `src/index.ts`, with the details in the files named here.
 
-| Step | Behaviour | Code |
+| Step | What happens | Code |
 | --- | --- | --- |
-| 1. Route | `/metrics` is `blocked` and any path outside the contract is `unknown`: both get 404 without touching Redis or the origin. Built UI files never reach the Worker; Cloudflare serves them from `web/dist`. | `src/routes.ts`, `wrangler.toml` `[assets]` |
-| 2. Key presence | On a protected path (`/generate`, `/v1/*`, not `OPTIONS`), a missing key is a 401 when `REQUIRE_API_KEY` is true (the default). The edge does not validate the key; the origin does. | `src/identity.ts` `extractApiKey` |
-| 3. Identity | `key` identity: the first 32 hex characters of SHA-256(key), limit `RATE_LIMIT_PER_MINUTE` (20). Otherwise `ip` identity from `CF-Connecting-IP`, limit `RATE_LIMIT_PER_MINUTE_ANON` (10). | `src/identity.ts` |
-| 4. Body cap | A declared `Content-Length` over 65,536 bytes is refused before reading; a chunked body is counted and abandoned once it crosses the cap. 413 `request_too_large`. The body is buffered so it can be hashed and replayed to a second origin. | `src/body.ts` |
-| 5. Redis pipeline | One Upstash `/pipeline` call: `INCR rl:<id>:<minute>`, `EXPIRE ... 70`, and for cacheable requests `GET c:<model>:<hash>` and `GET kv:<id>`. 2 s timeout. | `src/ratelimit.ts`, `src/cache.ts`, `src/upstash.ts` |
-| 6. Fallback limit | When Upstash is not configured or the pipeline throws, the same fixed window is counted in isolate memory. Rate limiting never turns off. | `src/ratelimit.ts` `LocalRateLimiter` |
-| 7. 429 | Count above the limit: 429 `rate_limited`, `Retry-After` (seconds to the end of the window), `X-RateLimit-Limit`, `-Remaining`, `-Reset`. | `src/ratelimit.ts` |
-| 8. Cache HIT rule | A request is cacheable only when Redis answered, it is a `POST` to `/generate` or `/v1/chat/completions`, the body is a JSON object of at most 64 KiB, `temperature` is absent, null or 0, `stream` is a boolean, null or absent, and the request does not come from a page on another origin (a hit has no CORS headers). A streamed and a JSON answer have separate entries. A stored answer is served only if the key's `kv:` marker exists, that is, the origin accepted this key within `KEY_VERIFIED_TTL_SECONDS` (300 s). Unknown keys always reach the origin. With `REQUIRE_API_KEY=false` (the public demo) no key is needed for an answer, so everybody gets hits. | `src/cache.ts`, `index.ts` |
-| 9. Forward | Origins tried in order. Open circuits are skipped while another origin is available; if every circuit is open, all are tried. The timeout (`ORIGIN_TIMEOUT_MS`, 150 s as deployed; 60 s code default) covers the wait for response headers only, never a streaming body. | `src/proxy.ts` `forwardWithFailover` |
-| 10. Circuit breaker | Three consecutive network failures or timeouts open an origin's circuit for 30 s. Any HTTP response, even a 503, closes it. State is per isolate. | `src/proxy.ts` `CircuitBreaker`, `src/config.ts` |
-| 11. Write-back | On a cache MISS: the key marker is written on any 2xx; the answer is written on a 200 JSON body of at most 64 KiB, with TTL `CACHE_TTL_SECONDS` (86,400), unless the origin sent `Cache-Control: no-store` (an answer that was cut off). A stream is written after its end, if it is complete and at most 256 KiB ([Streaming](#streaming)). The writes run inside `waitUntil`, so they do not delay the response. | `index.ts`, `src/cache.ts`, `src/stream.ts` |
-| 12. Platform errors | If the response that survives failover is a 429, 502, 503 or 504 without a JSON content type, it came from the platform in front of the origin (for example Cloud Run's front end while a new instance starts), not from the app. The Worker discards the body and answers the same status in its JSON shape: type `overloaded` for 429, `upstream_unavailable` otherwise, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized: true`. The app's own 429 and 503 are JSON and pass through unchanged. | `index.ts` (`PLATFORM_RETRY_AFTER_SECONDS`) |
-| 13. Backup model | The month is used up (`ORIGIN_SECONDS_PER_MONTH`), so that no origin is asked; or no origin sent a response; or the last one is an error without a JSON content type that is not a 429. A caller without a key on a public demo then gets the answer of `BACKUP_MODEL` on Workers AI, in the format of the endpoint and with the status 200. It is not cached. If it fails, the error of step 9 or 12 stands. While every circuit is open, the origins are not asked at all. | `src/backup.ts`, `index.ts` |
-| 14. Response headers | Strips `x-cloud-trace-context`, `server`, `via`, `alt-svc`; sets `nosniff`, `X-Cache` (`HIT`, `MISS` or `BYPASS`), `X-Served-By` (`edge-cache`, `backup` or `origin-<n>`), `X-Request-ID`, rate-limit headers; rewrites an origin `Location` to the edge hostname. | `src/http.ts`, `src/proxy.ts` |
+| 1. Route | `/metrics` and paths outside the API get 404. `/mcp` takes only `POST` and `OPTIONS`, others get 405. The files of the web UI never reach the Worker: Cloudflare serves them from `web/dist` | `routes.ts` |
+| 2. Key present | `/generate`, `/v1/*` and `/mcp` without a key get 401 while `REQUIRE_API_KEY` is true. The edge does not know whether a key is valid, the origin does | `identity.ts` |
+| 3. Identity | The bucket of the rate limit is a hash of the key, otherwise the client's IP address. `/mcp` has a bucket of its own | `identity.ts` |
+| 4. Body | Read up to `MAX_REQUEST_BYTES`, above that 413. A declared length is refused before reading. The body is kept, so that it can be hashed for the cache and sent to a second origin | `body.ts` |
+| 5. Redis | One pipeline call counts the request (`rl:`) and reads the stored answer (`c:`), the key marker (`kv:`) and the work of the month (`work:`), as far as the request needs them | `upstash.ts` |
+| 6. Rate limit | 429 above the limit, with `Retry-After`. If Redis fails or is not configured, each isolate counts in its memory | `ratelimit.ts` |
+| 7. Cache | A stored answer ends the request here ([The cache](#the-cache)) | `cache.ts` |
+| 8. Origins | The request goes to the first origin that is available ([Failover](#failover)) | `proxy.ts` |
+| 9. Backup model | It answers when no origin could, for callers who may have it ([Backup model](#backup-model)) | `backup.ts` |
+| 10. Platform errors | A 429, 502, 503 or 504 that is not JSON comes from the platform in front of the origin. The edge sends the same status as a JSON error, with the platform's `Retry-After` or 10 s, and logs `upstream_normalized` | `index.ts` |
+| 11. Headers | Removes headers of the platform, adds `X-Cache`, `X-Served-By`, `X-Request-ID`, `nosniff` and the rate-limit headers, and rewrites `Location` to the edge's host name | `http.ts`, `proxy.ts` |
+| 12. Write-back | After the response (`waitUntil`) the key marker and the answer go to Redis | `cache.ts`, `stream.ts` |
 
-Upstash is configured on the deployed Worker, so limits are shared and deterministic
-requests can be cache hits. If Upstash fails, a request is `X-Cache: BYPASS` and rate
-limiting runs in the per-isolate fallback; see
-[DEPLOYMENT_ARCHITECTURE.md](DEPLOYMENT_ARCHITECTURE.md#live-versus-configured).
+`X-Request-ID` is the client's own value if it has only letters, digits and `._:-` and at
+most 128 characters, otherwise a new UUID. Origin and edge log it, which is how a request is
+followed through both.
+
+### The cache
+
+A request can be answered from the cache if all of this is true:
+
+- it is a `POST` to `/generate` or `/v1/chat/completions` with a JSON object as its body;
+- `temperature` is absent, null or 0, and `stream` is absent, null or a boolean;
+- it does not come from a web page on another site, because a stored answer has no CORS
+  headers;
+- Redis answered.
+
+The entry is found by `MODEL_VERSION` and a hash of path and body, so a stream and a JSON
+answer are two entries. When keys are required, a hit is served only if the key has a
+marker: an origin accepted it within the last `KEY_VERIFIED_TTL_SECONDS` (300). Any other
+key goes to the origin. The marker is written when such a request gets a 2xx answer from an
+origin.
+
+An answer is stored for `CACHE_TTL_SECONDS` (one day) if it is a JSON body of up to 64 KiB
+with status 200, or a complete stream of up to 256 KiB. An origin prevents it with
+`Cache-Control: no-store`, which it sends when an answer was cut off by the time limit.
+
+### Failover
+
+`/mcp` goes to `TOOLS_ORIGINS` first and then to `ORIGINS`, every other path to `ORIGINS`.
+They are tried in the order of the list.
+
+- **Next origin.** A network error, a timeout, or a 429, 502, 503 or 504 sends the request
+  to the next one. The response of the last one is returned, whatever it is. A deployment
+  with one origin therefore passes its 429 and 503 to the client.
+- **Circuit breaker.** Three network errors or timeouts in a row open the circuit of an
+  origin for 30 s. It is then skipped while another one is available, and if all are open,
+  all are tried. Any HTTP response closes a circuit, even a 503. The state belongs to one
+  isolate, and the tools service has a breaker of its own.
+- **Added headers.** `X-Origin-Secret`, `X-Request-ID` and `X-Forwarded-For`. Headers with
+  which a client could pretend to be the edge are removed.
+
+### Monthly limit
+
+The edge adds up how long the origins work on questions and tool calls in a month, from
+asking an origin to the end of its answer. Above `ORIGIN_SECONDS_PER_MONTH` (60,000) it
+sends them no more of these requests until the next month, which starts at midnight Pacific
+Time. The backup model answers where it may, and other callers get a 503 of the type
+`monthly_limit`. Without Redis there is no count and no limit
+([ADR-012](DECISIONS.md#adr-012-limit-the-month-at-the-edge-by-the-time-the-origins-work)).
+
+### Backup model
+
+`BACKUP_MODEL` answers when no origin sent a response, when the last response is an error of
+the platform (not JSON, and not a 429), when every circuit of `ORIGINS` is open, or when the
+month is used up. In the last two cases the origins are not asked at all.
+
+It answers only on a public deployment (`REQUIRE_API_KEY=false`), only callers without a
+key, and not web pages on other sites. It refuses `stop`, `tools`, `functions` and
+`response_format`. The answer has at most 384 tokens, comes in one piece even for a stream,
+and is not cached. If the backup model fails too, the client gets the error that it would
+have had without it
+([ADR-011](DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away)).
 
 ## Origin steps
 
-The middleware runs in this order, outermost first: the `request_context` HTTP
-middleware, `BodySizeLimitMiddleware`, `CORSMiddleware` (`api.py` `_add_middleware`).
+Middleware runs first, from the outside in: `request_context`, `BodySizeLimitMiddleware`,
+`CORSMiddleware`. The route handler is `chat_completions` in `api.py`.
 
-| Step | Behaviour | Code |
+| Step | What happens | Code |
 | --- | --- | --- |
-| 1. Origin lock | If `ORIGIN_SHARED_SECRET` is set and the path is not `/health`, `/ready` or `/metrics`, the `X-Origin-Secret` header must match (`hmac.compare_digest`), or the response is 403 `{"detail": "Direct origin access is not allowed"}`. | `api.py` `request_context` |
-| 2. Body cap | `receive` is wrapped: a declared length over `MAX_REQUEST_BYTES` (65,536), or a streamed count over it, raises 413 on the first read, before JSON parsing. The answer goes out at once; the rest of the body is then read and dropped, up to 10 MiB or 10 s, so that a client that sends everything first can read it. | `limits.py` |
-| 3. JSON decode | Malformed JSON is a 400 on `/v1/*` (a 422 on `/generate`). | FastAPI, `api.py` `validation_error` |
-| 4. Authentication | `require_principal`: the static `API_KEY` by constant-time compare, else SHA-256 lookup in Postgres through a TTL cache. 401 with `WWW-Authenticate: Bearer`. If Postgres is unreachable, a key it accepted recently still works (`KEY_CACHE_STALE_S`, 300 s) and any other database key gets 503 `store_unavailable`. If neither `API_KEY` nor `DATABASE_URL` is configured, authentication is off. With `PUBLIC_DEMO=true` a request without a key is accepted as `anonymous`; a key that is sent must still be valid. | `auth.py`, `api.py` |
-| 5. Schema | Pydantic validation: 1 to 100 messages, each at most 8,000 characters; `max_tokens` 1 to 1,024 (lowered to `MAX_NEW_TOKENS_LIMIT`, 384 on Cloud Run); `n` must be 1; up to 4 `stop` sequences. Content can be a list of text parts. `tools`, `functions` and a `response_format` other than `text` are refused, because an answer that ignores them would break the client. 400 on `/v1/*`, 422 on `/generate`. | `schemas.py` |
-| 6. Character cap | A last user message over `MAX_INPUT_CHARS` (6,000) is a 400 "The message is too long". | `api.py` `chat_completions` |
-| 7. Scope and retrieval | If a documentation index is loaded, questions that are certainly not about FastAPI (every user turn that the model would see; `OFF_TOPIC_BELOW`) get a fixed reply: steps 9 to 11 are skipped, so it needs neither the model nor a slot, and `usage` is 0. Step 12 finds no code in it. Failures let the question pass. Retrieval: only when enabled (`RAG_ENABLED`, false on Cloud Run). Failures degrade to no context. | `service.py` `is_off_topic`, `retrieve`, `scope.py` |
-| 8. Normalise | Client `system` and `developer` messages are dropped, the last `MAX_CHAT_TURNS` (6) messages kept, and of these the oldest left out while all together exceed `MAX_INPUT_CHARS`; retrieved context attached. A conversation that does not end with a user message is a 400. | `prompts.py` `normalize_chat` |
-| 9. Token budget | `service.fit_chat` (`service.fit` for `/generate`) runs before admission. The llama.cpp tokenizer counts content tokens plus a deliberate over-estimate of template tokens (8 per message, 8 fixed). If fewer than 16 tokens of `LLAMACPP_N_CTX` (2,048) remain, a chat goes on without its oldest turn; with only the last question left, and on `/generate`, it is a 400 with `code: context_length_exceeded`. Otherwise `max_tokens` is clamped to the remaining room. | `service.py`, `engines/base.py` `fit`, `engines/llamacpp_engine.py` |
-| 10. Admission | Up to `MAX_CONCURRENCY` (1) run; up to `MAX_QUEUE` (3 on Cloud Run) wait, each at most `QUEUE_TIMEOUT_S` (60 s on Cloud Run). Queue full, or an expected wait over that limit (from a moving average of service time): 429 at once; wait expired: 503. Both use type `overloaded` and a `Retry-After` with the expected wait. A caller that disconnects while it waits leaves the queue, and the engine never starts for it. | `admission.py`, `api.py` `admission_error` |
-| 11. Generation | Runs in a worker thread holding the slot. `GENERATION_TIMEOUT_S` (60 s on Cloud Run, 120 s default) is checked per token and ends the answer with `finish_reason` `length` on the OpenAI API (`timeout` internally). A JSON answer that was cut off, by the time limit or because a remote model server aborted it, carries `Cache-Control: no-store`. | `service.py`, `engines/base.py` `Deadline`, `api.py` `_mark_unfinished` |
-| 12. API check | After the slot is free again, the code of the complete answer is compared with the installed FastAPI, Starlette, Pydantic, pydantic-settings, HTTPX and Uvicorn, without running it (a few milliseconds; `ANSWER_CHECK`). The result is `api_check` in the body, in the `done` event of `/generate` and in the chunk with the `finish_reason` of `/v1`. A failure is logged and leaves it out. | `service.py` `check`, `answer_check.py`, `apicheck.py` |
-| 13. Response | Non-streaming: JSON `chat.completion`. Streaming: see [Streaming](#streaming). Usage is recorded in a background task after the response, so a slow write delays neither the client nor the next request. Every response gets `X-Request-ID`, `X-Process-Time-Ms`, `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer`. | `api.py` |
+| 1. Origin lock | With `ORIGIN_SHARED_SECRET` set, a request without the same `X-Origin-Secret` gets 403. `/health`, `/ready` and `/metrics` are exempt | `api.py` `request_context` |
+| 2. Body | 413 above `MAX_REQUEST_BYTES`, before JSON and key are looked at. The rest of the body is then read and dropped, up to 10 MiB or 10 s, because some clients read the answer only after they have sent everything | `limits.py` |
+| 3. Key | The static `API_KEY`, otherwise a lookup in Postgres with a cache of `KEY_CACHE_TTL_S` (60 s). 401 for a wrong key. `PUBLIC_DEMO=true` lets callers without a key in | `auth.py` |
+| 4. Schema | A wrong field or a last message above `MAX_INPUT_CHARS` is a 400. So is malformed JSON, which is refused even before step 3 | `schemas.py`, `api.py` |
+| 5. Scope | If a documentation index is loaded, a question that is certainly not about FastAPI gets a fixed reply, without slot and model. An error in this check lets the question pass | `scope.py` |
+| 6. Retrieval | Only if `RAG_ENABLED` is true (it is false on Cloud Run). `/generate` has the field `use_retrieval` for it. An error means no documentation, not a failed request | `service.py` `retrieve` |
+| 7. Conversation | System and developer messages of the client are dropped, and the last `MAX_CHAT_TURNS` messages are kept, fewer if they are longer than `MAX_INPUT_CHARS` together. The last one must come from the user, otherwise 400 | `prompts.py` `normalize_chat` |
+| 8. Token budget | Counts the prompt with the model's tokenizer. With less than 16 tokens left in the context window, the conversation loses its oldest turns. If the last question alone is too long, it is a 400 with the code `context_length_exceeded`. Otherwise `max_tokens` is lowered to what fits | `service.py` `fit_chat` |
+| 9. Admission | `MAX_CONCURRENCY` generations run and `MAX_QUEUE` requests wait. A full queue, or an expected wait above `QUEUE_TIMEOUT_S`, is a 429 at once. A wait that reaches this time is a 503 | `admission.py` |
+| 10. Generation | In a worker thread that holds the slot. Every token checks the time limit and whether the client is still there | `service.py`, `engines/` |
+| 11. Answer check | After the slot is free again, the code of the answer is compared with the installed libraries (`api_check`). An error in the check leaves the result out | `service.py` `check` |
+| 12. Response | JSON, or the last events of the stream. Usage is written in a background task after it | `api.py` |
 
-A request that arrives while the model is still loading waits inside step 9:
-`count_prompt_tokens` calls `load()`, which blocks on the load lock until the weights
-are ready. If the load fails, the request gets 503 `model_not_ready` with
-`Retry-After: 30`.
+Three details matter when you debug:
 
-## Status codes
+- **While the model loads**, a request waits in step 8, because counting needs the
+  tokenizer. If loading fails, it gets a 503 `model_not_ready` with `Retry-After: 30`.
+- **While Postgres is away**, a database key that was accepted recently works for
+  `KEY_CACHE_STALE_S` (300 s) more. Any other database key gets a 503 `store_unavailable`.
+  The static key is not affected.
+- **If neither `API_KEY` nor `DATABASE_URL` is set**, the origin asks nobody for a key.
 
-Edge errors use `{"error": {"message", "type"}}` (`src/http.ts`). Origin errors on
-`/v1/*` use the OpenAI envelope `{"error": {"message", "type", "code"}}`; on other
-paths `{"detail": ...}` (`api.py` `_error`).
+### Other endpoints
 
-| Status | Type or code | Origin of the response | Condition | Code |
+`POST /generate` takes the same way. It has one question instead of a conversation, so step
+7 does not apply and step 8 has no turns to leave out. Its errors have FastAPI's shape
+(`{"detail": ...}`), and an invalid request is a 422.
+
+`POST /mcp` passes the same checks at the edge and steps 1 to 3 of the origin, and then ends
+in `mcp.py`. It needs no slot, because no tool uses the model. Two calls run at a time, and
+one that waits longer than 5 s is told that the server is busy. An error that an agent can
+put right, such as a missing argument, is a result with `isError`, so that its model reads
+it. Errors of the protocol are JSON-RPC errors.
+
+## Where status codes come from
+
+The [API reference](../API.md#errors) says what each code means for a client. This table
+says which part sends it. "Edge, for the platform" is step 10 of the edge. A 200 comes from
+the part that `X-Served-By` names.
+
+| Status | Type | Sent by | Condition | Code |
 | --- | --- | --- | --- | --- |
-| 200 | `chat.completion` or SSE | Origin | Success | `api.py` |
-| 200 | cached JSON or SSE, `X-Cache: HIT` | Edge | Cache HIT rule satisfied | `index.ts` |
-| 400 | `invalid_request_error` | Origin | Malformed JSON, schema violation, over 6,000 characters, or last message not from the user | `api.py`, `schemas.py`, `prompts.py` |
-| 400 | `invalid_request_error`, code `context_length_exceeded` | Origin | Prompt does not fit the context window with 16 tokens to spare | `engines/base.py`, `api.py` |
-| 401 | `authentication_error` | Edge | Protected path, no key, `REQUIRE_API_KEY` true | `index.ts` |
-| 401 | `authentication_error` | Origin | Key missing (not with `PUBLIC_DEMO=true`) or not recognised | `auth.py`, `api.py` |
-| 403 | `{"detail": ...}` | Origin | `X-Origin-Secret` missing or wrong (direct origin access) | `api.py` `request_context` |
-| 404 | `not_found` | Edge | `/metrics`, or a path outside the contract | `routes.ts`, `index.ts` |
-| 405 | `method_not_allowed` | Edge | `/mcp` with another method than `POST` | `index.ts` |
-| 404 | `not_found` | Origin | `/v1/feedback` for a request id that no answer has | `service.py`, `api.py` |
-| 413 | `request_too_large` | Edge | Body over 65,536 bytes | `body.ts`, `index.ts` |
-| 413 | `invalid_request_error`, code 413 | Origin | Body over `MAX_REQUEST_BYTES`; reachable directly or if the edge cap is raised | `limits.py` |
-| 429 | `rate_limited` | Edge | Per-minute limit exceeded (Redis or per-isolate) | `ratelimit.ts`, `index.ts` |
-| 429 | `overloaded` | Origin | Admission queue full, or its expected wait is over `QUEUE_TIMEOUT_S` | `admission.py`, `api.py` |
-| 429 | `overloaded` | Edge, normalised | The platform in front of the origin answered a non-JSON 429 (seen during a cold scale-out) | `index.ts` |
-| 499 | `client_closed_request` | Origin | The client disconnected while it waited for a slot; seen only in logs and metrics | `service.py`, `api.py` |
-| 499 | `client_closed_request` | Edge | The client disconnected before an origin answered; seen only in the logs | `index.ts` |
-| 500 | `server_error` | Origin | Engine raised during a non-streaming generation ("Generation failed") | `api.py` |
-| 500 | `edge_error` | Edge | Uncaught exception in the Worker | `index.ts` `createHandler` |
-| 503 | `monthly_limit` | Edge | The origins worked `ORIGIN_SECONDS_PER_MONTH` this month, and no backup model answered. No `Retry-After`: trying again helps only next month | `index.ts`, `budget.ts` |
-| 502 | `upstream_unavailable` | Edge | No origin configured, or every attempt failed at the network level without a timeout on the last one | `index.ts`, `proxy.ts` |
-| 503 | `overloaded` | Origin | No slot within `QUEUE_TIMEOUT_S` | `admission.py`, `api.py` |
-| 503 | `model_not_ready` | Origin | Model failed to load; `Retry-After: 30` | `api.py` `not_ready_error` |
-| 503 | `store_unavailable` | Origin | Postgres is unreachable: a database key cannot be checked, or a rating cannot be stored | `auth.py`, `service.py`, `api.py` |
-| 502, 503, 504 | `upstream_unavailable` | Edge, normalised | The platform in front of the origin answered a non-JSON 5xx | `index.ts` |
-| 504 | `upstream_timeout` | Edge | The last attempt did not return headers within `ORIGIN_TIMEOUT_MS` | `index.ts`, `proxy.ts` |
+| 400 | `invalid_request_error` | Origin | Steps 4, 7 and 8 | `api.py`, `prompts.py` |
+| 401 | `authentication_error` | Edge | No key while one is required | `index.ts` |
+| 401 | `authentication_error` | Origin | Key missing or wrong | `auth.py` |
+| 403 | `detail` only | Origin | Wrong or missing `X-Origin-Secret` | `api.py` |
+| 403 | `detail` only | Origin | `/mcp` called by a web page whose site is not allowed | `mcp.py` |
+| 404 | `not_found` | Edge | `/metrics` or an unknown path | `routes.ts` |
+| 404 | `not_found` | Origin | A rating for a request id without an answer | `service.py` |
+| 405 | `method_not_allowed` | Edge | `/mcp` with a method other than `POST` | `index.ts` |
+| 413 | `request_too_large` | Edge | Body above the limit | `body.ts` |
+| 413 | `invalid_request_error` | Origin | The same, for a request that the edge let through or never saw | `limits.py` |
+| 422 | `detail` list | Origin | Invalid request to `/generate` | `schemas.py` |
+| 429 | `rate_limited` | Edge | Requests per minute used up | `ratelimit.ts` |
+| 429 | `overloaded` | Origin | Queue full, or the expected wait is too long | `admission.py` |
+| 429 | `overloaded` | Edge, for the platform | Cloud Run refuses: an instance is starting, or has been busy for too long | `index.ts` |
+| 499 | `client_closed_request` | Edge or origin | The client left before its answer. Only in logs and metrics | `index.ts`, `service.py` |
+| 500 | `server_error` | Origin | The engine failed | `api.py` |
+| 500 | `edge_error` | Edge | Uncaught exception in the Worker | `index.ts` |
+| 502 | `upstream_unavailable` | Edge | No origin configured, or the last attempt failed on the network | `index.ts` |
+| 502, 503, 504 | `upstream_unavailable` | Edge, for the platform | The platform answered instead of the origin | `index.ts` |
+| 503 | `monthly_limit` | Edge | The time of the month is used up. No `Retry-After` | `index.ts` |
+| 503 | `overloaded` | Origin | No slot within `QUEUE_TIMEOUT_S` | `admission.py` |
+| 503 | `model_not_ready` | Origin | The model could not be loaded | `api.py` |
+| 503 | `store_unavailable` | Origin | Postgres is away: a key cannot be checked or a rating not stored | `auth.py`, `service.py` |
+| 504 | `upstream_timeout` | Edge | The last attempt sent no headers within `ORIGIN_TIMEOUT_MS` | `proxy.ts` |
 
-`POST /generate` follows the same path with these differences (`api.py` `generate`,
-`schemas.py` `GenerateRequest`):
-
-- schema and JSON errors are 422 with FastAPI's `{"detail": [...]}` list;
-- the question is capped at 4,000 characters by the schema, and there is no
-  separate character check or turn handling;
-- retrieval is chosen per request with `use_retrieval`;
-- streaming uses named SSE events (`token`, `done`, `error`) instead of OpenAI chunks.
-
-`POST /mcp` (`mcp.py`) passes the same checks at the edge and at the origin, with a rate limit
-of its own, and ends there: it does not wait for an admission slot, because no tool uses the
-model. At most two calls run at a time, and one that waits longer than 5 s is told to try
-again. On the live demo the edge sends it to a service without the model (`TOOLS_ORIGINS`), and
-to the one with the model only if that service does not answer ([DECISIONS.md](DECISIONS.md),
-ADR-003). Errors of the protocol are JSON-RPC errors; what an agent can put right itself, such
-as a missing argument, is a result with `isError`, so that its model gets to read it.
-
-The Cloud Run front end can also refuse a request by itself, for example with a
-plain-text `429 Rate exceeded.` while a second instance starts
-([docs/audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md)). Through the
-edge, clients receive those as the normalised edge errors in the table above.
+Errors of the edge are `{"error": {"message", "type"}}`. Errors of the origin have a `code`
+too under `/v1/*`, and are `{"detail": ...}` elsewhere.
 
 ## Streaming
 
-- The Worker passes the origin's body on chunk by chunk, unbuffered. On a cache MISS it
-  keeps a copy, reads it when the stream has ended (`src/stream.ts`), and stores it only
-  if the line `: complete` is in it, it ends with the endpoint's last event, and there is
-  no error event. A client that leaves early cancels the origin's body within 250 ms, and
-  nothing is stored. A HIT
-  sends the stored text at once, with the ids of the request it was generated for.
-- The origin acquires the admission slot, then returns a `StreamingResponse`. The
-  first chunk is `{"role": "assistant"}`, then one chunk per token, a final chunk with
-  `finish_reason`, and `data: [DONE]` (`api.py`). With `stream_options:
-  {"include_usage": true}` every chunk has a `usage` of `null`, and one more chunk
-  before `[DONE]` has empty `choices` and the token usage. The slot is released as soon as the
-  engine has finished, before the final chunk is sent.
-- A stream whose answer is whole, or ended at its token limit, has the SSE comment
-  `: complete` before its last event (`done` or `[DONE]`). An answer cut off by the time
-  limit and a stream with an error do not have it. The headers are long gone by then and
-  the OpenAI format calls a timeout `length`, so this is how the edge can tell which
-  streams are fit for its cache. SSE clients skip comments.
-- A failure after the 200 is reported in-band: `{"error": {"type":
-  "invalid_request_error", "code": "context_length_exceeded"}}` (the backstop in
-  `engines/llamacpp_engine.py` `_context_errors`) or `{"error": {"type":
-  "server_error"}}`, followed by `[DONE]`.
-- When the client's disconnect reaches the app, `service.stream` sets the cancel
-  event, the engine stops at the next token (`Deadline`), and the slot is released
-  ([Timeouts and budgets](#timeouts-and-budgets) says what that takes on Cloud Run).
+- **Slot first.** The origin waits for its slot before it starts the response. A 429 or 503
+  is therefore a real status and never an event in a stream.
+- **Chunks.** The first has the role, then comes one per token, then one with
+  `finish_reason` and `api_check`, then `data: [DONE]`. `stream_options.include_usage` adds
+  one with the token counts. `/generate` sends the events `token`, `done` and `error`
+  instead. The slot is free as soon as the engine ends, before the last chunks go out.
+- **Mark of a complete stream.** The comment line `: complete` comes before the last event
+  if the answer is whole or ended at its token limit. It is missing after the time limit or
+  an error. The edge needs it, because the status is long sent by then and the OpenAI format
+  calls a timeout `length` too. SSE clients skip comments.
+- **Errors after the start** are events in the stream, of the type `invalid_request_error`
+  (`context_length_exceeded`) or `server_error`. Under `/v1`, `[DONE]` follows.
+- **At the edge.** The body passes through without waiting. On a cache miss a copy is read
+  once, after the stream has ended. It is stored only with `: complete`, with the last event
+  of the endpoint at its end, and without an error event. Keep it so: code that runs for
+  every chunk does not fit the CPU time of the free plan. A hit sends the stored text at
+  once.
+
+### When the client leaves
+
+A disconnect has to reach the engine, or it computes an answer for nobody and the next
+request waits. On Cloud Run that takes three steps:
+
+1. The Worker aborts its request to the origin and logs `client_gone` with the status 499. A
+   copy for the cache is dropped after 250 ms.
+2. Cloud Run resets the HTTP/2 stream to the container. Over HTTP/1.1 it would not tell the
+   container, so the image serves cleartext HTTP/2 with Hypercorn
+   ([ADR-009](DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)).
+3. The service cancels the engine at its next token. If a stream has not ended one second
+   later, the service closes it and frees the slot itself.
+
+A request that still waits for a slot leaves the queue, and the engine never starts for it.
+To measure the way on a running service, use `scripts/check_abandoned_request.sh`.
 
 ## Timeouts and budgets
 
-| Budget | Value | Covers | Code |
+| Limit | Deployed | Default in the code | Covers |
 | --- | --- | --- | --- |
-| Upstash pipeline | 2 s | One Redis round trip | `src/config.ts` `REDIS_TIMEOUT_MS` |
-| `ORIGIN_TIMEOUT_MS` | 150 s per origin (`wrangler.toml`; 60 s code default) | Time until response headers | `wrangler.toml`, `src/proxy.ts` |
-| `QUEUE_TIMEOUT_S` | 60 s on Cloud Run (30 s default) | Wait for an admission slot | `deploy/cloudrun/service.yaml` |
-| `GENERATION_TIMEOUT_S` | 60 s on Cloud Run (120 s default) | Decode loop | `deploy/cloudrun/service.yaml`, `config.py` |
-| Cloud Run request timeout | 300 s | Whole request, including a stream | `deploy/cloudrun/service.yaml` `timeoutSeconds` |
+| `REDIS_TIMEOUT_MS` | 2 s | constant | One pipeline call to Upstash |
+| `ORIGIN_TIMEOUT_MS` | 150 s | 60 s | Wait for the headers of one origin, never the body of a stream |
+| Backup model | 45 s | constant | One call to Workers AI |
+| `QUEUE_TIMEOUT_S` | 60 s | 30 s | Wait for a slot |
+| `MAX_CONCURRENCY` | 1 | 1 | Generations at a time in one instance |
+| `MAX_QUEUE` | 3 | 8 | Requests that wait for a slot |
+| `GENERATION_TIMEOUT_S` | 60 s | 120 s | One generation. The answer ends there |
+| `MAX_NEW_TOKENS_LIMIT` | 384 | 1,024 | The largest `max_tokens` that is served |
+| `LLAMACPP_N_CTX` | 2,048 | 2,048 | Tokens of prompt and answer together |
+| `MAX_REQUEST_BYTES` | 65,536 | 65,536 | The body of a request, at the edge and at the origin |
+| `MAX_INPUT_CHARS` | 6,000 | 6,000 | The last message, and the whole conversation that is kept |
+| `MAX_CHAT_TURNS` | 6 | 6 | Messages of a conversation that are kept |
+| `DISCONNECT_GRACE_S` | 1 s | constant | From the disconnect to the forced end of a stream |
+| `timeoutSeconds` | 300 s | none | The whole request on Cloud Run, with its stream |
 
-These budgets interact. For a non-streaming request the origin sends headers only
-after generation finishes, so queue wait plus generation must fit inside the edge's
-timeout: `QUEUE_TIMEOUT_S + GENERATION_TIMEOUT_S < ORIGIN_TIMEOUT_MS`. Whoever changes
-one of the three must keep that true. With the deployed values, 60 s of queue plus 60 s
-of generation is 120 s, under the edge's 150 s, so the origin always answers first. A
-long answer ends at `MAX_NEW_TOKENS_LIMIT` (384 tokens, about 50 s at 7.6
-tokens/s, the slowest hour measured), and a slower one at 60 s of generation. Both are returned with `finish_reason`
-`length`, rather than lost behind a 504.
+An origin that answers in JSON sends its headers only after the generation. Queue and
+generation must therefore end before the edge gives up:
 
-A disconnect that reaches the app stops the generation, streaming or not.
-`service.complete` and `service.stream` both watch the connection
-(`api._client_gone`) and set the engine's cancel event; the answer is recorded with
-`finish_reason` `cancelled`. On the live path the disconnect gets there in three steps:
+```text
+QUEUE_TIMEOUT_S + GENERATION_TIMEOUT_S < ORIGIN_TIMEOUT_MS
+60 s            + 60 s                 < 150 s
+```
 
-- **The edge passes the disconnect on.** The Worker aborts its origin request when
-  the incoming request's `signal` aborts, and logs `client_gone` with status 499.
-- **Cloud Run tells the container.** Over HTTP/1.1 it does not ([Google's
-  troubleshooting guide](https://cloud.google.com/run/docs/troubleshooting)). Over
-  HTTP/2 it resets the request's stream, so the image serves h2c with Hypercorn
-  ([DECISIONS.md](DECISIONS.md), ADR-009).
-- **The app acts on it.** The response layer alone does not: behind the
-  request-context middleware it either keeps writing a stream nobody reads, or
-  stops consuming it without closing it. The watch therefore also closes the
-  engine's generator and releases the slot if the stream has not ended one second
-  after the disconnect.
+Keep this true when you change one of the three, or clients get a 504 for answers that are
+almost ready. At 7.6 tokens per second, the slowest hour measured, the 384 tokens take about
+50 seconds. A slower answer ends at 60 s. Both reach the client with the `finish_reason`
+`length`.
 
-A request sent right behind an abandoned one is then answered in 1.3 s (non-streaming)
-or 2.2 s (streamed), measured on the live service on 2026-11-14 with a TinyLlama model.
-Without these steps it waits until the abandoned generation has ended: 59.8 s and 58.4 s,
-measured the same day. `scripts/check_abandoned_request.sh` repeats the non-streaming
-measurement.
+[Configuration](../CONFIGURATION.md) describes every variable of the origin, and
+`deploy/cloudflare-worker/README.md` those of the edge.

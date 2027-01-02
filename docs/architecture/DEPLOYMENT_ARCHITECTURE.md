@@ -1,229 +1,237 @@
+---
+description: "What runs where, how a commit on main becomes a running service, how secrets reach it, and how the two Cloud Run services and the image are set up."
+---
+
 # Deployment architecture
 
-What runs where, how a commit on `main` becomes a running revision, and which parts
-are configured but not deployed. Step-by-step setup lives in
-[docs/DEPLOYMENT.md](../DEPLOYMENT.md); this document describes the result.
+This page describes what runs where and how a commit on `main` becomes a running service. It
+is for engineers who want to understand or change the deployment. To set up a copy of your
+own, follow the [deployment guide](../DEPLOYMENT.md).
+
+## What runs where
+
+| Part | Platform | Defined in | Needed |
+| --- | --- | --- | --- |
+| Edge Worker with the web UI, `fastapi-assistant-edge` | Cloudflare Workers | `deploy/cloudflare-worker/`, `web/` | Yes, for a public address |
+| Model service, `fastapi-assistant`: the origin with the model | Google Cloud Run | `deploy/cloudrun/service.yaml` | Yes |
+| Tools service, `fastapi-assistant-tools`: `/mcp` without the model | Google Cloud Run | `deploy/cloudrun/tools.yaml` | Release deploys it with the model service |
+| Secrets, image copy, login of the workflow | Secret Manager, Artifact Registry, Workload Identity Federation | `deploy/gcp/bootstrap.sh` | Yes |
+| Weights | Hugging Face Hub, with a copy in a GitHub release | `model-release.json` | Yes |
+| Rate-limit counters, answer cache, monthly limit | Upstash Redis | GitHub secrets | No |
+| Keys per user, usage, feedback | Neon Postgres | GitHub secret | No |
+| Backup model | Cloudflare Workers AI | `BACKUP_MODEL` in `wrangler.toml` | No |
+| Dashboard and alerts | Grafana Cloud | `deploy/grafana/` | No |
+| Error reports and uptime monitor | Sentry | GitHub secret | No |
+| Backup origins | A VM, or a Hugging Face Space | `deploy/vm/`, `deploy/hf-space/` | No |
+
+Training runs on Kaggle and is part of the [model pipeline](MODEL_PIPELINE.md).
 
 ## Live versus configured
 
-This document set describes the code on `main`; Release deploys both Cloud Run and the
-Worker from there. The evidence in the table refers to the
-[initial audit](../audit/INITIAL_AUDIT.md), the
-[final verification](../audit/FINAL_VERIFICATION.md) and the
-[implementation status](../IMPLEMENTATION_STATUS.md).
+The live deployment uses every part of the table except the backup origins. For these the
+repository has only the configuration, so `ORIGINS` names Cloud Run alone. The failover of
+the Worker is covered by unit tests (`deploy/cloudflare-worker/test/`) and has never run in
+production (finding F-11 of the [initial audit](../audit/INITIAL_AUDIT.md)).
 
-| Component | Status | Evidence |
-| --- | --- | --- |
-| Edge Worker `fastapi-assistant-edge` with the web UI, at https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev | Live. Deployed by Release (`deploy-edge`) from `main`. | `.github/workflows/release.yml`; implementation status |
-| Cloud Run service `fastapi-assistant` | Live, deployed by Release from `main` | Audit header; `.github/workflows/release.yml` |
-| Cloud Run service `fastapi-assistant-tools`, the tools at `/mcp` without the model | Deployed by Release from `main`, from the same image | `deploy/cloudrun/tools.yaml`; `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37`: a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct as a Q4_K_M GGUF (about 1 GB) | `model-release.json` (`"finetuned": true`) |
-| Authentication | Public demo (`PUBLIC_DEMO=true`): no key needed, limited per IP address. The static owner key (Secret Manager) and the per-user keys (Neon) are accepted too; origin locked to the edge | Implementation status |
-| Secret Manager, Artifact Registry, Workload Identity Federation, budget alert | Live | [Audit](../audit/INITIAL_AUDIT.md#strengths-confirmed); `deploy/gcp/bootstrap.sh` |
-| Upstash Redis (shared rate limit and cache) | Live (database `fastapi-assistant-edge`, free tier). If it fails, rate limiting falls back to per-isolate counters and the cache is skipped. | Implementation status |
-| Neon Postgres (per-user keys, usage, feedback) | Live (database `fastapi_assistant`, free plan) | Implementation status |
-| Grafana Cloud | Live: a Metrics Endpoint job scrapes Cloud Run `/metrics`, and the dashboard and the alert rules in `deploy/grafana/` are loaded, with alerts emailed to the owner | Implementation status; [RUNBOOK.md](../operations/RUNBOOK.md#what-is-running) |
-| Sentry | Live: both services report their errors, and the edge its uptime check | `SENTRY_DSN` secret; `_init_sentry` in `api.py`; `deploy/cloudflare-worker/src/uptime.ts` |
-| `uptime.yml` | Live: `EDGE_URL` is set | Implementation status |
-| Release jobs `deploy-edge`, `smoke-edge` | Live: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` are set. | Final verification, check 20; `release.yml` |
-| Backup model on Workers AI | Deployed with the Worker | `BACKUP_MODEL` in `deploy/cloudflare-worker/wrangler.toml`; [ADR-011](DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away) |
-| Backup origins: Hugging Face Space, Oracle VM | Configuration only, not deployed. `ORIGINS` lists Cloud Run only. | F-11; `deploy/hf-space/`, `deploy/vm/` |
-| Train on Kaggle | Configured: the Kaggle API token and username, `HF_NAMESPACE`, and `HF_TOKEN` attached to the kernel on Kaggle. It trained the deployed model (Train run 43622001406). | `.github/workflows/train.yml`; [MODEL_PIPELINE.md](MODEL_PIPELINE.md#current-state) |
+The live demo also differs from the defaults in two repository variables: `PUBLIC_DEMO=true`
+lets callers without a key in, and `CLOUD_RUN_MAX_INSTANCES=1` limits the cost.
+[Implementation status](../IMPLEMENTATION_STATUS.md) lists the state of every part.
 
 ## Delivery pipeline
 
-All the jobs below run on every Release. A deploy job is skipped only when its
-platform variable is not set ([Release workflow stages](#release-workflow-stages)).
-
 ```mermaid
 flowchart TB
-    Push["push to main, or manual dispatch"] --> Build
+    Push["push to main, or started by hand"] --> Build
 
     subgraph Release["release.yml"]
-        Build["build<br/>amd64 and arm64 on native runners<br/>push by digest"]
-        Publish["publish<br/>multi-arch manifest<br/>tags sha-12 and latest"]
-        Scan["scan<br/>Trivy SARIF upload<br/>gate: fixable HIGH and CRITICAL"]
-        Mirror["mirror-weights<br/>GGUF copy in a GitHub release<br/>runs if GCP_PROJECT_ID is set"]
-        DeployRun["deploy-cloudrun<br/>runs if GCP_PROJECT_ID is set"]
-        DeployEdge["deploy-edge<br/>runs if CLOUDFLARE_ACCOUNT_ID is set"]
-        Smoke["smoke-edge<br/>k6 smoke, runs if EDGE_URL is set"]
-        Warm["warm-cache<br/>example questions, runs if EDGE_URL is set"]
+        Build["build<br/>amd64 and arm64"]
+        Publish["publish<br/>one tag for both"]
+        Scan["scan<br/>Trivy"]
+        Mirror["mirror-weights"]
+        DeployRun["deploy-cloudrun"]
+        DeployEdge["deploy-edge"]
+        Smoke["smoke-edge<br/>k6 through the edge"]
+        Backup["smoke-backup"]
+        Warm["warm-cache"]
         Build --> Publish --> Scan --> DeployRun --> DeployEdge --> Smoke --> Warm
         Mirror --> DeployRun
+        DeployEdge --> Backup
     end
 
-    GHCR[("GHCR<br/>multi-arch image")]
+    GHCR[("GHCR<br/>image for both platforms")]
+    Copy[("GitHub release<br/>copy of the weights")]
     Publish --> GHCR
+    Mirror --> Copy
 
-    subgraph GCP["Google Cloud project"]
+    subgraph GCP["Google Cloud"]
         AR[("Artifact Registry<br/>amd64 image")]
         SM[("Secret Manager")]
-        CR["Cloud Run<br/>fastapi-assistant<br/>fastapi-assistant-tools"]
+        CR["Cloud Run<br/>model service and tools service"]
     end
 
-    DeployRun -->|"Workload Identity Federation"| GCP
-    DeployRun -->|"copy amd64 digest"| AR
-    DeployRun -->|"add version only if changed"| SM
-    DeployRun -->|"service.yaml and tools.yaml, rendered from model-release.json"| CR
+    DeployRun -->|"copies the image"| AR
+    DeployRun -->|"adds changed secrets"| SM
+    DeployRun -->|"rendered service.yaml and tools.yaml"| CR
     AR --> CR
     SM --> CR
+    Copy -->|"at start"| CR
 
-    Worker["Cloudflare Worker<br/>plus web/dist assets"]
-    DeployEdge -->|"wrangler deploy"| Worker
-    Smoke -->|"k6 through the edge"| Worker
+    Worker["Edge Worker and web UI"]
+    DeployEdge --> Worker
 ```
 
 ## Release workflow stages
 
-`.github/workflows/release.yml` runs on every push to `main` (skipped when every
-changed file is Markdown or under `docs/`, `eval/` or `tests/load/`)
-and on manual dispatch. Runs never overlap (`concurrency: release`, not cancelled).
+`.github/workflows/release.yml` runs on a push to `main` and by hand. A push that changes
+only Markdown files or files under `docs/`, `eval/` or `tests/load/` does not start it. Two
+runs never overlap, and a newer one waits instead of stopping the older one.
 
-| Job | Runs when | What it does | Gate |
+| Job | Runs if | What it does | Stops the release |
 | --- | --- | --- | --- |
-| `build` | Always | Builds `linux/amd64` on `ubuntu-24.04` and `linux/arm64` on `ubuntu-24.04-arm` from the same `Dockerfile`; pushes each by digest to GHCR. | Build must succeed |
-| `publish` | After `build` | Creates one multi-arch manifest tagged `sha-<12 chars>` and `latest`. | |
-| `scan` | After `publish` | Trivy scans the published image twice: once to upload SARIF to code scanning, once with `exit-code: 1` on fixable `CRITICAL,HIGH` (`ignore-unfixed: true`). `/models/rag_index` is skipped because the baked documentation contains an example JWT (F-21). | Fails the release on a fixable HIGH or CRITICAL CVE |
-| `mirror-weights` | `vars.GCP_PROJECT_ID` set | Copies the GGUF pinned in `model-release.json` to the GitHub release `weights-<model version>`, with its NOTICE and licence, unless that release already holds a file with the same SHA-256. | A failure is a warning: the service then downloads from the Hub |
-| `deploy-cloudrun` | `vars.GCP_PROJECT_ID` set; after `scan` and `mirror-weights` | Authenticates with Workload Identity Federation (no key file). Copies the amd64 image into Artifact Registry. Syncs five secrets into Secret Manager. Renders `deploy/cloudrun/service.yaml` and `tools.yaml` with `envsubst` from repository variables and `fastapi-assistant export env model-release.json`. Deploys both services, grants `allUsers` the invoker role on them, then polls `/health` and `/ready` of each. | Smoke: `/ready` of both must answer 200 |
-| `deploy-edge` | `vars.CLOUDFLARE_ACCOUNT_ID` set; not after a failure | Builds `web/` and runs `wrangler deploy` with `MODEL_VERSION` (the cache namespace: the model version from `model-release.json` plus the commit), `ORIGINS` from `vars.EDGE_ORIGINS`, and `TOOLS_ORIGINS`, the URL of the tools service that was just deployed. Uploads the Worker secret `ORIGIN_SHARED_SECRET`, plus `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` only when both GitHub secrets are set. Authenticates with `secrets.CLOUDFLARE_API_TOKEN`; the job condition checks only the account ID variable, so the token must exist too or `wrangler` fails. | |
-| `smoke-edge` | `vars.EDGE_URL` set and `deploy-edge` succeeded | `k6 run -e SCENARIO=smoke tests/load/k6.js` through the edge. | k6 thresholds |
-| `smoke-backup` | `deploy-edge` succeeded | Runs the Worker on the runner without an origin (`deploy/cloudflare-worker/test/real-backup.sh`), so that the real backup model on Workers AI has to answer a question. | No: its free daily allowance may be used up |
-| `warm-cache` | After `smoke-edge`, under the same conditions | Asks the web UI's example questions through the edge (`web/scripts/warm-cache.ts`), because every deployed commit starts with an empty answer cache. Takes up to a few minutes of the one instance; without Upstash it changes nothing. | None: a failure does not fail the run |
+| `build` | Always | Builds the image for amd64 and arm64, each on a runner of that type, and pushes both to GHCR by digest | On an error |
+| `publish` | After `build` | Joins them under the tags `sha-<12 characters>` and `latest` | On an error |
+| `scan` | After `publish` | Trivy reports to code scanning, then looks for vulnerabilities that have a fix. `/models/rag_index` is left out, because the documentation in it contains an example token | On a fixable HIGH or CRITICAL one |
+| `mirror-weights` | `GCP_PROJECT_ID` is set | Copies the GGUF of `model-release.json` to the GitHub release `weights-<model version>`, unless the file is there already | Never. Without the copy the service downloads from the Hub |
+| `deploy-cloudrun` | `GCP_PROJECT_ID` is set | Logs in without a key file, copies the amd64 image to Artifact Registry, syncs the secrets, renders and deploys both services, then asks each for `/health` and `/ready` | If a service does not become ready |
+| `deploy-edge` | `CLOUDFLARE_ACCOUNT_ID` is set, and nothing failed before | Builds `web/` and runs `wrangler deploy` with the variables and secrets of the edge | On an error |
+| `smoke-edge` | `EDGE_URL` is set and `deploy-edge` succeeded | One k6 user asks through the edge for a minute (`tests/load/k6.js`) | If the limits of the test are exceeded. The new version is live by then |
+| `smoke-backup` | `deploy-edge` succeeded | Starts the Worker on the runner without an origin, so that the real backup model has to answer | Never. Its free daily allowance may be used up |
+| `warm-cache` | After `smoke-edge` | Asks the example questions of the web UI, because every deployed commit starts with an empty cache. Without Redis it has no effect | Never |
 
-Both deploy jobs use the `production` GitHub environment.
+`deploy-edge` checks only the variable, so the secret `CLOUDFLARE_API_TOKEN` must exist too.
+`deploy-cloudrun`, `deploy-edge` and `smoke-backup` use the GitHub environment `production`.
 
 ### Secrets flow
 
-GitHub encrypted secrets are the source of truth; they are created by
-`scripts/setup_secrets.sh` and never printed (except the operator's own API key,
-once). `deploy-cloudrun` copies them into Secret Manager, adding a version only when
-the value changed. Cloud Run reads them as environment variables.
+The encrypted secrets of the GitHub repository are the source. `scripts/setup_secrets.sh`
+creates them, and Release copies them on every run:
 
-| Secret Manager name | Environment variable | Required |
+| GitHub secret | Secret Manager | Worker secret | If it is missing |
+| --- | --- | --- | --- |
+| `ORIGIN_SHARED_SECRET` | `origin-shared-secret` | Yes | Release fails |
+| `API_KEY` | `api-key` | No | Release fails |
+| `METRICS_TOKEN` | `metrics-token` | No | Release fails |
+| `DATABASE_URL` | `database-url` | No | The value `disabled`, which the service treats as unset |
+| `SENTRY_DSN` | `sentry-dsn` | Yes | `disabled` on Cloud Run, left out at the edge |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | No | Yes | Left out. Both must be set to count |
+
+Secret Manager gets a new version only if the value changed. A value that is edited there by
+hand is overwritten by the next release. Both Cloud Run services read all five secrets as
+environment variables when an instance starts.
+
+Access is granted for each secret and not for the project (`deploy/gcp/secret_access.sh`).
+The account that deploys may read secrets and add versions, and the account of the services
+may read them. A new secret needs its name in that script, and a run of it, before a release
+can fill it. Google accepts the login of the workflow only from `refs/heads/main` of this
+repository.
+
+## Cloud Run services
+
+Both services run the same image, read the same secrets and use the same service account, so
+a key works on both. Both are open to the internet (`ingress: all`, `allUsers` may invoke).
+The origin secret keeps direct callers out, with a 403.
+
+| Setting | Model service | Tools service |
 | --- | --- | --- |
-| `origin-shared-secret` | `ORIGIN_SHARED_SECRET` | Yes. The sync fails if the GitHub secret is missing. |
-| `api-key` | `API_KEY` | Yes |
-| `metrics-token` | `METRICS_TOKEN` | Yes |
-| `database-url` | `DATABASE_URL` | No. `disabled` placeholder, treated as unset by `config.py`. |
-| `sentry-dsn` | `SENTRY_DSN` | No. A `disabled` placeholder when it is not set. |
+| `minScale` | 0 | 0 |
+| `maxScale` | `CLOUD_RUN_MAX_INSTANCES`, default 2 | 1 |
+| CPU and memory | 2 vCPU, 4 GiB | 1 vCPU, 1 GiB |
+| `containerConcurrency` | 8 | 16 |
+| `timeoutSeconds` | 300 | 60 |
+| Startup probe | `/ready` every 5 s, 48 failures allowed | `/ready` every second, 60 failures allowed |
+| Liveness probe | `/health` every 30 s | `/health` every 30 s |
+| Model | From `model-release.json` | None (`ENGINE_BACKEND=none`) |
 
-`deploy/gcp/bootstrap.sh` grants the deployer service account `roles/run.admin` and
-`roles/artifactregistry.writer` on the project. Access to secrets is granted on each of
-the five secrets and not on the project (`deploy/gcp/secret_access.sh`): the deployer
-may read them and add versions (`roles/secretmanager.secretAccessor`,
-`roles/secretmanager.secretVersionAdder`), and the runtime service account may read
-them (`roles/secretmanager.secretAccessor`). A new secret therefore needs its name in
-that script, and the script to be run, before a release can fill it. The Workload
-Identity provider accepts tokens only from this repository's `refs/heads/main`.
+Reasons for the less obvious settings:
 
-## Cloud Run service
+- **Scale to zero and request-based billing** (`cpu-throttling: true`). CPU is billed only
+  while a request is served
+  ([ADR-003](DECISIONS.md#adr-003-cloud-run-with-request-based-billing-and-a-maxscale-cap-as-the-primary-origin)).
+  `maxScale` bounds the cost. The budget alert only notifies.
+- **4 GiB for the model service.** With 2 GiB an instance ran at 99% of its memory.
+- **Concurrency 8.** One generation runs and three requests wait. The other places let the
+  service itself answer further requests with a 429, and `/health` and `/metrics`.
+- **Two services.** While an answer is written, the CPU of the model service is busy and
+  Cloud Run holds further requests back. Tool calls would wait with them.
+- **Port type `h2c`.** Only over HTTP/2 does Cloud Run tell the container that a client has
+  left
+  ([ADR-009](DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)).
+- **240 s for the start of the model service.** In this time it downloads the weights,
+  checks their SHA-256 and loads them. The tools service is ready when its documentation
+  index is loaded.
 
-Values from `deploy/cloudrun/service.yaml` after rendering.
-
-| Setting | Value | Why |
-| --- | --- | --- |
-| `minScale` | 0 | Scale to zero when idle |
-| `maxScale` | `CLOUD_RUN_MAX_INSTANCES`, default 2 | The only hard spending limit; the budget alert only notifies |
-| `cpu-throttling` | `true` | Request-based billing: CPU billed only while serving requests |
-| `startup-cpu-boost` | `true` | Faster cold start (model load) |
-| Execution environment | `gen2` | |
-| CPU, memory | 2 vCPU, 4 GiB | With the 1 GB Qwen GGUF, an instance with 2 GiB ran at 99% of its memory; `LLAMACPP_N_THREADS=2` |
-| `containerConcurrency` | 8 | One running generation plus `MAX_QUEUE=3` waiting, and four more places so that the app itself answers further requests (429 with `Retry-After`), `/health` and `/metrics`. While an answer is written, Cloud Run sends the instance no further request, because its CPU is busy (ADR-003) |
-| Container port | `h2c` (8080) | Cloud Run talks cleartext HTTP/2 to the container, which is how it reports a client's disconnect. The image serves it with Hypercorn (`HTTP_SERVER=hypercorn`); see [DECISIONS.md](DECISIONS.md), ADR-009 |
-| `timeoutSeconds` | 300 | Whole request, including a stream |
-| `MAX_CONCURRENCY`, `MAX_QUEUE`, `QUEUE_TIMEOUT_S` | 1, 3, 60 | Admission control (`admission.py`) |
-| `GENERATION_TIMEOUT_S`, `MAX_NEW_TOKENS_LIMIT` | 60, 384 | The most time and tokens for one answer |
-| `RAG_ENABLED` | `false` | Retrieval opt-in per request |
-| Startup probe | `GET /ready` every 5 s, timeout 3 s, 48 failures allowed | Up to 240 s for download, SHA-256 check and load |
-| Liveness probe | `GET /health` every 30 s, timeout 5 s | |
-| Ingress | `all`, with `allUsers` as invoker | The origin secret, not IAM, blocks direct use (403) |
-| Template label | `model-version` | Each revision is labelled with the release it serves |
-
-Model environment (`MODEL_VERSION`, `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVISION`,
-`GGUF_SHA256`, `FINETUNED_WEIGHTS`, `LLAMACPP_CHAT_FORMAT`) comes from
-`model-release.json` through `export.manifest_env`. `GGUF_MIRROR_URL` is built in
-`release.yml` from the model version; it names the copy that `mirror-weights` keeps.
-
-### The service for the tools
-
-`deploy/cloudrun/tools.yaml` runs the same image as `fastapi-assistant-tools`, with
-`ENGINE_BACKEND=none`: it serves the probes, `/metrics` and `/mcp`, and loads the documentation
-index but no model. It differs from the table above in these settings:
-
-| Setting | Value | Why |
-| --- | --- | --- |
-| `maxScale` | 1 | One instance takes the calls of the demo, and bounds the cost |
-| CPU, memory | 1 vCPU, 1 GiB | The index and its embedding model are small: with these limits the container in CI is ready 1.3 s after its start and uses about 260 MiB |
-| `containerConcurrency` | 16 | Two calls run at a time, and others wait at most 5 s in the app, which then answers that it is busy |
-| `timeoutSeconds` | 60 | No call takes long |
-| Startup probe | `GET /ready` every second, 60 failures allowed | Without a model, `/ready` asks for the documentation index |
-
-It reads the same five secrets with the same service account, so a key works on both. Grafana
-does not scrape it: a scrape every minute would start it again and again for a few calls.
+Admission and generation limits are in [Request
+lifecycle](REQUEST_LIFECYCLE.md#timeouts-and-budgets). Grafana scrapes only the model
+service. A scrape every minute would start the tools service again and again.
 
 ## Container image
 
-`Dockerfile`, two stages:
+The `Dockerfile` has two stages:
 
-| Stage | Content |
+- **`builder`** builds wheels from `requirements/serve.txt` with `--require-hashes` and
+  compiles llama.cpp with `GGML_NATIVE=OFF`. The result does not depend on the CPU of the
+  build machine: amd64 needs AVX2, arm64 the dot product instructions of ARMv8.2
+  ([ADR-002](DECISIONS.md#adr-002-serve-a-q4_k_m-gguf-with-llamacpp-on-cpu)).
+- **`runtime`** has Debian with its security updates, the installed wheels and the
+  documentation index (`/models/rag_index`), no pip, and the user id 10001.
+  `SECURITY_UPDATES_DATE` is the date of the build, so the layer with the updates comes from
+  the build cache for one day at most.
+
+The weights are not in the image
+([ADR-007](DECISIONS.md#adr-007-weights-are-not-baked-into-the-image)). Its defaults name
+the official GGUF of the base model with revision and SHA-256, so the image starts without
+further settings, as it does in CI. Release replaces them with the values of
+`model-release.json`.
+
+## Edge
+
+`deploy/cloudflare-worker/wrangler.toml` has the Worker, its variables and the folder of the
+web UI. Release passes the four variables that differ between deployments:
+
+| Variable | Value from Release |
 | --- | --- |
-| `builder` (`python:3.11-slim`) | `build-essential` and `cmake`; `pip wheel --require-hashes -r requirements/serve.txt`; llama.cpp compiled with `GGML_NATIVE=OFF`, so that the image does not depend on the CPU of the machine that built it: `amd64` needs AVX2, `arm64` the dot product instructions of ARMv8.2 (ADR-002). |
-| `runtime` (`python:3.11-slim`) | Debian security updates applied (CI and Release pass the date as `SECURITY_UPDATES_DATE`, so the build cache reuses that layer for one day at most); `libgomp1`; wheels installed offline from the first stage, without a copy in the image; documentation index baked at `/models/rag_index` (`BAKE_RAG_INDEX=true`); GGUF not baked (`BAKE_MODEL=false`); pip, setuptools and wheel uninstalled; runs as uid 10001; `HEALTHCHECK` on `/health`. |
+| `ORIGINS` | `EDGE_ORIGINS`. Empty in the file on purpose: without an origin every API call gets a 502 |
+| `TOOLS_ORIGINS` | The URL of the tools service that the same run deployed. If it is empty, `/mcp` goes to `ORIGINS` |
+| `MODEL_VERSION` | Model version and commit. It is the namespace of the answer cache, so each deployed commit starts with an empty one |
+| `REQUIRE_API_KEY` | `false` if `PUBLIC_DEMO` is `true`, otherwise `true` |
 
-Defaults baked into the image name the official Qwen Q4_K_M GGUF
-(`Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF`, the base model without a fine-tune), with its
-revision and SHA-256, so the image boots without extra configuration (CI relies on this
-in its container smoke test). Release overrides them with the values from
-`model-release.json`, which names the fine-tuned GGUF. Why weights are downloaded rather
-than baked: [DECISIONS.md](DECISIONS.md), ADR-007.
+A `wrangler deploy` by hand must pass them too, and the next release replaces it
+([runbook](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)). Every
+five minutes a cron trigger of the Worker checks the origins, the tools service and Redis
+([uptime check](../operations/RUNBOOK.md#the-uptime-check)).
 
-## Edge deployment
+## Backup origins
 
-`deploy/cloudflare-worker/wrangler.toml` defines the Worker, its `[vars]` defaults
-(`RATE_LIMIT_PER_MINUTE` 20, `RATE_LIMIT_PER_MINUTE_ANON` 10,
-`RATE_LIMIT_PER_MINUTE_MCP` 60, `CACHE_TTL_SECONDS` 86,400, `ORIGIN_TIMEOUT_MS` 150,000,
-`REQUIRE_API_KEY` true,
-`KEY_VERIFIED_TTL_SECONDS` 300, `MAX_REQUEST_BYTES` 65,536) and the static assets
-directory `../../web/dist`. `ORIGINS` is empty in the file on purpose; an unset value
-fails closed with 502. `TOOLS_ORIGINS` is empty too; without it `/mcp` goes to `ORIGINS`. Secrets (`ORIGIN_SHARED_SECRET`, Upstash URL and token) are set
-with `wrangler secret put`, never in the file.
-
-Release deploys the Worker on every run, passing `ORIGINS`, `TOOLS_ORIGINS`, `MODEL_VERSION` and
-`REQUIRE_API_KEY` (`false` while `PUBLIC_DEMO` is on), so the live Worker and its cache
-namespace track `main`: each deployed commit starts an empty cache. A manual
-`wrangler deploy` is an emergency fallback only; it must pass the same vars
-([docs/operations/RUNBOOK.md](../operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback)),
-and the next Release replaces it.
-
-## Backup origins (not deployed)
-
-| Origin | Files | Shape |
+| Origin | Files | How it runs |
 | --- | --- | --- |
-| Hugging Face Docker Space | `deploy/hf-space/Dockerfile`, `README.md` | Runs the published GHCR image unchanged as uid 1000. Hugging Face offers Docker Spaces on paid plans only. |
-| Oracle Cloud Always Free VM | `deploy/vm/cloud-init.yaml`, `docker-compose.yml`, `config.alloy`, `.env.example` | `app`, `cloudflared` (outbound-only tunnel, no inbound ports) and Grafana Alloy (metrics and logs). `MAX_QUEUE=4`. |
+| VM | `deploy/vm/` | Docker Compose with the service, a Cloudflare Tunnel without open ports, and Grafana Alloy for metrics and logs. Made for an Ampere (arm64) VM of Oracle Cloud |
+| Hugging Face Docker Space | `deploy/hf-space/` | The published image as user id 1000 |
 
-To activate one, append its URL to `EDGE_ORIGINS` and re-run Release, which redeploys
-the Worker. The Worker's failover and circuit breaker are unit-tested
-(`deploy/cloudflare-worker/test/`) but have not run in production (F-11).
+An origin takes part once its URL is in `EDGE_ORIGINS` and Release has run ([how to add
+one](../DEPLOYMENT.md#backup-origin)).
 
 ## Other workflows
 
-| Workflow | Trigger | Purpose |
+| Workflow | Starts | Purpose |
 | --- | --- | --- |
-| `ci.yml` | Push and PR to `main` | Python 3.11 and 3.12 tests, ruff, mypy (3.11), `data validate`, score tables against `eval/baseline.json`; Postgres + pgvector integration; Worker and web typecheck and tests; web build; gitleaks over full history; container build, boot, real answer, 401, 400 for a token-dense prompt, 413 for a 70 KB body, no question about FastAPI declined (`rag scope`), Trivy. |
-| `security.yml` | Push, PR, weekly | pip-audit on `requirements/serve.txt`, npm audit (Worker, web), dependency review on PRs |
-| `codeql.yml` | Push, PR, weekly | CodeQL for Python, JavaScript/TypeScript and Actions |
-| `eval.yml` | PRs touching the model, eval data, prompts, engines, `service.py`, retrieval (`retrieval.py`, `keyword_search.py`, `docs_corpus.py`), `config.py`, evaluation, `eval/sandbox`, `requirements/serve.txt` or the workflow itself; manual; called by `train.yml` | Model eval gate, see [MODEL_PIPELINE.md](MODEL_PIPELINE.md) |
-| `train.yml` | Manual | Kaggle training to a release PR; the `push_only` input creates or updates the kernel without running it |
-| `docs.yml` | PRs and pushes to `main` that touch the documentation, manual | Builds the documentation site; publishes it to GitHub Pages from `main` |
-| `uptime.yml` | Every 4 hours, if `EDGE_URL` is set | `GET /health` through the edge, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set |
+| `ci.yml` | Push and pull request | Lint, types, tests, data validation and score tables. Tests with Postgres, tests of Worker and web UI, secret scan, and the image on both platforms: start, answers, refusals, Trivy |
+| `security.yml` | Push, pull request, weekly | pip-audit, npm audit, and the dependency review of a pull request |
+| `codeql.yml` | Push, pull request, weekly | CodeQL for Python, JavaScript and TypeScript, and workflows |
+| `eval.yml` | Pull requests that can change answers, by hand, and from `train.yml` | [Gate 2](MODEL_PIPELINE.md#gate-2-production-backend-eval) |
+| `rows.yml` | By hand | Writes and chooses [training rows](MODEL_PIPELINE.md#training-rows). A pull request that changes its scripts runs them with a stand-in for the model |
+| `train.yml` | By hand | [Training](MODEL_PIPELINE.md#training-on-kaggle) up to the release pull request |
+| `benchmark.yml` | By hand, and pull requests that add a model | The [public benchmark](../BENCHMARK.md) |
+| `docs.yml` | Pull request and push that change the documentation, by hand | Builds the documentation site, and publishes it from `main` |
+| `uptime.yml` | Every 4 hours, if `EDGE_URL` is set | `/health` through the edge, then `/v1/models` and a short answer with `SMOKE_API_KEY` |
 
-## Rollout and rollback of service code
+## Rollout and rollback of code
 
-A merge to `main` produces a new image tagged `sha-<12>` and a new Cloud Run
-revision. Release deploys a revision only after the Trivy gate passes, and the job
-fails if `/ready` does not answer. To roll back service code, revert the commit;
-Release rebuilds and redeploys. Artifact Registry keeps the two most recent images
-(cleanup policy in `deploy/gcp/bootstrap.sh`). Model rollouts and rollbacks are
-covered in [MODEL_PIPELINE.md](MODEL_PIPELINE.md).
+A merge to `main` produces an image `sha-<12 characters>`, a new revision of both Cloud Run
+services, and a new version of the Worker. Cloud Run sends traffic to a revision only after
+its startup probe has succeeded.
+
+To go back, revert the commit: Release builds and deploys the state before it
+([steps](../operations/ROLLBACK.md#redeploy-an-older-commit-through-release)). Artifact
+Registry keeps the two latest images, so an older revision of Cloud Run may have no image
+any more. The way back to an older model is in the [model
+pipeline](MODEL_PIPELINE.md#rollback).

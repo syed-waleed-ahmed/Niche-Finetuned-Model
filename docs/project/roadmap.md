@@ -1,29 +1,43 @@
 ---
-description: "Where the project is heading: what comes next and later."
+description: "Where the project is heading, and what was tried without success."
 ---
 
 # Roadmap
 
-This is where the project is heading. It is a plan, not a promise: priorities change
-with what contributors pick up and what the evaluation shows. What is already released
-is in the [changelog](../../CHANGELOG.md).
+Where the project is heading. It is a plan and no promise: the order changes with what
+contributors pick up and what the evaluation shows. The [changelog](../../CHANGELOG.md) has
+what is released. To propose something, open a [feature
+request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
 
-To propose something new, open a
-[feature request](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose).
+## The open problem
 
-The order follows from the [audit of December 2026](../audit/2026-12-AUDIT.md): about one
-in five answers with code uses an API that does not exist. The evaluation measures that,
-the release gate judges it, and every answer says what the API check found in its code. A
-model that is right more often was the next step, and what was tried did not give one (the
-last row under Later), so the deployed model stays.
+The model is wrong too often. About one in five answers with code uses an API that does not
+exist. The evaluation measures this, the release gate judges it, and every answer names what
+the check found. What is missing is a model that is right more often.
 
-## Next
+It lacks the names of APIs. With exactly the right names in the prompt it answers 33 of 96
+development questions fully right, against 9 without documentation and 12 with it. Three
+ways to give it these names did not work:
 
-Nothing is planned for now.
+| Tried | Result |
+| --- | --- |
+| Correct an answer after the check | The corrected code often does not fit the question ([measurement](../EVALUATION.md#correcting-answers-and-reranking-passages)) |
+| Rank the passages of the documentation again | Not more needed names in the prompt, or too slow ([measurement](../EVALUATION.md#correcting-answers-and-reranking-passages)) |
+| Train on rows that an open model wrote from the documentation | No more answers fully right, and a lower composite score ([measurement](../EVALUATION.md#models-trained-on-the-current-rows)) |
+
+Another base of the same size did not help either. On the same questions Qwen3.5-2B, also
+without training, was not better, wrote 30% slower, and ran into the token limit in 9 of 10
+answers.
+
+A next attempt needs a new idea. More rows of the same kind are not expected to change the
+result. If you have one, an
+[issue](https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/issues/new/choose) is the
+best place to start.
 
 ## Later
 
 | Item | Why |
 | --- | --- |
-| Backup origin with the fine-tuned model | A small VM behind the edge circuit breaker (configuration in `deploy/vm/`). Until then another model answers while Cloud Run is away ([ADR-011](../architecture/DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away)). |
-| A model that is right more often | With exactly the right names in the prompt the deployed model answers 33 of 96 development questions fully right, against 9 without documentation and 12 with it (December 2026), so the names are what it lacks. Three ways to give them to it did not work: correcting an answer afterwards, ranking the passages again ([measurements](../../MODEL_CARD.md#limits-of-documentation-with-this-model)), and training on rows that an open model wrote from the documentation of FastAPI 0.168.4 ([how](../architecture/MODEL_PIPELINE.md#training-rows)). Models trained on those rows are not better in fully right answers and score 0.04 lower in the composite that the release gate judges, with 283 rows as with 396 ([measurements](../../MODEL_CARD.md#models-trained-on-the-rows-of-today)), so a next attempt needs another idea than more rows of this kind. The base stays Qwen2.5-Coder-1.5B: on the same questions Qwen3.5-2B, also untrained, was not better, wrote 30% slower, and ran into the token limit in 9 of 10 answers. Retrieval becomes the default only if the answers get better. |
+| Python 3.13 in the container image | Hypercorn 0.19 needs it. That version reads a connection on after an early answer, so the correction in `server.py` can go |
+| Backup origin with the fine-tuned model | A small VM behind the edge (configuration in `deploy/vm/`). Until then another model answers while Cloud Run is away ([ADR-011](../architecture/DECISIONS.md#adr-011-let-another-model-answer-while-the-origin-is-away)) |
+| Documentation search on by default | When answers get better with it. For the deployed model [no gain is proven](../EVALUATION.md#documentation-in-the-prompt) |

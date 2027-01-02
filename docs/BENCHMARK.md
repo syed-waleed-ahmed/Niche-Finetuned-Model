@@ -1,8 +1,12 @@
+---
+description: "Five open models on 274 held-out questions about FastAPI, with the meaning of each column and the steps to add another model."
+---
+
 # FastAPI benchmark
 
-274 questions about FastAPI, each with a reference answer and the names that a correct
-answer has to mention. They are the held-out set that decides whether a new model of this
-project may be released, and any other model can answer them too.
+274 questions about FastAPI, each with a reference answer and the API names that a correct
+answer needs. They decide whether a new model of this project may be released. Any other
+model can answer them too, and this page compares five.
 
 <!-- benchmark:begin (generated from eval/benchmark/reports by scripts/sync_scores.py) -->
 
@@ -16,60 +20,60 @@ project may be released, and any other model can answer them too.
 
 <!-- benchmark:end -->
 
-The deployed model is a fine-tune of Qwen2.5-Coder-1.5B. Compared with it question by question
-(in brackets the 95% interval of the difference):
+Compared with the model of this project, question by question (in brackets the 95% interval
+of the difference):
 
-- **Qwen2.5-Coder-7B is better**, without any fine-tuning: it has more of the right names
-  (+0.126, 0.069 to 0.182), invents fewer APIs (+0.114, 0.048 to 0.179), and more of its code
-  runs (+0.079, 0.005 to 0.153). It is more than four times as large, and its answers took 34 s
-  on GitHub's runners (median) against 8 s.
-- **Qwen2.5-Coder-1.5B, the base, has fewer of the right names** (-0.057, -0.108 to -0.005), and
-  15% of its answers ran into the token limit against none. In valid API use and in code that
-  runs no difference is proven.
-- **Granite 4.1 3B** is twice as large, and no difference in right names (+0.012, -0.044 to
-  0.069) or valid API use (+0.005, -0.078 to 0.093) is proven. Half of its answers ran into the
-  token limit, which leaves code unfinished. So its two columns about code that parses and runs
-  say more about the limit than about its code.
+- **Qwen2.5-Coder-7B is better**, without fine-tuning. It has more of the right names
+  (+0.126, 0.069 to 0.182), invents fewer APIs (+0.114, 0.048 to 0.179), and more of its
+  code runs (+0.079, 0.005 to 0.153). It is more than four times as large, and its median
+  answer took 34 s on GitHub's runners against 8 s.
+- **Qwen2.5-Coder-1.5B**, the base of the fine-tune, has fewer of the right names (-0.057,
+  -0.108 to -0.005), and 15% of its answers ran into the token limit against none. In valid
+  API use and in code that runs no difference is proven.
+- **Granite 4.1 3B** is twice as large. No difference is proven in right names (+0.012,
+  -0.044 to 0.069) or in valid API use (+0.005, -0.078 to 0.093). Half of its answers ran
+  into the token limit, so its columns "Code runs" and "Code parses" say more about the
+  limit than about its code.
 - **Qwen2.5-Coder-0.5B** has far fewer of the right names (-0.170, -0.218 to -0.122).
 
-The intervals for valid API use and code that runs cover only the questions that both models
-answered with code, so these differences are not exactly those between the columns.
+The intervals for valid API use and for code that runs cover only the questions that both
+models answered with code. They can differ from the differences between the columns.
 
-## What is measured
+## Columns
+
+Every model gets the same system prompt and no documentation, and answers with greedy
+decoding, as a Q4_K_M file on llama.cpp, with at most 384 tokens.
+[Evaluation](EVALUATION.md#metrics) has the exact definitions.
 
 | Column | Meaning |
 | --- | --- |
-| Right names | Share of the required names that the answer contains, such as `Depends` or `status_code` (`keyword_recall`). |
-| Valid API use | Share of the answers with code in which the API check finds nothing wrong: every name, attribute and argument of FastAPI, Starlette, Pydantic, HTTPX and Uvicorn exists in the installed version and is imported (`api_valid`). |
-| Code runs | Share of the answers whose code runs in a closed container (`code_runs`). |
-| Code parses | Share of the code blocks that are valid Python, where the reference has code (`code_valid`). An answer without code counts as 0. |
-| ROUGE-L | Overlap of the wording with the reference answer. |
-| Composite | Mean of right names, code parses and ROUGE-L. The release gate uses it. |
-| Cut off | Share of the answers that ran into the limit of 384 tokens. |
+| Right names | Share of the needed names in the answer, such as `Depends` or `status_code` (`keyword_recall`) |
+| Valid API use | Share of the answers with code in which the API check finds nothing wrong (`api_valid`) |
+| Code runs | Share of the answers whose code runs in a closed container (`code_runs`) |
+| Code parses | Share of the code blocks that are valid Python (`code_valid`). An answer without code counts as 0 where the reference has code |
+| ROUGE-L | Overlap with the wording of the reference (`rouge_l`) |
+| Composite | Mean of right names, code parses and ROUGE-L. The release gate uses it |
+| Cut off | Share of the answers that ran into the token limit |
 
-Every model gets the same system prompt, no documentation, greedy decoding and a Q4_K_M
-quantization on llama.cpp. The [model card](project/model-card.md) describes the questions
-and how they were made.
+Keep these limits in mind:
 
-Read the table with these limits in mind:
-
-- ROUGE-L, and with it the composite, favours answers that are as short as the references.
-  This project's model was trained on answers in that style. Right names, valid API use and
-  code that runs do not depend on it.
+- ROUGE-L, and with it the composite, favours answers as short as the references. The model
+  of this project was trained on that style. The other columns do not depend on it.
 - The questions are public, so a model may have seen them in training.
-- One run with greedy decoding says nothing about the spread between sampled answers.
-- A required name can already stand in the question, which any answer that repeats the
-  question then contains.
+- There is one run per model, with greedy decoding. It says nothing about the spread of
+  sampled answers.
+- A needed name can already stand in the question, and an answer that repeats the question
+  then contains it.
 
 ## Add a model
 
 1. Add `eval/benchmark/models/<name>.json` with the Hugging Face repository, file, revision
-   and SHA-256 of a GGUF file, like the ones that are there, and open a pull request. The
-   model needs a license that allows this use, and should fit into 16 GB of memory.
-2. The Benchmark workflow answers the questions with every model that has no report yet and
+   and SHA-256 of a GGUF file, like the ones that are there. Its license has to allow this
+   use, and it should fit into 16 GB of memory. Open a pull request.
+2. The Benchmark workflow answers the questions with every model that has no report yet, and
    runs the code of the answers.
-3. Commit the model's file from the `benchmark-reports` artifact, unchanged, to
-   `eval/benchmark/reports/`, and run `python scripts/sync_scores.py`, which writes the
+3. Commit the report from the artifact `benchmark-reports`, unchanged, to
+   `eval/benchmark/reports/`. Then run `python scripts/sync_scores.py`, which writes the
    table above.
 
 ## Try a model on your own machine
@@ -88,5 +92,5 @@ fastapi-assistant run-code report.json
 python scripts/paired_bootstrap.py report.json eval/baseline.json   # with 95% intervals
 ```
 
-The questions are in `data/fastapi_qa_eval.jsonl`. Please do not train on them: this
-project's own [rules](project/contributing.md#evaluation-integrity) forbid it too.
+The questions are in `data/fastapi_qa_eval.jsonl`. Please do not train on them. The [rules
+of this project](project/contributing.md#evaluation-integrity) forbid it too.

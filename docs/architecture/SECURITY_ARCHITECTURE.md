@@ -1,221 +1,206 @@
+---
+description: "Trust boundaries of the FastAPI Niche Assistant and the controls in the code: authentication, limits, secrets, integrity, supply chain and logging."
+---
+
 # Security architecture
 
-The trust boundaries of the system and the control the code applies at each one.
-This is a description of mechanisms. The threat model, attack scenarios and open
-findings are in [docs/security/SECURITY_AUDIT.md](../security/SECURITY_AUDIT.md);
-the baseline findings (F-01 to F-21) are in
-[docs/audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md).
+This page describes the security controls and where they are in the code, for reviewers and
+for anyone who changes them. Threats, findings and remaining risks are in the
+[security audit](../security/SECURITY_AUDIT.md). To report a vulnerability, follow the
+[security policy](../../SECURITY.md).
+
+Where the tables name a file without its folder, a `.py` file is in `src/fastapi_assistant/`
+and a `.ts` file in `deploy/cloudflare-worker/src/`.
 
 ## Trust boundaries
 
 ```mermaid
 flowchart LR
-    subgraph Internet["Untrusted: Internet"]
-        Client["API clients"]
-        Browser["Browser running the web UI<br/>API key and chats in localStorage"]
-        Direct["Direct callers of the<br/>Cloud Run URL"]
+    Client["API clients, coding agents<br/>and browsers"]
+    Direct["Direct callers of the<br/>Cloud Run URL"]
+    subgraph Edge["Edge Worker"]
+        Worker["Path, key presence, body size,<br/>rate limit, monthly limit"]
     end
-
-    subgraph Edge["Boundary 1: Cloudflare edge"]
-        Assets["Static UI<br/>CSP from web/public/_headers"]
-        Worker["Worker<br/>route allowlist, key presence,<br/>64 KiB cap, rate limit"]
+    subgraph Origin["Cloud Run: origin and tools service"]
+        Lock["Origin secret"]
+        App["Body size, API key, schema,<br/>token budget, admission"]
     end
-
-    subgraph Origin["Boundary 2: Cloud Run origin"]
-        Lock["Origin lock<br/>X-Origin-Secret, compare_digest"]
-        App["Body cap, authentication, schema,<br/>token budget, admission"]
-        Engine["llama.cpp engine"]
-    end
-
-    subgraph Third["Third-party services"]
-        Copy[("GitHub release<br/>copy of the GGUF")]
-        Hub[("Hugging Face Hub")]
-        Redis[("Upstash Redis, optional")]
-        PG[("Neon Postgres, optional")]
-    end
-
-    subgraph Build["Boundary 3: build and release"]
-        GHA["GitHub Actions"]
-        SM[("Secret Manager")]
-    end
+    Backup["Backup model on Workers AI"]
+    Redis[("Redis")]
+    Postgres[("Postgres")]
+    Weights[("GitHub release,<br/>Hugging Face Hub")]
+    CI["GitHub Actions"]
+    SM[("Secret Manager")]
 
     Client --> Worker
-    Browser --> Assets
-    Browser --> Worker
-    Worker -->|"adds the secret header"| Lock
+    Worker -->|"adds the secret"| Lock
     Direct -->|"no secret: 403"| Lock
-    Lock --> App --> Engine
-    Engine -->|"copy of the GGUF, SHA-256 verified"| Copy
-    Engine -.->|"fallback: pinned revision, SHA-256 verified"| Hub
+    Lock --> App
+    Worker -.->|"outage or monthly limit"| Backup
     Worker -.-> Redis
-    App -.->|"lookup by key hash"| PG
-    GHA -->|"WIF, main branch only"| SM
-    SM -->|"env vars"| App
+    App -.->|"hash of the key"| Postgres
+    Weights -->|"SHA-256 checked"| App
+    CI -->|"federated identity, main only"| SM
+    SM --> App
 ```
 
-| Boundary | What crosses it | Controls | Code |
-| --- | --- | --- | --- |
-| Internet to edge | HTTP requests with an API key | Path allowlist (unknown paths 404, `/metrics` blocked), key presence, 64 KiB body cap, per-key and per-IP rate limit, response header hygiene | `deploy/cloudflare-worker/src/` |
-| Internet to origin | Requests that bypass the edge | Cloud Run ingress is `all` with `allUsers` as invoker, so the origin secret is the barrier: 403 without it | `api.py` `request_context`, `deploy/cloudrun/service.yaml`, `release.yml` |
-| Edge to origin | Forwarded requests | Shared secret header; client-supplied `x-origin-secret`, `x-forwarded-for`, `x-request-id`, hop-by-hop and `cf-*` headers are stripped before forwarding | `src/proxy.ts` `buildForwardHeaders` |
-| Origin to model weights | GGUF download | Copy in a GitHub release or pinned Hub revision, SHA-256 verified before load, fail closed | `hub.py` |
-| Origin to Postgres | Key lookups, usage, feedback | Keys stored and queried only as SHA-256 hashes; TLS by connection string (`sslmode=require` in the runbook) | `storage/`, `auth.py` |
-| CI to cloud | Deploys, secrets | Workload Identity Federation restricted to this repository's `main`; no long-lived cloud keys | `deploy/gcp/bootstrap.sh`, `release.yml` |
+| Boundary | Controls | Code |
+| --- | --- | --- |
+| Internet to edge | Only listed paths (others 404), key presence, body size, rate limit | `index.ts`, `routes.ts` |
+| Internet to origin | Cloud Run accepts every caller (ingress `all`, invoker `allUsers`), so the origin secret is the barrier | `api.py`, `deploy/cloudrun/` |
+| Edge to origin | The Worker adds the secret and removes what the client sent as `X-Origin-Secret`, `X-Forwarded-For`, `X-Request-ID`, `cf-*` or hop-by-hop header | `proxy.ts` |
+| Origin to weights | Pinned file, SHA-256 checked before loading | `hub.py` |
+| Origin to Postgres | Keys are stored and looked up as hashes. TLS comes from the connection string (`sslmode=require`) | `storage/`, `auth.py` |
+| Edge to Redis and to Workers AI | HTTPS with a token for Redis, a binding of the Worker for Workers AI | `upstash.ts`, `backup.ts` |
+| GitHub Actions to Google Cloud | Workload Identity Federation for this repository and `refs/heads/main` only, no service account key | `deploy/gcp/bootstrap.sh` |
 
-## Authentication and authorisation
+## Authentication
 
-### Origin lock
+What a client sends and gets back is in the [API reference](../API.md#authentication).
 
-- When `ORIGIN_SHARED_SECRET` is set, every request except `/health`, `/ready` and
-  `/metrics` must carry `X-Origin-Secret` with the same value, compared with
-  `hmac.compare_digest` (constant time). Otherwise: 403 before the body is read
-  (`api.py` `request_context`, the outermost middleware).
-- The Worker sets the header from its own secret and drops any value the client sent
-  (`src/proxy.ts`).
-- The secret is 32 random bytes, hex-encoded (`scripts/setup_secrets.sh`). Release
-  refuses to deploy if it is missing (`release.yml`, secret sync).
+### Origin secret
+
+With `ORIGIN_SHARED_SECRET` set, every request needs the same value in `X-Origin-Secret`, or
+it gets a 403 before its body is read. Exempt are `/health` and `/ready`, for the probes,
+and `/metrics`, which has its own token. The comparison takes constant time, as all
+comparisons of secrets do (`auth.py`, `secrets_match`).
 
 ### API keys
 
-| Aspect | Implementation | Code |
-| --- | --- | --- |
-| Transport | `X-API-Key: <key>` or `Authorization: Bearer <key>` | `auth.py` `extract_api_key`, `src/identity.ts` |
-| Edge | Checks presence only (401 when absent, unless `REQUIRE_API_KEY=false`). The key is hashed (SHA-256, first 128 bits) to form the rate-limit identity and is never logged or stored in Redis. | `index.ts`, `src/identity.ts` |
-| Static key | `API_KEY` compared with `hmac.compare_digest`; `fa_` plus 32 random bytes hex (`scripts/setup_secrets.sh`) | `auth.py` |
-| Per-user keys | `fa_` plus `secrets.token_urlsafe(32)` (256 bits). Only `sha256(key)` is stored (`api_keys.key_hash`); the plaintext is printed once by `fastapi-assistant keys create`. | `storage/base.py` |
-| Lookup cache | In-process TTL cache keyed by the hash: hits for `KEY_CACHE_TTL_S` (60 s), misses for at most 10 s. Revocation takes effect within the TTL. While Postgres is unreachable, an accepted key works for `KEY_CACHE_STALE_S` (300 s) more, and any other key gets a 503. | `auth.py` `_TTLCache` |
-| Off switch | With neither `API_KEY` nor `DATABASE_URL`, every caller is `anonymous`. Production always sets `API_KEY` (the Release sync fails without it). With `PUBLIC_DEMO=true`, as live, a request without a key is `anonymous` too and limited per IP address; a key that is sent must still be valid. | `auth.py`, `release.yml` |
+| Aspect | Implementation |
+| --- | --- |
+| Edge | Checks only that a key is present, and not even that with `REQUIRE_API_KEY=false`. The first 128 bits of its SHA-256 name the caller for the rate limit |
+| Static key | `API_KEY`, `fa_` and 32 random bytes in hex |
+| Database keys | `fa_` and 32 random bytes in base64url. Postgres has only the SHA-256. The command `fastapi-assistant keys create` prints the key once |
+| Revocation | Works within `KEY_CACHE_TTL_S` (60 s), for which an accepted key is cached. A rejected key is cached for at most 10 s |
+| Postgres away | A key that was accepted recently works for `KEY_CACHE_STALE_S` (300 s) more. Any other gets a 503 |
+| Public demo | With `PUBLIC_DEMO=true` a request without a key is served as `anonymous`. A key that is sent must be valid |
+| No key configured | Without `API_KEY` and `DATABASE_URL` every caller is `anonymous`, and the log has a warning |
+| Placeholder | `API_KEY` with a value such as `change-me` or `disabled` stops the start |
 
-Why a fast hash is the right choice here: the keys are 256-bit uniformly random
-values, not human-chosen passwords. Recovering a key from its SHA-256 would take on
-the order of 2^255 guesses, so a slow password hash (bcrypt, scrypt, Argon2) adds no
-practical protection. It would add cost to every request, because the hash is
-computed before the TTL cache lookup. CodeQL alert #2
-(`py/weak-sensitive-data-hashing` on `storage/base.py` `hash_api_key`) is accepted
-for this reason and dismissed as "won't fix" (F-15).
+SHA-256 without salt or stretching is enough here. The keys are 256-bit random values and
+not passwords, so a slow hash adds no protection (F-15 in the audit).
 
 ### Metrics
 
-`/metrics` is blocked at the edge (404). At the origin it is exempt from the origin
-lock so a scraper can reach it directly. When `METRICS_TOKEN` is set it requires
-`Authorization: Bearer <token>`, compared with `hmac.compare_digest` (`api.py`
-`metrics_endpoint`). Release requires the token. Without it, the endpoint would be
-open.
+The edge answers `/metrics` with 404. The origin asks for `Authorization: Bearer` with
+`METRICS_TOKEN`, if one is set.
 
 ## Browser-facing controls
 
 | Control | Value | Code |
 | --- | --- | --- |
-| CORS | `allow_origins` from `CORS_ALLOW_ORIGINS` (default `*`), `allow_credentials=False`, methods `GET`, `POST`, `OPTIONS`. Authentication is a header, never a cookie, so a wildcard origin does not enable cross-site request forgery (F-18). | `api.py`, `config.py` |
-| Origin response headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` on every response | `api.py` `_SECURITY_HEADERS` |
-| Worker response headers | `nosniff` on every response it produces or relays; removes `x-cloud-trace-context`, `server`, `via`, `alt-svc` | `src/http.ts` |
-| Web UI headers | CSP `default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self' https: ...; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`, plus `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, `Cross-Origin-Opener-Policy` | `web/public/_headers` |
-| Markdown rendering | `react-markdown` without a raw-HTML plugin, so model output cannot inject markup; `img-src` blocks remote images (tracking pixels) | `web/src/components/Markdown.tsx`, `web/public/_headers` |
+| CORS | `CORS_ALLOW_ORIGINS`, default `*`, without credentials. Keys travel in a header and never in a cookie, so another site cannot use a visitor's key | `api.py` |
+| Headers of the origin | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | `api.py` |
+| Headers of the edge | Adds `nosniff`. Removes `server`, `via`, `alt-svc` and `x-cloud-trace-context` | `http.ts` |
+| Content Security Policy of the web UI | Scripts, styles and fonts only from its own host, images also from `data:`. No plugins, and no other site can frame it. Requests may go to any HTTPS address, because the settings let a user choose another deployment | `web/public/_headers` |
+| Model output | Markdown without raw HTML. Remote images are blocked by the policy | `web/src/components/Markdown.tsx` |
 
-The UI keeps the API key and the chats in `localStorage` (`web/src/state/settings.ts`,
-`web/src/state/chatStorage.ts`), under separate keys: the API key is never written into a
-chat, an export or a code snippet. A script injected into the page could read both; the
-CSP (`script-src 'self'`, no inline script) and escaped Markdown are what prevent such a
-script.
+The web UI keeps the API key and the chats in `localStorage`, in separate entries. The key
+is in no chat, export or code example. A script injected into the page could read both,
+which is why the policy allows no inline script and no foreign one.
 
 ## Input and resource limits
 
-Each limit stops a class of abuse before it reaches the expensive step.
+Rate limits and status codes are in the [API reference](../API.md#rate-limits), and the
+variables behind these values in the [configuration](../CONFIGURATION.md).
 
-| Limit | Value | Enforced at | Code |
-| --- | --- | --- | --- |
-| Path allowlist | Unknown paths 404 | Edge | `src/routes.ts` |
-| Request body | 65,536 bytes, declared and streamed | Edge and origin | `src/body.ts`, `limits.py` |
-| Rate limit | 20 per minute per key, 10 per minute per IP; for `/mcp` 60 per minute per key or IP, counted apart | Edge, Redis or per isolate | `src/ratelimit.ts` |
-| Schema | Up to 100 messages of up to 8,000 characters; `max_tokens` up to 1,024, lowered to `MAX_NEW_TOKENS_LIMIT`; question up to 4,000 characters | Origin | `schemas.py` |
-| Conversation | The last 6 messages, at most 6,000 characters (`MAX_INPUT_CHARS`); older ones are left out, and a single question over the limit is refused | Origin | `api.py`, `prompts.py` |
-| System prompt | Client system messages are dropped; the service's own prompt is always used. Chat-template control tokens in the text are neutralized, so it cannot open a system turn | Origin | `prompts.py` `normalize_chat`, `neutralize_markers` |
-| Prompt tokens | Must leave 16 tokens of the 2,048-token context; answer clamped to the room left | Origin, before admission | `engines/base.py` `fit` |
-| Concurrency | 1 generation per instance, 3 waiting, 60 s queue timeout | Origin | `admission.py`, `service.yaml` |
-| Tools for coding agents (`/mcp`) | Code up to 20,000 characters, parsed and never run; at most 20 problems explained; query up to 500 characters; 2 calls at a time. Same key and origin lock as the rest of the API, and a web page may call it only from an origin that CORS allows | Origin | `mcp.py` |
-| Generation time | 60 s per generation on Cloud Run (120 s default), checked per token; queue plus generation stays under the edge's 150 s timeout | Origin | `engines/base.py` `Deadline`, `service.yaml` |
-| Spend | `maxScale` 2 by default, 1 on the live demo; budget alert notifies only | Cloud Run | `service.yaml`, `bootstrap.sh` |
+| Limit | Value | Where |
+| --- | --- | --- |
+| Request body | 65,536 bytes, declared or streamed | Edge and origin |
+| Requests per minute | Per key, or per IP address without one. Tool calls are counted apart | Edge |
+| Time of the origins per month | `ORIGIN_SECONDS_PER_MONTH` | Edge |
+| Schema | 100 messages of 8,000 characters, a question of 4,000, a comment of 2,000 | Origin |
+| Conversation | The last 6 messages and 6,000 characters | Origin |
+| System prompt | The service uses its own and drops that of the client. Control tokens of the chat template are neutralized in the text, so a message cannot open a system turn | Origin |
+| Prompt tokens | At least 16 of the 2,048 tokens must remain for the answer | Origin |
+| Length of an answer | `MAX_NEW_TOKENS_LIMIT`, 384 on Cloud Run | Origin |
+| Queue | One generation, three waiting, 60 s at most | Origin |
+| Generation time | 60 s on Cloud Run, checked at each token | Origin |
+| Tools at `/mcp` | Code of 20,000 characters, parsed and never run. A query of 500 characters. Two calls at a time. A web page needs an origin that CORS allows | Tools service |
+| Spending | `maxScale` of each service. The budget alert only sends an email | Cloud Run |
 
-Client-facing error messages are fixed strings ("Generation failed", "Model not
-ready"). Load errors are logged server-side and never returned (`api.py` `ready`).
+Error messages to clients are fixed texts. The reason of a failed load is only in the log.
 
 ## Secrets
 
-| Secret | Generated by | Stored in | Used by |
-| --- | --- | --- | --- |
-| `ORIGIN_SHARED_SECRET` | `scripts/setup_secrets.sh` (32 random bytes) | Worker secret, GitHub secret, Secret Manager | Edge and origin |
-| `API_KEY` | `scripts/setup_secrets.sh` (32 random bytes) | GitHub secret, Secret Manager | Origin |
-| `METRICS_TOKEN` | `scripts/setup_secrets.sh` (24 random bytes) | GitHub secret, Secret Manager, a private local file | Origin, metrics scraper |
-| Upstash URL and token | Upstash console (optional) | Worker secrets, GitHub secrets | Edge |
-| `DATABASE_URL` | Neon (optional) | GitHub secret, Secret Manager (`disabled` placeholder when absent) | Origin |
-| `SENTRY_DSN` | Sentry (optional) | GitHub secret, Secret Manager (`disabled` placeholder when absent), Worker secret | Origin; edge, for the result of the uptime check |
-| `HF_TOKEN` | Hugging Face | GitHub secret; optionally a Kaggle kernel secret | Training pipeline only |
+| Secret | Kept in | Used by |
+| --- | --- | --- |
+| `ORIGIN_SHARED_SECRET` | Worker, GitHub, Secret Manager | Edge, origin and tools service |
+| `API_KEY` | GitHub, Secret Manager | Origin and tools service |
+| `METRICS_TOKEN` | GitHub, Secret Manager, a private local file | Origin and tools service, metrics scraper |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Worker, GitHub | Edge |
+| `DATABASE_URL` | GitHub, Secret Manager | Origin and tools service |
+| `SENTRY_DSN` | GitHub, Secret Manager, Worker | Origin, tools service, uptime check of the edge |
+| `SMOKE_API_KEY` | GitHub | Checks after a release, warming of the cache, Uptime workflow |
+| `CLOUDFLARE_API_TOKEN` | GitHub | Deployment of the Worker |
+| `KAGGLE_API_TOKEN` or `KAGGLE_KEY`, `HF_TOKEN` | GitHub, `HF_TOKEN` also in the Kaggle kernel | Training pipeline |
 
-No secret appears in `wrangler.toml`, `service.yaml` or any tracked file; the
-service spec references Secret Manager entries by name. The runtime service account
-can only read these secrets (`roles/secretmanager.secretAccessor` on each of them,
-`deploy/gcp/secret_access.sh`).
+- `scripts/setup_secrets.sh` generates the first three from 32, 32 and 24 random bytes.
+  Release stops if one of them is missing.
+- No secret is in a tracked file. The service templates name entries of Secret Manager.
+- The runtime account can read its five entries, and the deploying account can read them and
+  add versions. Neither has a role for the secrets of the whole project
+  (`deploy/gcp/secret_access.sh`).
 
-## Model artifact integrity
+Where each value is set is in
+[Accounts](../DEPLOYMENT.md#accounts-and-where-each-value-goes), and how to replace one in
+the [runbook](../operations/RUNBOOK.md#rotate-all-generated-secrets).
 
-- `model-release.json` pins the GGUF by repository, file name, Hub tag and
-  SHA-256.
-- `hub.resolve_gguf_path` first tries the copy at `GGUF_MIRROR_URL`, and uses it only if
-  its SHA-256 matches; without `GGUF_SHA256` the copy is ignored.
-- Otherwise it downloads at that revision from the Hub and calls `verify_sha256`,
-  which raises on a mismatch. The load state becomes `failed`, `/ready` stays 503,
-  and the Cloud Run startup probe never passes, so a substituted or corrupted file
-  is never served.
-- Verification is skipped only when `GGUF_SHA256` is unset; `config.py` rejects a
-  value that is not 64 hex characters.
-- The training pipeline records the SHA-256 of the file it publishes
-  (`kaggle/pipeline.py`) and tags each Hub release with `exist_ok=False`, so the
-  tooling never moves an existing tag (`export.py` `push_folder`).
+## Model integrity
+
+- `model-release.json` names the weights by repository, file, tag and SHA-256.
+- The service checks the hash of the downloaded file before it loads it (`hub.py`). A copy
+  in the GitHub release that does not match is ignored. If the file from the Hub does not
+  match, the load fails, `/ready` stays at 503, and Cloud Run sends no traffic to the
+  instance.
+- Without `GGUF_SHA256` the copy in the GitHub release is ignored and the file from the Hub
+  is not checked. Release always sets it.
+- The training pipeline never moves an existing tag on the Hub (`export.py`).
 
 ## Supply chain
 
-| Control | Where | Effect |
-| --- | --- | --- |
-| Hash-pinned serving lock | `requirements/serve.txt` (`make lock`, `uv pip compile --generate-hashes`); `Dockerfile` `pip wheel --require-hashes` | The image build fails on any artifact whose hash differs |
-| Lockfile installs | `npm ci` in CI and Release for the Worker and the web UI | Reproducible JavaScript dependencies |
-| Pinned Actions | Every action, GitHub's own included, pinned to a full commit SHA with its version in a comment | A moved tag cannot change the pipeline |
-| Least-privilege tokens | Every workflow sets explicit top-level `permissions` (mostly `contents: read`); jobs add only what they need, such as `id-token: write` for the Cloud Run deploy | |
-| Trivy | CI `image` job and Release `scan` job | Fails on fixable HIGH or CRITICAL CVEs in the image |
-| CodeQL | `.github/workflows/codeql.yml` | Python, JavaScript/TypeScript, Actions |
-| gitleaks | CI `secrets` job, full history (`fetch-depth: 0`) | Fails on committed secrets |
-| pip-audit | `.github/workflows/security.yml` on `requirements/serve.txt` | Fails on known-vulnerable Python dependencies; two reviewed exceptions (`PYSEC-2026-2447` in diskcache and `GHSA-rr9w-vmjp-9cg9` in Pillow, both unreachable code paths) |
-| npm audit | `security.yml`, Worker and web | Fails on any advisory in production dependencies, and on high or critical in any dependency |
-| Dependency review | `security.yml`, pull requests | Fails a PR that adds a high-severity dependency |
-| Dependabot | `.github/dependabot.yml` | Weekly updates for pip, npm, Docker, Compose and Actions |
-| Minimal runtime image | `Dockerfile` | No compiler, no pip, setuptools or wheel; Debian updates applied; uid 10001 |
+| Control | Effect |
+| --- | --- |
+| `requirements/serve.txt` with hashes, `pip wheel --require-hashes` | The image build fails on a package with another hash |
+| `npm ci` | The Worker and the web UI are built from their lock files |
+| GitHub Actions pinned to a commit | A moved tag cannot change a workflow |
+| `permissions` in every workflow | The token of a job has only the rights it needs |
+| Trivy, in CI and before each release | Fails on HIGH and CRITICAL vulnerabilities of the image that have a fix |
+| CodeQL | Python, JavaScript and TypeScript, and the workflows |
+| gitleaks | Fails on a secret anywhere in the history |
+| pip-audit | Fails on a known vulnerability in the serving packages, except [two accepted ones](../../SECURITY.md#accepted-risks) |
+| npm audit | Fails on any advisory in a production package, and on a high one in any other |
+| Dependency review | Fails a pull request that adds a package with a high vulnerability |
+| Dependabot | Weekly updates of packages, base images and actions |
+| The image | No compiler, pip, setuptools or wheel, Debian updates applied, user 10001 |
+| Code written by the model | The evaluation runs it in containers, in a CI job whose token can only read |
 
 ## Logging and privacy
 
-| Data | Treatment | Code |
-| --- | --- | --- |
-| API keys | Never logged at the edge or the origin; the edge logs the identity type (`key` or `ip`) and, for a key, the first 12 hex characters of its SHA-256 (`rl_key_id`) | `index.ts`, `api.py` |
-| Questions and answers | Stored with usage events only when `STORE_TRANSCRIPTS=true` (default false) | `service.py` `record_usage` |
-| Questions during an outage | Sent to Workers AI, which runs the backup model, if the caller has no key. Cloudflare states that it does not train on them | `src/backup.ts` |
-| Feedback | Stored in Postgres; without a database, only the rating and the comment length are written to the log, never the comment text | `service.py` `record_feedback` |
-| Errors | Sentry only when `SENTRY_DSN` is a URL. A report has the error, its message and the place in the code, the path of the request and the method. It has no body, header, cookie or query string of the request, no address of the client and no local variables, so neither a question nor a key | `api.py` `_init_sentry`, `tests/test_sentry.py` |
-| Request ids | Client `X-Request-ID` accepted at the edge only if it matches `[A-Za-z0-9._:-]{1,128}` | `src/http.ts` `sanitizeRequestId` |
+| Data | Treatment |
+| --- | --- |
+| API keys | In no log. The edge logs the first 12 hex characters of the hash |
+| IP addresses | Not in the request log of the edge. The Redis counter of a caller without a key has the address in its name and expires after 70 s |
+| Questions and answers | Not in the logs. Stored in Postgres only with `STORE_TRANSCRIPTS=true` (default `false`) |
+| Cached answers | In Redis for `CACHE_TTL_SECONDS` (24 h). The answer of `/generate` contains its question |
+| Questions during an outage or over the monthly limit | Sent to Workers AI, if the caller has no key |
+| Feedback | Rating and comment in Postgres. Without a database, the log has the rating and the length of the comment |
+| Error reports | To Sentry, if configured: the error, its place in the code, path and method. No body, headers, cookies, query string, client address or local variables (`tests/test_sentry.py`) |
+| Request ids | An id from the client is used only if it matches `[A-Za-z0-9._:-]{1,128}`, so it cannot forge a log line |
 
 ## Known limits
 
-Accepted or open, each traceable to code:
-
-- **Key presence is not key validity at the edge.** Any non-empty key string passes
-  the edge, and each distinct string gets its own per-key rate-limit bucket
-  (`index.ts`, identity selection). The origin rejects unknown keys at
-  authentication, after the body cap and JSON decode and before any model work.
-- **The fallback rate limiter is per isolate.** Without Upstash, each Cloudflare
-  isolate counts separately, so the effective limit is a multiple of the configured
-  one (`src/ratelimit.ts`). See [DECISIONS.md](DECISIONS.md), ADR-008. The live
-  deployment shares its limits through Upstash and uses this fallback only when
-  Upstash fails ([docs/IMPLEMENTATION_STATUS.md](../IMPLEMENTATION_STATUS.md)).
-- **Probes are public** and report backend and model version (F-16, accepted).
-- **CORS allows any origin** (F-18, accepted; header authentication).
-- **Controls that switch off when unset:** origin lock (`ORIGIN_SHARED_SECRET`),
-  authentication (`API_KEY`, `DATABASE_URL`), metrics token (`METRICS_TOKEN`) and
-  weight verification (`GGUF_SHA256`). Release requires the first three for Cloud
-  Run, and `model-release.json` carries the fourth.
+- **The edge does not know whether a key is valid.** Each invented key has its own rate
+  limit. The origin rejects it before any work of the model. On a public demo a wrong key
+  still gets a cached answer.
+- **Without Redis each isolate counts alone**, so the real rate limit is a multiple of the
+  configured one
+  ([ADR-008](DECISIONS.md#adr-008-fall-back-to-in-isolate-rate-limiting-instead-of-failing-open)).
+- **A control is off when its value is missing:** the origin secret, the API key, the
+  metrics token and the hash of the weights. Release makes sure that Cloud Run has all four.
+- **A merge to `main` is a deployment.** The deploying account can change every Cloud Run
+  service of its project.
+- **The probes are public** and show the backend and the version of the model.
+- **Prompt injection is possible.** It changes only the text of the answer, because the
+  model has no tools and no access to data.

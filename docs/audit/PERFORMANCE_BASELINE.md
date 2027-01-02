@@ -1,121 +1,134 @@
+---
+description: "Measured speed of the live service: time to the first word, tokens per second, behaviour under a burst, and what can be said about capacity."
+---
+
 # Performance baseline
 
-Every figure is an observed run from a single client, not a statistical benchmark. No
-sustained load test has been run, and none should be run against the public deployment
-without a plan, a time window and a cost check.
+This page holds the measured speed of the live service, for everyone who sets a limit, plans
+capacity or compares a change. Each measurement has its date, its model and its setup.
+
+Every figure is an observed run of a single client, not a statistical benchmark. No
+sustained load test has been run. Do not run one against the public deployment without a
+plan, a time window and a cost check.
 
 ## The deployed model
 
-Measured on 2026-12-29 on the live demo with `v2026.11.14-72d6b37`: ten different questions
-to `POST /generate`, streamed, one after another, with the default settings (temperature 0, no
-documentation), none answered from the cache. Cloud Run, 2 vCPU and 4 GiB, `maxScale: 1`,
-warm instance.
+Measured on 2026-12-29 on the live demo.
 
-| | Median | Range |
-|---|---|---|
+| Setup | |
+| --- | --- |
+| Model | `v2026.11.14-72d6b37`, Q4_K_M, llama.cpp |
+| Origin | Cloud Run, 2 vCPU and 4 GiB, `maxScale: 1`, warm instance |
+| Requests | Ten different questions to `POST /generate`, streamed, one after another, with the default settings (temperature 0, no documentation); none answered from the cache |
+
+| Result | Median | Range |
+| --- | --- | --- |
 | First word at the client | 1.5 s | 1.0 to 5.6 s |
 | Tokens per second after that | 15 | 11 to 19 |
 | Length of the answer | 102 tokens | 66 to 196 |
 | Whole answer | 7.7 s | 5.3 to 17.6 s |
 
-The speed varies between days: over an hour in November 2026, Grafana showed a mean of 7.6
-tokens/s for the same model. Limits such as the generation timeout are therefore calculated
-with 7.6. Documentation in the prompt adds 5 to 14 s before the first word (five questions on
-the same day, 165 to 345 more prompt tokens each).
+- **Documentation in the prompt** adds 5 to 14 s before the first word: five questions on
+  the same day, with 165 to 345 more prompt tokens each.
+- **The speed differs between days.** Over an hour in November 2026, Grafana showed a mean
+  of 7.6 tokens per second for the same model. Limits such as the generation timeout are
+  calculated with 7.6.
 
-## First measurements, with TinyLlama
+## Measurements with TinyLlama
 
-The rest of this document is from 2026-11-13, before the present model. It shows how the
-service behaves under a burst, which does not depend on the model. The setup:
+Made on 2026-11-13 and 2026-11-14, with the models that were live then. The speed is not
+that of the present model. How the service behaves under a burst does not depend on the
+model.
 
-- **Edge:** Cloudflare Worker.
-- **Origin:** Cloud Run, 2 vCPU and 2 GiB per instance, `maxScale: 2`,
-  `containerConcurrency: 4`, `MAX_CONCURRENCY=1`, `MAX_QUEUE=3`.
-- **Model:** TinyLlama-1.1B-Chat Q4_K_M with llama.cpp, `n_ctx` 2048.
+| Setup | |
+| --- | --- |
+| Model | TinyLlama-1.1B-Chat Q4_K_M, llama.cpp, `n_ctx` 2048 |
+| Origin | Cloud Run, 2 vCPU and 2 GiB per instance, `maxScale: 2`, `containerConcurrency: 4`, `MAX_CONCURRENCY=1`, `MAX_QUEUE=3` |
+| Edge | Cloudflare Worker |
 
-## Single requests (warm instance)
+### Single requests
+
+On a warm instance:
 
 | Request | Result |
-|---|---|
-| `GET /health` through the edge | 683 ms (includes edge and TLS setup from the client) |
-| `POST /generate`, 64 new tokens, blocking | 8.6 s first call, 6.3 s repeat |
+| --- | --- |
+| `GET /health` through the edge | 683 ms, with the TLS setup of the client |
+| `POST /generate`, 64 new tokens, not streamed | 8.6 s first call, 6.3 s repeat |
 | OpenAI SDK chat completion, 64 tokens | 7.3 s, `finish_reason: length` |
-| Native SSE stream, 64-token budget | time to first token 298 ms, 6.8 s total, 65 events |
-| OpenAI SDK stream, 48 tokens | time to first token 1.06 s, 5.5 s total |
-| `POST /generate` with retrieval, 128 tokens | 521 prompt tokens (retrieved context included) |
+| Native SSE stream, at most 64 tokens | First token after 298 ms, 6.8 s in total, 65 events |
+| OpenAI SDK stream, 48 tokens | First token after 1.06 s, 5.5 s in total |
+| `POST /generate` with documentation, 128 tokens | 521 prompt tokens with the documentation |
 
-Implied decode rate for one request: roughly 8 to 10 tokens per second.
+That is about 8 to 10 tokens per second for one request.
 
-## Concurrency probes
+### Concurrency probes
 
-Two controlled, one-off bursts of short requests (32 new tokens each), one minute apart:
+Two single bursts of short requests, 32 new tokens each, one minute apart:
 
-| Burst | Outcome | Latencies |
-|---|---|---|
-| 6 simultaneous, one warm instance | 2 x 200, 4 x 429 | 200s at 3.8 s and 7.2 s; the 429s all at about 10.5 s |
-| 4 simultaneous, a minute later | 4 x 200 | 3.5, 5.8, 8.8, 11.9 s (served one after another) |
+| Burst | Outcome | Latency |
+| --- | --- | --- |
+| 6 at once, one warm instance | 2 x 200, 4 x 429 | The 200s after 3.8 s and 7.2 s, all 429s after about 10.5 s |
+| 4 at once, a minute later | 4 x 200 | 3.5, 5.8, 8.8 and 11.9 s |
 
-### What the probes show
+- **One generation at a time per instance.** The four requests finished one after another,
+  about 3 s for each answer of 32 tokens. The queue holds the others, so latency grows with
+  the place in the queue.
+- **A second instance does not help at once.** Cloud Run sent a part of the six requests to
+  an instance that was still downloading and loading the model. After about 10 s its front
+  end refused them itself, with `429 Rate exceeded.` in plain text and without
+  `Retry-After`. The queue of the application never saw them.
+- **The application refused nothing** in either burst.
 
-1. **One generation at a time per instance.** The 4-request burst finished in a
-   staircase, about 3 s per 32-token answer. That is `MAX_CONCURRENCY=1`: the queue
-   holds the others, so latency grows linearly with queue position.
-2. **Scale-out is not instant.** In the 6-request burst, Cloud Run routed part of the
-   burst towards a second instance that was still starting.
-   - **What the client saw:** after about 10 seconds, Cloud Run's front end answered
-     those requests itself with `429 Rate exceeded.` (plain text, no `Retry-After`).
-   - **Why:** a cold instance has to download and load the model before it is ready.
-     The application's own queue never saw those requests.
-3. **The app's admission control behaves as designed once traffic reaches it.** It
-   returned no 429 or 503 in either burst.
+Two changes followed. The edge turns a 429, 502, 503 or 504 of the platform that is not JSON
+into the JSON error of the API, with `Retry-After: 10` if the platform sent none
+(`upstream_normalized: true` in its log). The metrics `assistant_queue_wait_seconds` and
+`assistant_time_to_first_token_seconds` show the queue without a probe.
 
-### Changes made because of this
+### After the hardening release
 
-- **Edge:** the Worker now rewrites a non-JSON 429, 502, 503 or 504 from the origin's
-  platform into the API's JSON error shape (`overloaded` or `upstream_unavailable`).
-  It adds `Retry-After: 10` when the platform sent none and logs
-  `upstream_normalized: true`. Clients see one error contract, whichever layer refused
-  the request.
-- **New metrics:** `assistant_queue_wait_seconds` and
-  `assistant_time_to_first_token_seconds` make the staircase visible without probing.
+The same requests on the same day, after #13 was deployed (Cloud Run revision built from
+`b146406`):
 
-### Options not taken (they cost money or need owner approval)
+| When | Time at the origin (`x-process-time-ms`) | Speed |
+| --- | --- | --- |
+| First samples after the deployment | 12.3 to 13.6 s per answer of 64 tokens | About 5 tokens per second |
+| A few minutes later | 2.6 to 3.2 s per answer of up to 48 tokens | About 15 to 18 tokens per second |
+
+The release did not change the speed of the code. The evaluation in CI, which runs the same
+llama.cpp work on GitHub's runners, had a median of 5.8 to 7.0 s per answer of 256 tokens
+before and after it, and both releases used the identical llama.cpp wheel. The difference
+comes from the platform: the host that an instance gets, and how long it has been warm. Plan
+with the low end.
+
+### Abandoned requests and cached answers
+
+Measured live on 2026-11-14:
+
+| Case | Time |
+| --- | --- |
+| Request sent right behind an abandoned generation, origin on HTTP/1.1 | 59.8 s (not streamed), 58.4 s (streamed) |
+| The same with the origin on HTTP/2 ([ADR-009](../architecture/DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)) | 1.3 s (not streamed), 2.2 s (streamed, twice) |
+| First token in the web UI after Stop and a new question, HTTP/2 | 0.8 s |
+| Repeated request, answered from the edge cache | 0.24 s, against 3.9 s the first time |
+
+## Ways to more capacity
 
 | Option | Effect | Cost |
-|---|---|---|
-| `minScale: 1` | No cold start for the first instance | An always-allocated instance, billed while idle |
-| Higher `maxScale` | More parallel generations during bursts | Raises the worst-case bill |
-| Bake weights into the image | Shorter cold start (no 0.7 GB download; about 1 GB for the Qwen release) | Image exceeds Artifact Registry's 0.5 GB free storage |
+| --- | --- | --- |
+| `minScale: 1` | No cold start for the first instance | An instance that is billed while idle |
+| Higher `maxScale` | More generations at the same time in a burst | A higher worst case ([cost](../operations/COST_MANAGEMENT.md#the-hard-limits)) |
+| Weights in the image | A shorter cold start, without the download (0.7 GB with TinyLlama, about 1 GB with the deployed model) | The image exceeds the free 0.5 GB of Artifact Registry |
 
-## After the hardening release (same day)
-
-Measured after PR #13 was deployed (Cloud Run revision built from `b146406`, Worker
-from `main`), with the same 64-token requests as above:
-
-| When | Per-request speed at the origin (`x-process-time-ms`) |
-|---|---|
-| First samples after the deploy | 12.3 to 13.6 s per 64-token answer, about 5 tokens/s |
-| Samples a few minutes later | 2.6 to 3.2 s per answer of up to 48 tokens, about 15 to 18 tokens/s |
-
-The code path did not change speed. The CI eval, which runs the same llama.cpp
-workload on GitHub runners, has a p50 of 5.8 to 7.0 s per 256-token answer both before
-and after the hardening commits. The image's llama.cpp build was a cache hit in both
-releases (same base image digest, identical wheel).
-
-The spread therefore comes from the platform: which host an instance lands on, and
-how long it has been warm. Plan capacity against the low end, about 5 tokens/s per
-request.
+The live service uses none of them.
 
 ## Capacity statement
 
-From this evidence:
+- **At the same time:** one generation per instance. The live service has at most one
+  instance with the model, and the bursts were measured with at most two.
+- **Short bursts:** a few short requests complete one after another.
+- **Larger bursts:** requests beyond the queue get a 429 with a retry hint. Where a second
+  instance is allowed, requests can also be refused while it starts.
 
-- **Concurrency:** the deployment serves about one generation at a time per instance,
-  with at most 2 instances.
-- **Short bursts:** a burst of a few short requests completes, serially.
-- **Larger bursts:** a burst that forces a cold scale-out can see some requests refused
-  with 429 and a retry hint while the second instance starts.
-
-No number of supported users is claimed. Establishing one needs a controlled load test
-(see `tests/load/k6.js`), with an explicit request budget, against a non-production
-copy or an agreed window.
+No number of supported users is claimed. That needs a load test with control
+(`tests/load/k6.js`), a fixed number of requests, and a copy of the service or an agreed
+time window.

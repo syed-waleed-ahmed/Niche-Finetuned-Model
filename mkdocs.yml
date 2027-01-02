@@ -6,8 +6,8 @@
 
 site_name: FastAPI Niche Assistant
 site_description: >-
-  A small language model specialised in FastAPI, run as a production service on
-  free-tier infrastructure, with a model-release pipeline gated on evaluation.
+  A small language model that answers questions about FastAPI, with an API, a web UI,
+  tools for coding agents and releases behind evaluation gates.
 site_url: https://syed-waleed-ahmed.github.io/Niche-Finetuned-Model/
 repo_url: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model
 repo_name: syed-waleed-ahmed/Niche-Finetuned-Model
@@ -118,13 +118,20 @@ markdown_extensions:
 
 nav:
   - Home: index.md
+  - Usage:
+      - API reference: API.md
+      - Configuration: CONFIGURATION.md
+  - Model:
+      - Model card: project/model-card.md
+      - Evaluation: EVALUATION.md
+      - FastAPI benchmark: BENCHMARK.md
+      - Model pipeline: architecture/MODEL_PIPELINE.md
   - Architecture:
       - Overview: ARCHITECTURE.md
       - System architecture: architecture/SYSTEM_ARCHITECTURE.md
       - Request lifecycle: architecture/REQUEST_LIFECYCLE.md
       - Deployment architecture: architecture/DEPLOYMENT_ARCHITECTURE.md
       - Security architecture: architecture/SECURITY_ARCHITECTURE.md
-      - Model pipeline: architecture/MODEL_PIPELINE.md
       - Decisions: architecture/DECISIONS.md
   - Operations:
       - Deployment guide: DEPLOYMENT.md
@@ -136,17 +143,15 @@ nav:
   - Security:
       - Security policy: project/security.md
       - Security audit: security/SECURITY_AUDIT.md
-  - Audit:
-      - Initial audit: audit/INITIAL_AUDIT.md
-      - Performance baseline: audit/PERFORMANCE_BASELINE.md
-      - Final verification: audit/FINAL_VERIFICATION.md
-      - Audit of December 2026: audit/2026-12-AUDIT.md
       - License audit: legal/LICENSE_AUDIT.md
   - Project:
       - Implementation status: IMPLEMENTATION_STATUS.md
-      - Model card: project/model-card.md
-      - FastAPI benchmark: BENCHMARK.md
       - Roadmap: project/roadmap.md
       - Changelog: project/changelog.md
       - Contributing: project/contributing.md
       - Code of conduct: project/code-of-conduct.md
+      - Records:
+          - Initial audit: audit/INITIAL_AUDIT.md
+          - Final verification: audit/FINAL_VERIFICATION.md
+          - Performance baseline: audit/PERFORMANCE_BASELINE.md
+          - Audit of December 2026: audit/2026-12-AUDIT.md

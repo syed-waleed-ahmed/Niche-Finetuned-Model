@@ -1,54 +1,38 @@
+---
+description: "How to run the live service: session setup, checks of the edge and the origin, logs, metrics, alerts and routine tasks."
+---
+
 # Runbook
 
-Day-to-day operation of the FastAPI assistant: how to check that it works, where the
-logs and metrics are, and how to do the routine tasks. For outages use
-[INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md); to undo a change use
-[ROLLBACK.md](ROLLBACK.md).
+For whoever operates the live service: how to check that it works, where logs and metrics
+are, and how to do the routine tasks. For an outage go to [Incident
+response](INCIDENT_RESPONSE.md), to undo a change go to [Rollback](ROLLBACK.md).
 
 ## What is running
 
-| Layer | What | Where it is defined |
-|---|---|---|
-| Edge | Cloudflare Worker `fastapi-assistant-edge`, which also serves the web UI from `web/dist` | `deploy/cloudflare-worker/`, `web/` |
-| Origin | Cloud Run service `fastapi-assistant` in `us-central1`: Hypercorn serving HTTP/2 (h2c) to Cloud Run's front end, llama.cpp on CPU, 2 vCPU and 4 GiB per instance, `minScale 0`, `maxScale` from the `CLOUD_RUN_MAX_INSTANCES` variable (1 on the live public demo) | `deploy/cloudrun/service.yaml`, `.github/workflows/release.yml` |
-| Tools at `/mcp` | Cloud Run service `fastapi-assistant-tools`: the same image without a model, 1 vCPU and 1 GiB, `minScale 0`, `maxScale 1`. The edge sends `/mcp` there (`X-Served-By: tools-0`), and to the origin above if it does not answer (`origin-0`) | `deploy/cloudrun/tools.yaml`, `.github/workflows/release.yml` |
-| Model | The fine-tuned release `v2026.11.14-72d6b37` (Qwen2.5-Coder-1.5B-Instruct with a merged LoRA fine-tune), Q4_K_M GGUF of about 1 GB, downloaded from its copy in a GitHub release, or from the Hugging Face Hub at its release tag if that fails, and checked against a SHA-256. To roll back to the previous release, `v2026.11.13-2b04940` (a TinyLlama 1.1B Chat fine-tune), revert release pull request #53 as described in [ROLLBACK.md](ROLLBACK.md#model-rollback) | `model-release.json` |
-| Uptime check | A cron trigger of the edge Worker, every 5 minutes: asks both Cloud Run services and Redis, and reports to Sentry ([what it covers](#the-uptime-check)) | `deploy/cloudflare-worker/src/uptime.ts` |
-| Uptime workflow | GitHub Actions through the edge, every 4 hours: `GET /health`, then the authenticated `GET /v1/models` and a short `POST /generate` when `SMOKE_API_KEY` is set | `.github/workflows/uptime.yml` |
-| Secrets | GitHub Actions secrets, copied into Google Secret Manager by Release; four Worker secrets (the origin secret, the Upstash URL and token, and the Sentry DSN) | `scripts/setup_secrets.sh` |
+| Part | What it is | Defined in |
+| --- | --- | --- |
+| Edge Worker | Cloudflare Worker `fastapi-assistant-edge`. Serves the web UI, limits and caches requests, and forwards them | `deploy/cloudflare-worker/`, `web/` |
+| Origin | Cloud Run service `fastapi-assistant` in `us-central1`: the API with the model on CPU, 2 vCPU and 4 GiB, scales to zero. At most `CLOUD_RUN_MAX_INSTANCES` instances, 1 on the live demo | `deploy/cloudrun/service.yaml` |
+| Tools service | Cloud Run service `fastapi-assistant-tools`: the same image without a model, for `/mcp`. 1 vCPU and 1 GiB, scales to zero, at most 1 instance. If it does not answer, the edge asks the origin | `deploy/cloudrun/tools.yaml` |
+| Model | The release `v2026.11.14-72d6b37`, a GGUF file of about 1 GB. An instance downloads it when it starts, from a GitHub release or else from the Hugging Face Hub, and checks its SHA-256 | `model-release.json` |
+| Backup model | Qwen2.5-Coder-32B on Workers AI. Answers callers without a key while the origin cannot be reached or the month is used up | `BACKUP_MODEL` in `wrangler.toml` |
+| Upstash Redis | Shared rate limits, the answer cache and the count for the [monthly limit](COST_MANAGEMENT.md#the-hard-limits) | `deploy/cloudflare-worker/src/` |
+| Neon Postgres | Database `fastapi_assistant`: keys per user, usage and ratings | `src/fastapi_assistant/storage/` |
+| Grafana Cloud | Scrapes `/metrics` of the origin every minute. Has the dashboard and the [alert rules](#alerts) | `deploy/grafana/` |
+| Sentry | Gets the errors of both Cloud Run services (environments `cloud-run` and `cloud-run-tools`) and the result of the [uptime check](#the-uptime-check) | `api.py`, `uptime.ts` |
+| Secrets | GitHub Actions secrets are the source. Release copies them to Google Secret Manager and to the Worker | `scripts/setup_secrets.sh` |
 
-**Connected services:**
-
-- **Upstash Redis:** the edge answer cache (`x-cache: MISS`, then `HIT`) and rate
-  limits shared across isolates (`rl_scope: "redis"`).
-- **Neon Postgres** (database `fastapi_assistant`): per-user keys, usage and feedback.
-  The static `API_KEY` still works.
-- **Grafana Cloud:** a Metrics Endpoint job scrapes `/metrics` every minute; the
-  dashboard and the rules in `deploy/grafana/alerts.yaml` are loaded as Grafana-managed
-  rules (folder "FastAPI Assistant") that email the owner when they fire.
-- **Sentry:** the project `fastapi-assistant` gets what either Cloud Run service logs as an
-  error. The environment says which one: `cloud-run` with the model, `cloud-run-tools` without.
-  Its cron monitor `edge-uptime` gets the result of the [uptime check](#the-uptime-check).
-
-**Edge deploys run in CI.** The Release workflow deploys the Worker and the web UI from
-`main` (job `deploy-edge`, with `ORIGINS` from the `EDGE_ORIGINS` variable and
-`MODEL_VERSION` from `model-release.json` plus the commit), then runs a k6 smoke test
-through the edge (`smoke-edge`). A merge to `main` therefore redeploys Cloud Run and the
-Worker together. A [manual deploy](#deploy-the-worker-by-hand-emergency-fallback) is an
-emergency fallback only.
-
-**Paging.** Four signals reach a person, all by email:
-
-- GitHub's notification for a failed run of the Uptime workflow;
-- Grafana Cloud, when one of the rules from `deploy/grafana/alerts.yaml` fires;
-- Sentry, for an issue that it rates as high priority, such as a failed uptime check;
-- the GCP budget alert emails (at 50% and 100% of the budget).
+A merge to `main` starts the Release workflow, which deploys both Cloud Run services and
+then the edge Worker
+([stages](../architecture/DEPLOYMENT_ARCHITECTURE.md#release-workflow-stages)).
+[Implementation status](../IMPLEMENTATION_STATUS.md) says what is live and what is optional.
 
 ## Session setup
 
-Run from the repository root in bash (Git Bash on Windows). Every command in the
-operations docs assumes these variables. None of them prints a secret, the GCP
-project id or the Cloud Run hostname.
+Every command in the operations pages expects this session. Run it from the repository root
+in bash (Git Bash on Windows), after `gh auth login`, `gcloud auth login` and `npm ci` in
+`deploy/cloudflare-worker`. It prints no secret, project id or Cloud Run address.
 
 ```bash
 export REGION=us-central1 SERVICE=fastapi-assistant
@@ -71,313 +55,389 @@ wr() { (cd deploy/cloudflare-worker && node ./node_modules/wrangler/bin/wrangler
 PY=.venv/Scripts/python.exe; [ -x "$PY" ] || PY=.venv/bin/python
 ```
 
-Notes:
-
-- You can also type the API key at a hidden prompt instead:
+- Log in to Cloudflare once with `wr login`.
+- Without access to Secret Manager, type the key at a hidden prompt:
   `read -rs FA_API_KEY; export FA_API_KEY`.
-- `scripts/setup_secrets.sh` keeps a copy of the metrics token in
-  `~/.config/fastapi-assistant/metrics_token`.
-- In non-interactive mode, the script also writes the API key to
-  `~/.config/fastapi-assistant/api_key`.
-- Secret Manager matches what Cloud Run uses only after a Release has synced it.
-- `curl -H "X-API-Key: $FA_API_KEY"` puts the key on the curl command line. Run these
-  checks on a single-user machine.
-
-## Health and readiness endpoints
-
-| Endpoint | Through the edge | Direct to Cloud Run | Meaning |
-|---|---|---|---|
-| `GET /health` | Public. Rate limited per client IP with the anonymous limit (10 per minute). | Open; no origin secret needed. | **Liveness.** 200 while the process runs, *even when the model failed to load*. The body has `status: "ok"`, `model_loaded`, `uses_adapter`, `backend`, `model_version`, `load_state` (`idle`, `loading`, `ready` or `failed`) and `access` (`public` or `key`). Cloud Run's liveness probe calls it every 30 s. |
-| `GET /ready` | Public, same limit | Open | **Readiness.** 200 with `status: "ready"` once the GGUF has been downloaded, hash-checked and loaded. Otherwise 503 with `{"detail": "Model not ready: <load_state>"}`. A 503 call also starts a load if none is running, so a failed load is retried. Cloud Run's startup probe calls it every 5 s and allows 48 failures (240 s) before it restarts the instance. |
-| `GET /metrics` | 404 (blocked at the edge) | Needs `Authorization: Bearer $METRICS_TOKEN`; otherwise 401 | Prometheus text for **one** instance (see [Metrics](#metrics)). |
-
-**`/health` in the logs.** The web UI calls `/health` every 30 seconds per open tab
-(`web/src/hooks/useHealth.ts`), so `/health` traffic in the logs is normal.
-
-### The uptime check
-
-Two checks look after the service. Both send an email when something is wrong.
-
-**Every 5 minutes, from the edge** (`src/uptime.ts`). A cron trigger of the Worker asks at once:
-
-- `GET /ready` of the service with the model, which answers 200 only with the model loaded;
-- `GET /v1/models` of the same service, which fails if its secret differs from that of the edge;
-- a `ping` to `/mcp` of the service for the tools, which needs the secret too;
-- Redis. Without it nothing counts towards the [monthly limit](COST_MANAGEMENT.md#the-hard-limits).
-
-It waits as long as a user's request would (`ORIGIN_TIMEOUT_MS`), because a service that is
-writing an answer lets everything else wait. The result goes to the cron monitor `edge-uptime`
-in Sentry, which opens an issue after two failures in a row and closes it after the next success.
-It opens one too when the checks stop coming, so a Worker that no longer runs is noticed.
-
-Sentry does not say what failed. That is in the Worker's log, one line per check:
-
-```bash
-wr tail --format json --search uptime   # live; older ones are in the dashboard
-```
-
-`failures` then has for example `origin-0 /ready: HTTP 503` or `tools-0 /mcp: fetch failed`.
-Without the Worker secret `SENTRY_DSN` the check only writes to this log.
-
-**Every 4 hours, from outside** (`uptime.yml`). GitHub Actions does what a user does, through the
-edge: `/health`, then, with the `SMOKE_API_KEY` secret, `/v1/models` with that key and a question
-with `max_new_tokens` 16. It fails if the answer is empty. The temperature of that request is above
-0, because the edge would answer it from its cache otherwise. While no origin can be reached,
-`/health` at the edge answers 200 with the status `backup` (the backup model answers the demo).
-The workflow asks for the status `ok`, so it fails then.
-
-GitHub starts scheduled runs late and skips some, and it disables them in a public repository
-after 60 days without activity. See the last runs with
-`gh run list --workflow uptime.yml --limit 5`.
-
-Neither check covers streaming or the quality of an answer.
+- `curl -H "X-API-Key: $FA_API_KEY"` puts the key on the command line of `curl`. Work on a
+  computer that nobody else uses.
+- The output of `gcloud` and `wr versions view` can contain the project id or the address of
+  the origin. Do not paste it into an issue.
 
 ## Checking the edge and the origin
 
-Run these in order. The expected results are what a healthy deployment returns.
+Run the checks in order. They cost a few short answers.
 
 ```bash
-# 1. Web UI is served by the edge (static assets).
+# 1. The edge serves the web UI.
 curl -sS -o /dev/null -w '%{http_code} %{content_type}\n' "$EDGE_URL/"
 
-# 2. Edge reaches an origin instance; the body shows the deployed model.
+# 2. The edge reaches the origin, and the model is loaded.
 curl -sS "$EDGE_URL/health"; echo
 curl -sS -o /dev/null -w 'ready: %{http_code}\n' "$EDGE_URL/ready"
 
-# 3. Keyless API calls stop at the edge (401), unless PUBLIC_DEMO is on (200; /health
-#    then reports "access": "public").
+# 3. A call without a key.
 curl -sS -o /dev/null -w 'no key: %{http_code}\n' -X POST "$EDGE_URL/generate" \
   -H 'Content-Type: application/json' -d '{"question":"hi","max_new_tokens":8}'
 
-# 4. End to end with a valid key (short answer to keep cost down); print headers only.
+# 4. A call with a key, end to end (short, to keep the cost down). Prints the headers only.
 curl -sS -D - -o /dev/null -X POST "$EDGE_URL/generate" \
   -H "X-API-Key: $FA_API_KEY" -H 'Content-Type: application/json' \
   -d '{"question":"How do I declare a path parameter?","max_new_tokens":32}'
 
-# 5. The origin refuses traffic that did not come through the edge.
+# 5. The origin refuses a call that did not come through the edge.
 curl -sS -w '\ndirect: %{http_code}\n' -X POST "$CLOUD_RUN_URL/generate" \
   -H 'Content-Type: application/json' -d '{"question":"hi"}'
 
-# 6. Metrics are locked at the origin and hidden at the edge.
+# 6. The metrics need a token at the origin and are hidden at the edge.
 curl -sS -o /dev/null -w 'metrics, no token: %{http_code}\n' "$CLOUD_RUN_URL/metrics"
 curl -sS -o /dev/null -w 'metrics at edge: %{http_code}\n' "$EDGE_URL/metrics"
+
+# 7. The tools service answers at /mcp.
+curl -sS -D - -X POST "$EDGE_URL/mcp" -H "X-API-Key: $FA_API_KEY" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"ping"}'; echo
 ```
 
-| Check | Healthy result |
-|---|---|
-| 1 | `200 text/html` |
-| 2 | 200 JSON with `model_loaded: true` and `load_state: "ready"` on a warm instance; `ready: 200` |
-| 3 | `no key: 200` on the live public demo; `no key: 401` (edge body type `authentication_error`) with `PUBLIC_DEMO=false` |
-| 4 | `HTTP 200` with `x-request-id`, `x-served-by: origin-0`, `x-cache: MISS` (`HIT` when the same deterministic request is repeated), and `x-ratelimit-limit`, `x-ratelimit-remaining` and `x-ratelimit-reset`. |
-| 5 | `{"detail":"Direct origin access is not allowed"}`, `direct: 403` |
-| 6 | `metrics, no token: 401`, `metrics at edge: 404` |
+| Check | Good result | Otherwise |
+| --- | --- | --- |
+| 1 | `200 text/html` | The edge is down |
+| 2 | `"status":"ok"`, `"model_loaded":true`, `"load_state":"ready"` and the version from `model-release.json`; then `ready: 200` | `"status":"backup"`: no origin can be reached. `ready: 503`: the model is loading or has failed to load (`load_state`) |
+| 3 | `no key: 200` on the public demo, `no key: 401` with `PUBLIC_DEMO=false` | On the public demo a 200 can also come from the backup model, so check 4 decides |
+| 4 | `200` with `x-request-id`, `x-served-by: origin-0`, `x-cache: MISS` and the `x-ratelimit-*` headers. A repeat gives `x-cache: HIT` and `x-served-by: edge-cache` | [Symptoms, causes and actions](INCIDENT_RESPONSE.md#symptoms-causes-and-actions) |
+| 5 | `{"detail":"Direct origin access is not allowed"}` and `direct: 403` | 200 or 401: the origin runs without its secret. Treat it as SEV1 |
+| 6 | `metrics, no token: 401`, `metrics at edge: 404` | 200: the metrics are public. Set `METRICS_TOKEN` and run Release |
+| 7 | `200`, `x-served-by: tools-0` and an empty `result` | `origin-0`: the tools service did not answer, and the origin took over |
 
-**Cold starts.** The first request after an idle period starts a new instance. The
-instance downloads the 1 GB GGUF, verifies its SHA-256 and loads it before Cloud Run
-routes traffic to it. The edge waits at most 150 s (`ORIGIN_TIMEOUT_MS`) for response
-headers, so a cold start slower than that shows up as a 504. Check 2 is the cheapest way
-to warm an instance before testing.
+A first request after a pause can take tens of seconds, because an instance starts,
+downloads the model and loads it. The edge waits at most 150 s (`ORIGIN_TIMEOUT_MS`), then
+answers 504. Run check 2 first to start an instance.
 
-The instance downloads the copy in the GitHub release `weights-<model version>`
-(`GGUF_MIRROR_URL`) and falls back to the Hub. The copy comes first because the Hub limits
-downloads per IP address, and Cloud Run's are shared. In the night of 2026-12-22, with the
-Hub as the only source, all six starts were first answered with 429 and a wait of 7 to
-269 s. The two longest waits (245 and 269 s) outlasted the startup probe's 240 s and failed
-the deploy.
+While an answer is written, every other request to that instance waits, `/health` and
+`/metrics` too
+([ADR-003](../architecture/DECISIONS.md#adr-003-cloud-run-with-request-based-billing-and-a-maxscale-cap-as-the-primary-origin)).
+A slow `/health` alone is no fault.
 
-**Burst testing.** Do not send bursts to test capacity. The only capacity evidence is
-in [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md) (one-off
-probes).
+Do not send bursts to test the capacity. What is known about it is in the
+[performance baseline](../audit/PERFORMANCE_BASELINE.md#capacity-statement).
+
+### What the probes mean
+
+| Endpoint | Answers 200 when | Used by |
+| --- | --- | --- |
+| `/health` | The process runs, even if the model failed to load. `load_state` is `idle`, `loading`, `ready` or `failed` | Cloud Run every 30 s (liveness), the web UI every 30 s per visible tab, the Uptime workflow |
+| `/ready` | The model is downloaded, verified and loaded. A 503 also starts a load if none runs, so a failed load is tried again. The tools service asks for the documentation index instead | Cloud Run every 5 s at the start, for at most 240 s, and the uptime check |
+
+Both are public at the edge, with the limit for callers without a key (10 a minute per IP
+address).
+
+## The uptime check
+
+Two checks watch the service. Both send an email when something is wrong.
+
+**From the edge, every 5 minutes** (`deploy/cloudflare-worker/src/uptime.ts`). A cron
+trigger of the Worker asks all of these at once:
+
+| Asked | Fails when |
+| --- | --- |
+| `GET /ready` of the origin | The origin is down or the model is not loaded |
+| `GET /v1/models` of the origin | The origin secret differs from that of the edge (403) |
+| `ping` to `/mcp` of the tools service | The service is down, or its secret differs |
+| `PING` to Redis | Upstash fails. Then nothing counts towards the monthly limit |
+
+- It sends no API key, so a 401 counts as an answer.
+- It waits for each answer as long as for a user's request (150 s), because a service that
+  is writing an answer lets everything else wait.
+- The result goes to the Sentry monitor `edge-uptime`. Sentry opens an issue after two
+  failures in a row, or when the checks stop coming, and closes it after the next success.
+- Sentry does not say what failed. The Worker's log does, for example
+  `"failures":["origin-0 /ready: HTTP 503"]`:
+
+    ```bash
+    wr tail --format json --search uptime   # live; older runs are in the Cloudflare dashboard
+    ```
+
+- Without the Worker secret `SENTRY_DSN` the result is only in this log. `report_error` in
+  it says why Sentry did not take a result.
+
+**From outside, every 4 hours** (`.github/workflows/uptime.yml`). GitHub Actions asks the
+edge for `/health`, then with `SMOKE_API_KEY` for `/v1/models` and for an answer of 16
+tokens. It fails when the status is not `ok` (also while the backup model answers) or the
+answer is empty.
+
+```bash
+gh run list --workflow uptime.yml --limit 5   # the last runs
+gh workflow run uptime.yml                    # run it now
+```
+
+GitHub starts scheduled runs late, skips some, and turns them off in a public repository
+after 60 days without activity.
+
+Neither check covers streaming or the quality of an answer.
 
 ## Logs
 
-### Correlating a request
-
-Every request has one id across both layers:
-
-1. The Worker keeps a client `X-Request-ID` if it is log-safe (`[A-Za-z0-9._:-]`,
-   1 to 128 characters). Otherwise it generates a UUID.
-2. It forwards that id to the origin.
-3. The origin logs it as `request_id` and returns it in `x-request-id`.
-
-Start from the `x-request-id` the client saw.
+The edge and the origin log the same request id. Take it from the `x-request-id` header that
+the caller saw. The edge keeps an id that the client sends if it has 1 to 128 characters of
+`A-Z a-z 0-9 . _ : -`.
 
 ### Worker logs
 
-Workers observability is enabled (`[observability]` in `wrangler.toml`). Recent history
-is in the Cloudflare dashboard (Workers, `fastapi-assistant-edge`, Logs). For live
-logs:
-
 ```bash
-wr tail --format pretty                         # every invocation
-wr tail --format json --search upstream_failures  # origin attempts that failed
-wr tail --format json --search upstream_normalized
-wr tail --format json --search <request-id>
-wr tail --status error                          # invocations that threw
+wr tail --format pretty                             # every request
+wr tail --format json --search <request-id>         # one request
+wr tail --format json --search upstream_failures    # attempts at an origin that failed
+wr tail --format json --search upstream_normalized  # errors of Cloud Run's front end
+wr tail --status error                              # exceptions in the Worker
 ```
 
-The Worker writes one JSON line per request (`event: "request"`):
+`wr tail` shows live requests only. The last days are in the Cloudflare dashboard (Workers,
+`fastapi-assistant-edge`, Logs).
+
+Each request is one JSON line with `event: "request"`:
 
 | Field | Meaning |
-|---|---|
-| `request_id` | The correlation id above. |
-| `method`, `path`, `status`, `duration_ms` | The request and the status the client received. |
-| `rl_identity` | `key` (counted per SHA-256 of the API key) or `ip` (anonymous and public paths). Neither the key nor the IP is logged. |
-| `rl_key_id` | Only with `rl_identity: key`: the first 12 hex characters of the SHA-256 of the key that was presented, valid or not. Use it to tell callers apart and to find the key to revoke. For a key you hold, `printf '%s' "$KEY" \| sha256sum \| cut -c1-12` prints the same value. |
-| `rl_scope` | `redis`: the shared Upstash counter. `local`: the per-isolate fallback counter. `local` means Upstash failed for that request; see `redis_error` (for example `upstash pipeline HTTP 401` after a wrong token). |
-| `cache` | `HIT`, `MISS` or `BYPASS` (not cacheable: another endpoint, a `temperature` above 0, a page on another origin; or Upstash failed). A stream that stays `MISS` on every repeat was not complete, or its origin does not send the line `: complete`. `null` when the request ended before the cache step (404, 401, 413, edge 429). |
-| `origin_index` | Index in `ORIGINS` of the origin that answered (0 is Cloud Run). `null` when none did. |
-| `attempts` | How many origin fetches were made. |
-| `upstream_failures` | One entry per failed attempt, for example `origin-0: timeout after 150000 ms`, `origin-0: TypeError: ...`, or `origin-0: HTTP 503`. An HTTP status is recorded only when another origin was tried after it. |
-| `skipped_origins` | Origins skipped because their circuit breaker was open: 3 consecutive network failures or timeouts open it for 30 s. With a single origin nothing is skipped, because the last origin is always tried, unless the backup model can answer. |
-| `over_monthly_limit` | `true` when no origin was asked because `ORIGIN_SECONDS_PER_MONTH` is used up ([COST_MANAGEMENT.md](COST_MANAGEMENT.md#the-hard-limits)). |
-| `backup` | `answered` when the backup model answered because no origin could be reached or the month is used up (`X-Served-By: backup`), `failed` when it could not either; `backup_error` has the reason, for example a used-up allowance. |
-| `client_gone` | `true`, with `status: 499`, when the client disconnected before an origin answered. The Worker aborted its origin request; the origin is not counted as failed and no backup origin is tried. |
-| `upstream_normalized` | `true` when the origin's platform (Cloud Run's front end) answered 429, 502, 503 or 504 with a non-JSON body. The edge rewrote it into the JSON error shape and added `Retry-After: 10` when it was missing. |
-| `redis_error` | Upstash transport or command errors (only when Upstash is configured). |
-| `error` | An exception inside the Worker. The client got `500 Internal edge error` (`edge_error`). |
+| --- | --- |
+| `request_id`, `method`, `path`, `status`, `duration_ms` | The request and what the client received |
+| `rl_identity` | `key`, or `ip` for a caller without a key and for public paths. Neither value is logged |
+| `rl_key_id` | First 12 hex characters of the SHA-256 of the key that was sent, valid or not. For a key that you hold, `printf '%s' "$KEY" \| sha256sum \| cut -c1-12` prints the same |
+| `rl_scope` | `redis`: the shared counter. `local`: Upstash failed, and this isolate counts alone |
+| `cache` | `HIT`, `MISS`, or `BYPASS` when the request cannot be cached or Upstash failed. `null` when the edge answered earlier (401, 404, 405, 413, 429) |
+| `attempts`, `origin_index` | How many services were asked, and which one answered, counted from 0. `null`: none. For `/mcp` the tools service is 0 and the origin 1 |
+| `upstream_failures` | One entry per failed attempt, such as `origin-0: timeout after 150000 ms`. Numbered like `origin_index`, so for `/mcp` `origin-0` is the tools service. An HTTP status is listed only if another service was asked after it |
+| `skipped_origins` | Services left out because three attempts in a row failed without an answer, for 30 s. A single origin is skipped only if the backup model can answer |
+| `over_monthly_limit` | `true`: no origin was asked, because `ORIGIN_SECONDS_PER_MONTH` is used up |
+| `backup`, `backup_error` | `answered` or `failed`: what became of the question to the backup model, and why it failed |
+| `upstream_normalized` | `true`: Cloud Run's front end refused the request (429, 502, 503 or 504), and the edge turned its page into a JSON error |
+| `client_gone` | `true` with status 499: the client left before an answer came. The edge stopped its request to the origin |
+| `redis_error` | What Upstash said, for example `upstash pipeline HTTP 401` after a wrong token |
+| `error` | An exception in the Worker. The client got `500 Internal edge error` |
 
-A separate `event: "cache_write_error"` line means an answer could not be written to
-the cache (only with Upstash). A line with `event: "uptime"` is a run of the
-[uptime check](#the-uptime-check); `report_error` in it says why Sentry did not take the result.
+Other lines have `event: "uptime"` (a run of the uptime check) or
+`event: "cache_write_error"`.
 
 ### Cloud Run logs
 
-The image sets `LOG_JSON=true`, so each application log line is a JSON object on
-stdout. Its fields are:
-
-- always: `ts`, `level`, `severity`, `logger`, `message`;
-- per request: `request_id`, `method`, `path`, `status_code`, `duration_ms`;
-- on errors: `exc_info`.
-
-`severity` carries the same value as `level`, and Cloud Logging maps it to the entry's
-severity, so both `severity>=ERROR` and `jsonPayload.level="ERROR"` work as filters.
-The queries below use `jsonPayload.level`.
+Every line of the service is a JSON object with `ts`, `level`, `severity`, `logger` and
+`message`. Lines about a request also have `request_id`, `method`, `path`, `status_code` and
+`duration_ms`. Errors have `exc_info`.
 
 ```bash
+# For the tools service, use service_name="fastapi-assistant-tools".
 BASE='resource.type="cloud_run_revision" AND resource.labels.service_name="fastapi-assistant"'
 
-# One request, end to end on the origin.
+# One request.
 gcloud logging read "$BASE AND jsonPayload.request_id=\"<request-id>\"" --freshness 1d --format json
 
-# Application errors in the last hour (load failures, generation failures, unhandled errors).
+# Errors of the service in the last hour.
 gcloud logging read "$BASE AND jsonPayload.level=\"ERROR\"" --freshness 1h --limit 50 --format json
 
-# Model loading: download, checksum, load time.
+# Starts: download, checksum, loading.
 gcloud logging read "$BASE AND (jsonPayload.message:\"Fetching\" OR jsonPayload.message:\"Verified sha256\" OR jsonPayload.message:\"Model ready\" OR jsonPayload.message:\"Failed to load\")" --freshness 1d --limit 20
 
-# Cloud Run's own request log (the platform view, including requests it refused itself).
+# Cloud Run's own request log, with the requests that it refused itself.
 gcloud logging read "$BASE AND log_id(\"run.googleapis.com/requests\") AND httpRequest.status>=429" --freshness 1h --limit 50
 ```
 
-Useful application messages:
-
 | Message | Meaning |
-|---|---|
-| `request` | One line per HTTP request, with status and duration. |
-| `Fetching the GGUF from the mirror <url>` | Cold-start download started. |
-| `The GGUF mirror failed, using the Hub instead` | The copy was missing, unreachable or did not match its SHA-256. |
-| `Fetching <file> from <repo>@<revision>` | Download from the Hub started. |
-| `Rate limited. Waiting N s before retry` | The Hub answered 429; see "Cold starts" under [Checking the edge and the origin](#checking-the-edge-and-the-origin). |
-| `Verified sha256 of <file> in N s` | Integrity check passed. |
-| `Model ready (backend=llamacpp, ...) in N s` | Instance can serve. |
-| `Failed to load model (llamacpp backend)` | Load failed. `exc_info` has the cause, for example `Checksum mismatch for ...`. |
-| `Generation failed` / `Streaming generation failed` | An engine error. The client got 500, or an SSE `error` event after a 200. |
-| `Retrieval failed; answering without context` | Retrieval degraded; the answer was still produced. |
-| `Could not tell whether the question is about FastAPI; answering it` | The scope check failed; the question was answered like any other. |
-| `The answer could not be checked` | The API check failed; the answer went out without `api_check`. |
-| `feedback rating=... comment_chars=...` | Feedback, logged only when no database is connected. Only the rating and the comment length are logged, never the comment text. |
+| --- | --- |
+| `Fetching the GGUF from the mirror ...` | The download from the GitHub release has started |
+| `The GGUF mirror failed, using the Hub instead` | That copy is missing, out of reach or has a wrong SHA-256 |
+| `Fetching <file> from <repo>@<revision>` | The download from the Hub has started |
+| `Rate limited. Waiting N s` | The Hub answered 429. It limits downloads per IP address, and those of Cloud Run are shared |
+| `Verified sha256 of <file> in N s` | The file is the released one |
+| `Model ready (backend=llamacpp, ...) in N s` | The instance can answer |
+| `Failed to load model (llamacpp backend)` | `exc_info` has the cause |
+| `Generation failed`, `Streaming generation failed` | The client got a 500, or an error event in a stream |
+| `API key lookup failed`, `Failed to record usage`, `Failed to record feedback` | Postgres is away or refuses |
+| `Retrieval failed; answering without context` | The documentation search failed, the question was answered |
+| `Could not tell whether the question is about FastAPI; answering it` | The check of the topic failed, the question was answered |
+| `The answer could not be checked` | The answer went out without `api_check` |
+| `An MCP tool failed` | A call of a tool failed |
 
 ## Metrics
 
-Grafana Cloud scrapes `/metrics` every minute, so use its dashboard for trends. For a
-reading right now, ask Cloud Run directly:
+Use the dashboard in Grafana Cloud for trends. For a reading at this moment:
 
 ```bash
 curl -sS "$CLOUD_RUN_URL/metrics" -H "Authorization: Bearer $METRICS_TOKEN" | grep -E '^assistant_'
 ```
 
-Caveats:
+- The values are those of one instance since its start. Counters begin at 0 with each new
+  one.
+- For a histogram, `_sum / _count` is the mean.
+- What Cloud Run's front end refuses is not in them. It is in the Worker's log
+  (`upstream_normalized`) and in Cloud Run's request log.
+- The tools service is not scraped. Its calls are in the logs.
+- Request counts, latencies and instances of Cloud Run itself are in Cloud Monitoring.
 
-- Each call reaches whichever instance Cloud Run picks. Values are per instance.
-- Counters reset when an instance stops, and instances scale to zero when idle. Treat
-  a reading as a snapshot of one instance since it started.
-- For a histogram, `_sum / _count` gives the mean.
+`src/fastapi_assistant/metrics.py` defines the metrics:
 
-The names come from `src/fastapi_assistant/metrics.py`.
+| Metric | Labels | Normal | Look closer when |
+| --- | --- | --- | --- |
+| `assistant_model_loaded` | | 1 | 0 on an instance that gets traffic |
+| `assistant_build_info` | `backend`, `model`, `model_version` | As in `model-release.json` | Another version |
+| `assistant_inflight_generations` | | 0 or 1 | Stays at 1 without traffic |
+| `assistant_queue_depth` | | 0 | 3: the next request gets a 429 |
+| `assistant_queue_wait_seconds` | histogram | Near 0 when idle | A 95th percentile above 20 s. At 60 s a request gets a 503 |
+| `assistant_time_to_first_token_seconds` | histogram, `endpoint` | [1 to 6 s](../audit/PERFORMANCE_BASELINE.md#the-deployed-model), streams only, without the wait in the queue | Longer with short prompts |
+| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Grows with the length of the answer | Near 60 s (`GENERATION_TIMEOUT_S`) |
+| `assistant_generation_tokens_per_second` | histogram | [8 to 15](../audit/PERFORMANCE_BASELINE.md#the-deployed-model) | A mean below 4 |
+| `assistant_generation_finish_total` | `reason` | `stop`, some `length` | Any `timeout`. Many `cancelled`: clients leave before the end |
+| `assistant_generation_errors_total` | | 0 | Any increase: find `Generation failed` in the log |
+| `assistant_admission_rejections_total` | `reason`: `queue_full`, `wait_too_long`, `queue_timeout`, `caller_gone` | 0 | A lasting rate. `caller_gone` is a client that left the queue |
+| `assistant_prompt_too_long_total` | | Rare | It grows: a client sends prompts that do not fit into 2,048 tokens |
+| `assistant_http_requests_total` | `route`, `method`, `status` | No 5xx, except 503 of `/ready` during a start | 5xx on other routes |
+| `assistant_http_request_duration_seconds` | histogram, `route` | Wait in the queue plus generation. For a stream, the time until it starts | Much more than that |
+| `assistant_prompt_tokens_total`, `assistant_completion_tokens_total` | | | They grow without more requests |
+| `assistant_answer_checks_total` | `result`: `nothing_found`, `problems`, `no_code`, `failed` | `problems` is common with this model | Any `failed` |
+| `assistant_answer_problems_total` | `kind` | | The mix changes after a release |
+| `assistant_declined_questions_total` | | Questions outside FastAPI | A jump after a release. `fastapi-assistant rag scope` shows which known questions are declined, `OFF_TOPIC_BELOW=0` answers all |
+| `assistant_mcp_tool_calls_total` | `tool`, `result`: `ok`, `invalid`, `busy`, `failed` | `ok` | `failed` or many `busy`. Grafana sees only the calls that the origin took |
+| `assistant_retrieval_duration_seconds` | histogram | Only with `use_retrieval` | Several seconds |
 
-| Metric | Type, labels | Normal | Investigate when |
-|---|---|---|---|
-| `assistant_model_loaded` | gauge | 1 on any instance that is serving | 0 on an instance that receives traffic |
-| `assistant_build_info` | info: `backend`, `model`, `model_version` | Matches `model-release.json` | Version differs from what was released |
-| `assistant_inflight_generations` | gauge | 0 or 1 (`MAX_CONCURRENCY=1`) | Stuck at 1 with no traffic in the logs. A generation whose client has gone stops within about two seconds. |
-| `assistant_queue_depth` | gauge | 0 | At 3 (`MAX_QUEUE`), the next request on that instance is rejected with 429 |
-| `assistant_queue_wait_seconds` | histogram | Near 0 when idle; otherwise about queue position times generation time | A p95 above 20 s for 15 minutes (the `AssistantLongQueueWait` rule). `QUEUE_TIMEOUT_S=60` turns a 60 s wait into a 503; the edge waits 150 s (`ORIGIN_TIMEOUT_MS`), so it does not give up first. |
-| `assistant_time_to_first_token_seconds` | histogram, `endpoint` | Streaming only. On a warm instance the first word reaches a client after about 1.5 s (1.0 to 5.6 s, ten questions on 2026-12-29). Excludes queue wait. | Several seconds or more: CPU contention or long prompts (retrieval adds prompt tokens) |
-| `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Scales with tokens: 8 to 15 tokens per second for one request | p95 above 60 s (the `AssistantSlowGenerations` rule) |
-| `assistant_generation_tokens_per_second` | histogram | 7.6 (mean over an hour) to 15 measured on Cloud Run | Mean below 4 (the `AssistantThroughputDrop` rule) |
-| `assistant_generation_finish_total` | counter, `reason` | Mostly `stop` and `length` | Any `timeout` (hit `GENERATION_TIMEOUT_S`, 60 s on Cloud Run); many `cancelled` (clients disconnecting before their answer is complete) |
-| `assistant_generation_errors_total` | counter | 0 | Any increase. Find the matching `Generation failed` log line. |
-| `assistant_admission_rejections_total` | counter, `reason` = `queue_full`, `wait_too_long`, `queue_timeout` or `caller_gone` (the client left the queue) | 0 | Any sustained rate (the `AssistantSaturated` rule, which leaves out `caller_gone`) |
-| `assistant_prompt_too_long_total` | counter | Rare | A rising count: clients send prompts that do not fit the 2,048-token context. Each gets `400 context_length_exceeded`. A client bug or probing, not a server fault. |
-| `assistant_http_requests_total` | counter, `route`, `method`, `status` | 5xx near 0, apart from `/ready`, which answers 503 while an instance loads the model | 5xx above 5% of requests, without `/health`, `/ready` and `/metrics` (the `AssistantHighErrorRate` rule) |
-| `assistant_http_request_duration_seconds` | histogram, `route` | Time to response headers (for streams, until the stream starts); about queue wait plus generation time for blocking calls | Much larger than queue wait plus generation time: time is lost elsewhere (tokenizing, retrieval, the database) |
-| `assistant_prompt_tokens_total`, `assistant_completion_tokens_total` | counters | | Sudden growth with no matching traffic change |
-| `assistant_answer_checks_total` | counter, `result` = `nothing_found`, `problems`, `no_code` or `failed` | In the evaluation, 55 of 245 answers with code use something that does not exist; forgotten imports come on top | Any `failed`: find the `could not be checked` log line. The answer itself is not affected. |
-| `assistant_answer_problems_total` | counter, `kind` | | A new model or FastAPI version that changes the mix |
-| `assistant_declined_questions_total` | counter | Questions outside FastAPI | A jump right after a release: real questions may be turned away. `OFF_TOPIC_BELOW=0` answers everything; `fastapi-assistant rag scope` shows which known questions are affected |
-| `assistant_mcp_tool_calls_total` | counter, `tool`, `result` = `ok`, `invalid`, `busy` or `failed` | Mostly `ok` | Any `failed`: find the `An MCP tool failed` log line. Many `busy`: more calls than the instance can take. `MCP_ENABLED=false` turns the tools off |
-| `assistant_retrieval_duration_seconds` | histogram | Only when a request sets `use_retrieval` | p95 of several seconds |
+### Alerts
 
-**Not visible here.** Platform 429s from Cloud Run's front end never reach the
-application. They show up only in the Worker logs (`upstream_normalized`) and in
-Cloud Run's request log.
+The rules are in `deploy/grafana/alerts.yaml`. Grafana Cloud has a copy of them: load them
+again after a change ([deployment guide](../DEPLOYMENT.md)).
 
-**Cloud Run's own metrics** (request count, latencies, instance count, billable
-instance time) are in Cloud Monitoring and need no setup.
+| Rule | Fires when | For |
+| --- | --- | --- |
+| `AssistantHighErrorRate` | More than 5% of requests end in 5xx, probes and scrapes left out | 10 min |
+| `AssistantSaturated` | More than 0.05 requests a second are refused by the queue | 15 min |
+| `AssistantLongQueueWait` | The 95th percentile of the wait is above 20 s | 15 min |
+| `AssistantSlowGenerations` | The 95th percentile of a generation is above 60 s | 15 min |
+| `AssistantThroughputDrop` | The mean speed is below 4 tokens a second | 30 min |
+| `AssistantModelNotLoaded` | An instance runs without a loaded model | 10 min |
+| `AssistantTimeouts` | Generations end at `GENERATION_TIMEOUT_S` | 30 min |
+
+Everything reaches the owner by email. There is no phone or chat paging.
+
+| Sender | About |
+| --- | --- |
+| Sentry | The uptime check, and errors of the services that it rates as high priority |
+| GitHub | A failed run of the Uptime workflow or of Release |
+| Grafana Cloud | The rules above |
+| Google Cloud | 50% and 100% of the [budget](COST_MANAGEMENT.md#watching-spend) |
 
 ## Routine tasks
 
+### Deploy a code change
+
+1. Merge the pull request to `main`. Changes only to Markdown files, `docs/`, `eval/` or
+   `tests/load/` do not start a Release. To start one by hand:
+   `gh workflow run release.yml --ref main`.
+2. Watch it:
+
+    ```bash
+    gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+    ```
+
+3. Run [the checks](#checking-the-edge-and-the-origin).
+
+Every deployed commit starts with an empty answer cache. At its end, Release asks the
+example questions of the web UI to fill it, and visitors share the queue with it for a few
+minutes.
+
+### Deploy a new model release
+
+The normal way is the "Train on Kaggle" workflow, which trains, publishes, runs the
+evaluation gate and opens a pull request ([model
+pipeline](../architecture/MODEL_PIPELINE.md#gate-2-production-backend-eval)). Read the
+evaluation in it and merge. Release deploys the model.
+
+To pin another published GGUF file by hand:
+
+1. Edit `gguf` in `model-release.json`: `repo_id`, `filename`, and as `revision` a commit or
+   a tag that is never moved. Give `model_version` a new value.
+2. Compute the SHA-256 of exactly that file and put it into `gguf.sha256`:
+
+    ```bash
+    "$PY" -c "import json; from pathlib import Path; from huggingface_hub import hf_hub_download; from fastapi_assistant.hub import sha256_file; g = json.load(open('model-release.json'))['gguf']; print(sha256_file(Path(hf_hub_download(g['repo_id'], g['filename'], revision=g['revision']))))"
+    ```
+
+3. Open a pull request. The "Model eval gate" workflow scores the model.
+4. Merge, and check that `curl -sS "$EDGE_URL/health"` shows the new `model_version`.
+
+With a wrong `sha256` the new revision never becomes ready, the deploy fails, and the
+previous revision keeps serving.
+
+### Deploy the Worker by hand (emergency fallback)
+
+Only when Release cannot, for example while GitHub Actions is down. The next Release
+replaces what you deploy here.
+
+`wrangler deploy` replaces all variables with those of `wrangler.toml`. There `ORIGINS` is
+empty, so a deploy without `--var ORIGINS:...` makes calls fail with
+`502 No origin configured`, and `REQUIRE_API_KEY` is `true`, which closes the public demo.
+Pass all four variables, as Release does:
+
+```bash
+git switch main && git pull --ff-only
+(cd deploy/cloudflare-worker && npm ci)
+(cd web && npm ci && npm run build)                  # the Worker serves web/dist
+
+ORIGINS="$(gh variable get EDGE_ORIGINS)"            # not echoed
+TOOLS_ORIGINS="$(gcloud run services describe fastapi-assistant-tools --region "$REGION" --format='value(status.url)')"
+REQUIRE_API_KEY=true; [ "$(gh variable get PUBLIC_DEMO)" = true ] && REQUIRE_API_KEY=false
+MODEL_VERSION="$("$PY" -c "import json; print(json.load(open('model-release.json'))['model_version'])")"
+MODEL_VERSION="$MODEL_VERSION-$(git rev-parse --short=12 HEAD)"   # cache namespace, as Release sets it
+[ -n "$ORIGINS" ] || echo "STOP: EDGE_ORIGINS is empty"
+
+vars=(--var "ORIGINS:$ORIGINS" --var "TOOLS_ORIGINS:$TOOLS_ORIGINS"
+  --var "MODEL_VERSION:$MODEL_VERSION" --var "REQUIRE_API_KEY:$REQUIRE_API_KEY")
+wr deploy --dry-run "${vars[@]}"
+wr deploy "${vars[@]}" --message "main@$(git rev-parse --short HEAD)"
+unset ORIGINS TOOLS_ORIGINS vars
+```
+
+Then confirm the new version with `wr deployments list` and run [the
+checks](#checking-the-edge-and-the-origin). The message tells a manual deploy from one of
+Release. Secrets of the Worker stay as they are. With an empty `TOOLS_ORIGINS` the origin
+answers `/mcp` too.
+
 ### Rotate all generated secrets
 
-`scripts/setup_secrets.sh` generates **new** values every time it runs:
+`scripts/setup_secrets.sh` makes new values each time it runs without options:
 
-| Secret | Where the new value goes |
-|---|---|
-| `ORIGIN_SHARED_SECRET` | Worker secret and GitHub secret |
-| `METRICS_TOKEN` | GitHub secret and the local file |
-| `API_KEY` | GitHub secret |
-| `SMOKE_API_KEY` | GitHub secret (set to the new API key unless a database is configured) |
+| Secret | Where the script puts it |
+| --- | --- |
+| `ORIGIN_SHARED_SECRET` | Worker and GitHub |
+| `METRICS_TOKEN` | GitHub and `~/.config/fastapi-assistant/metrics_token` |
+| `API_KEY` | GitHub. Printed once, or with `--non-interactive` saved to `~/.config/fastapi-assistant/api_key` |
+| `SMOKE_API_KEY` | GitHub: the new API key, or a new database key if you enter the Neon URL |
 
-Upstash and Neon prompts can be skipped with Enter. Skipping leaves the existing
-values in place.
+From step 3 to the end of the Release, the Worker sends the new origin secret and Cloud Run
+still expects the old one. Every API call gets a 403 in that time, while `/health` stays
+green. Choose a quiet hour, unless a secret has leaked.
 
-1. Tell API key holders that the key changes. Every client using the static key gets
-   401 once the new key is deployed.
-2. Log in: `gh auth status` and `wr whoami`.
-3. Run `bash scripts/setup_secrets.sh`. The new API key is printed once.
-4. **Immediately** deploy Cloud Run with the new values:
+1. Tell everybody who uses the static key that it changes.
+2. Check the logins: `gh auth status` and `wr whoami`.
+3. Run `bash scripts/setup_secrets.sh`. Press Enter at the questions for Upstash and Neon to
+   keep those values.
+4. Deploy at once:
 
-   ```bash
-   gh workflow run release.yml --ref main
-   gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
-   ```
+    ```bash
+    gh workflow run release.yml --ref main
+    gh run watch "$(gh run list --workflow release.yml --limit 1 --json databaseId -q '.[0].databaseId')"
+    ```
 
-   Between step 3 and the end of this Release, the Worker already sends the new origin
-   secret but Cloud Run still expects the old one. Every API call gets 403 during that
-   window, while `/health` stays green. Do this in a quiet period.
-5. Verify with [the checks](#checking-the-edge-and-the-origin). Check 4 must return 200
-   with the new key.
-6. [Clean up old secret versions](#clean-up-old-secret-manager-versions).
+    The new run takes some seconds to appear in the list.
+5. Run the [session setup](#session-setup) again for the new values, then
+   [the checks](#checking-the-edge-and-the-origin). Check 4 must give 200.
+6. Put the new metrics token into the scrape job in Grafana Cloud. Until then its scrapes
+   get a 401.
+7. [Clean up the old versions](#clean-up-old-secret-manager-versions).
 
-If the Release fails before `Deploy Cloud Run` (build, or the Trivy gate), the 403s
-continue. Fix the Release, or restore the previous origin secret as described in
-[ROLLBACK.md](ROLLBACK.md#secret-rotation-rollback).
+If the Release fails before it has deployed Cloud Run, the 403s go on. Repair the Release,
+or put the old value back ([secret rotation
+rollback](ROLLBACK.md#secret-rotation-rollback)).
+
+To add Upstash or Neon without a rotation, run
+`bash scripts/setup_secrets.sh --storage-only` and then Release.
 
 ### Rotate one secret
 
-The script cannot rotate a single value. To rotate one, do by hand what it does.
-Example for the origin secret:
+Do by hand what the script does. For the origin secret:
 
 ```bash
 secret="$("$PY" -c 'import secrets, sys; sys.stdout.write(secrets.token_hex(32))')"
@@ -387,175 +447,76 @@ unset secret
 gh workflow run release.yml --ref main
 ```
 
-For the API key, use `fa_` followed by 64 hex characters and set only the GitHub
-secret `API_KEY`. Update `SMOKE_API_KEY` too if it held the old key. For the metrics
-token, set `METRICS_TOKEN`.
+For the static API key:
 
-Release adds a Secret Manager version only when a value changed.
+```bash
+secret="fa_$("$PY" -c 'import secrets, sys; sys.stdout.write(secrets.token_hex(32))')"
+printf '%s' "$secret" | gh secret set API_KEY
+unset secret
+gh workflow run release.yml --ref main
+```
+
+- If `SMOKE_API_KEY` held the old key, set it too before the `unset`.
+- For the metrics token use `token_hex(24)` and the GitHub secret `METRICS_TOKEN`, then
+  update the scrape job in Grafana Cloud.
+- Afterwards follow steps 4 to 7 [above](#rotate-all-generated-secrets).
+- Do not edit Secret Manager directly. The next Release puts the value from GitHub back.
 
 ### Clean up old Secret Manager versions
 
-Rotation leaves earlier versions enabled. The Secret Manager free tier counts active
-versions (see [COST_MANAGEMENT.md](COST_MANAGEMENT.md)), and old values remain
-readable while they exist.
+A rotation leaves the old versions enabled. They can still be read, and they count towards
+the [free allowance](COST_MANAGEMENT.md#free-allowances). The secrets are
+`origin-shared-secret`, `api-key`, `metrics-token`, `database-url` and `sentry-dsn`. For
+each:
 
-1. List the versions: `gcloud secrets versions list origin-shared-secret`.
-2. Disable the older ones:
-   `gcloud secrets versions disable <N> --secret origin-shared-secret`.
-3. After a day without problems, destroy them:
-   `gcloud secrets versions destroy <N> --secret origin-shared-secret`.
+```bash
+gcloud secrets versions list origin-shared-secret
+gcloud secrets versions disable <N> --secret origin-shared-secret   # every version but the newest
+gcloud secrets versions destroy <N> --secret origin-shared-secret   # after a day without problems
+```
 
-Destroying is permanent and removes the option to restore that value
-([ROLLBACK.md](ROLLBACK.md#secret-rotation-rollback)). The secrets are
-`origin-shared-secret`, `api-key`, `metrics-token`, `database-url` and `sentry-dsn`.
+Destroying cannot be undone, and the value is then gone for a
+[rollback](ROLLBACK.md#secret-rotation-rollback). After a leak, do not wait the day.
 
 ### Issue and revoke database keys
 
-Neon is configured (`DATABASE_URL` in Secret Manager). Locally the CLI needs the
-same URL in `DATABASE_URL`, or it exits with `DATABASE_URL is not set`.
-`"$PY" -m fastapi_assistant` is the same CLI as `fastapi-assistant`; use either.
+Needs the project installed with its `postgres` extra (`pip install -e ".[postgres]"`) and
+the URL of the Neon database:
 
 ```bash
 read -rs DATABASE_URL; export DATABASE_URL        # paste the Neon URL at the hidden prompt
-"$PY" -m fastapi_assistant keys create <name>     # key printed once
+"$PY" -m fastapi_assistant keys create <name>     # the key is printed once
 "$PY" -m fastapi_assistant keys list              # id, display prefix, status, name
-"$PY" -m fastapi_assistant keys revoke fa_AbC123  # revoke by display prefix
+"$PY" -m fastapi_assistant keys revoke fa_AbC123  # by display prefix
 unset DATABASE_URL
 ```
 
-How long a revoked key keeps working:
+`keys revoke` answers `Revoked 1 key(s)`. A revoked key still works for a short time:
 
-- each origin instance caches a positive lookup for `KEY_CACHE_TTL_S` (60 s), and
-  relies on it for `KEY_CACHE_STALE_S` (300 s) more while Postgres is unreachable;
-- with Upstash, the edge may serve cached answers to that key for up to
-  `KEY_VERIFIED_TTL_SECONDS` (300 s).
+| Where | How long |
+| --- | --- |
+| At an origin instance that has accepted it before | 60 s (`KEY_CACHE_TTL_S`), and 300 s more while Postgres is away (`KEY_CACHE_STALE_S`) |
+| For cached answers at the edge | 300 s (`KEY_VERIFIED_TTL_SECONDS`). On the public demo cached answers need no key |
 
-The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret) instead.
-
-### Deploy a code change
-
-1. Merge the PR to `main`. The Release workflow then:
-   - builds and scans the image (it fails on fixable HIGH or CRITICAL CVEs);
-   - keeps a copy of the pinned GGUF in a GitHub release (`mirror-weights`);
-   - copies the amd64 image to Artifact Registry;
-   - syncs the secrets;
-   - deploys Cloud Run;
-   - polls `/health` and `/ready`;
-   - builds `web/` and deploys the Worker with its static assets (`deploy-edge`);
-   - runs the k6 smoke test through the edge (`smoke-edge`);
-   - asks the example questions of the web UI once, so that the edge cache has their
-     answers (`warm-cache`). While it runs, for up to a few minutes, visitors share the
-     queue with it.
-
-   Merges that change only `**.md`, `docs/**`, `eval/**` or `tests/load/**` do not
-   trigger it.
-2. Watch it: `gh run list --workflow release.yml --limit 3`, then `gh run watch <id>`.
-3. Verify with [the checks](#checking-the-edge-and-the-origin).
-
-### Deploy a new model release
-
-1. Normal path (the credentials are configured):
-   1. Run the "Train on Kaggle" workflow. It trains, publishes the GGUF and runs the
-      eval gate. It publishes with the `HF_TOKEN` GitHub secret; attaching the token to
-      the kernel on Kaggle as well is optional
-      ([../DEPLOYMENT.md](../DEPLOYMENT.md#accounts-and-where-each-value-goes)).
-   2. It opens a PR that changes `model-release.json`, `eval/baseline.json` (and `.md`),
-      `eval/best.json` and the score tables in the README and the model card.
-   3. Review the eval table and merge. Release deploys it.
-2. Manual pin, for example a different published GGUF:
-   1. Edit `model-release.json`: `repo_id`, `filename`, a commit `revision` and its
-      `sha256`.
-   2. Compute the hash from the exact file at that revision:
-
-      ```bash
-      "$PY" -c "import json; from pathlib import Path; from huggingface_hub import hf_hub_download; from fastapi_assistant.hub import sha256_file; g = json.load(open('model-release.json'))['gguf']; print(sha256_file(Path(hf_hub_download(g['repo_id'], g['filename'], revision=g['revision']))))"
-      ```
-
-   3. Open a PR. The "Model eval gate" workflow runs on PRs that touch
-      `model-release.json`.
-   4. Merge. Release deploys it.
-3. A wrong `sha256` makes the new revision fail its startup probe. The deploy fails
-   and the previous revision keeps serving (see INCIDENT_RESPONSE.md, "Checksum
-   mismatch").
-4. The answer cache is namespaced by the Worker's `MODEL_VERSION`. Release's
-   `deploy-edge` job sets it to the model version plus the commit, so every deployed
-   commit starts an empty cache and no manual step is needed.
-5. Verify. `curl -sS "$EDGE_URL/health"` must show the new `model_version`.
-
-### Deploy the Worker by hand (emergency fallback)
-
-Release deploys the Worker on every run. Deploy by hand only when Release cannot, for
-example during a Cloudflare token problem or a CI outage. The next Release run
-replaces whatever you deploy here with `main`.
-
-`wrangler deploy` **replaces all vars** with those in `wrangler.toml`, where
-`ORIGINS = ""`, unless you pass them. A deploy without
-`--var ORIGINS:...` makes every API call return `502 No origin configured`. Always
-pass both `--var ORIGINS:...` and `--var MODEL_VERSION:...`, as below. While
-`PUBLIC_DEMO` is on, also pass `--var REQUIRE_API_KEY:false`, as Release does;
-otherwise the edge asks every caller for a key.
-Without `--var TOOLS_ORIGINS:...` (the URL of the Cloud Run service `fastapi-assistant-tools`)
-the tools at `/mcp` work too, from the service with the model.
-
-```bash
-git switch main && git pull --ff-only
-(cd deploy/cloudflare-worker && npm ci)
-(cd web && npm ci && npm run build)                  # the Worker serves web/dist
-ORIGINS="$(gh variable get EDGE_ORIGINS)"            # Cloud Run URL; not echoed
-MODEL_VERSION="$("$PY" -c "import json; print(json.load(open('model-release.json'))['model_version'])")"
-MODEL_VERSION="$MODEL_VERSION-$(git rev-parse --short=12 HEAD)"   # cache namespace, as Release sets it
-wr deploy --dry-run --var "ORIGINS:$ORIGINS" --var "MODEL_VERSION:$MODEL_VERSION"
-wr deploy --var "ORIGINS:$ORIGINS" --var "MODEL_VERSION:$MODEL_VERSION" \
-  --message "main@$(git rev-parse --short HEAD)"
-unset ORIGINS
-```
-
-Then:
-
-1. Run `wr deployments list` and confirm the new version.
-2. Rerun [the checks](#checking-the-edge-and-the-origin).
-
-The `--message` records which commit is live, so a manual deploy can be told apart
-from a Release deploy in `wr deployments list`. Secrets carry over between deploys.
+The static `API_KEY` cannot be revoked. [Rotate it](#rotate-one-secret).
 
 ### Change the instance cap
 
-The cap is the repository variable `CLOUD_RUN_MAX_INSTANCES` (default 2). It is the
-only hard spending limit. Raising it costs money beyond the free tier and needs owner
-approval.
+`CLOUD_RUN_MAX_INSTANCES` bounds the cost. Raising it is a
+[decision of the owner](COST_MANAGEMENT.md#changes-that-cost-money).
 
 ```bash
-gh variable set CLOUD_RUN_MAX_INSTANCES --body 1      # persists across Releases
-gcloud run services update "$SERVICE" --region "$REGION" --max-instances 1   # applies now
+gh variable set CLOUD_RUN_MAX_INSTANCES --body 1      # for every later Release
+gcloud run services update "$SERVICE" --region "$REGION" --max-instances 1   # at once
 ```
 
-A manual `gcloud` change alone is overwritten by the next Release. Set the variable as
-well.
+Set both. The next Release overwrites a change made only with `gcloud`.
 
 ## Known gaps
 
-- **Metric alerts only send email.** There is no phone or chat paging, and the rules
-  in Grafana are a copy of `deploy/grafana/alerts.yaml`: reload them after changing it.
-- **An answer is asked for only every 4 hours.** A model that is loaded but writes nothing goes
-  unnoticed until then ([The uptime check](#the-uptime-check)).
-- **On Cloud Run everything waits while an answer is written**, `/health` and the metrics scrape
-  too, except the tools at `/mcp`, which have a service of their own. A slow `/health` is no
-  fault by itself
-  ([DECISIONS.md](../architecture/DECISIONS.md), ADR-003).
-- **Metrics are per instance and short-lived** ([Metrics](#metrics)). Those of the tools service
-  are not scraped; its calls are in the Worker's and Cloud Run's request logs.
-- **A manual Worker deploy drifts from `main` until the next Release.** Use
-  `wr deployments list` and the deploy message to see what is live.
-- **Keyless abuse cannot be attributed.** Worker logs record part of a key's hash
-  (`rl_key_id`), but not the client IP, and the origin sees only the edge.
-
-## Related documents
-
-- [INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md)
-- [ROLLBACK.md](ROLLBACK.md)
-- [COST_MANAGEMENT.md](COST_MANAGEMENT.md)
-- [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)
-- [../security/SECURITY_AUDIT.md](../security/SECURITY_AUDIT.md)
-- [../DEPLOYMENT.md](../DEPLOYMENT.md)
-- [../audit/INITIAL_AUDIT.md](../audit/INITIAL_AUDIT.md)
-- [../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md)
+- A model that is loaded but writes nothing goes unnoticed for up to 4 hours, because only
+  the Uptime workflow asks for an answer.
+- Abuse without a key cannot be traced. The Worker's log has no IP address, and the origin
+  sees only the edge.
+- A Worker that was deployed by hand can differ from `main` until the next Release. Compare
+  the message in `wr deployments list`.

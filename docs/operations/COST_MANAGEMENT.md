@@ -1,213 +1,159 @@
+---
+description: "How the service stays inside the free plans of its vendors: limits, guardrails, and how to watch and react to cost."
+---
+
 # Cost management
 
-The deployment is built to run inside free tiers. This document lists:
+For the owner of a deployment. This page has the limits that keep the service inside free
+plans, what uses them up, how to watch the spending, and which changes cost money. Commands
+expect the [session setup](RUNBOOK.md#session-setup) of the runbook.
 
-- the free-tier limits that matter;
-- the guardrails in this repository that keep usage inside them;
-- how to watch spend;
-- which changes cost money.
-
-Commands assume the session setup in [RUNBOOK.md](RUNBOOK.md#session-setup).
-
-**How to read the numbers.**
-
-- **[vendor, re-check]** marks a vendor's free-tier figure as understood in November
-  2026. Vendors change these. Confirm each one on the vendor's pricing page before you
-  rely on it.
-- **Derived** numbers are arithmetic on those figures and on this deployment's
-  configuration or measurements.
-- No prices are given here. Price any overage on the vendor's page.
-
-**No capacity claim.** Nothing in this document is a claim about how many users the
-service supports. The only capacity evidence is the set of one-off probes in
-[../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md).
+Free allowances are vendor figures, read in November 2026, and in January 2027 for Workers
+AI and the cron monitor of Sentry. Vendors change them: check the vendor's page before you
+rely on one. This page gives no prices. It is also no statement about how many users the
+service can take; the measurements are in the [performance
+baseline](../audit/PERFORMANCE_BASELINE.md).
 
 ## The hard limits
 
-**The edge stops asking Cloud Run when it worked 60,000 seconds in a month**
-(`ORIGIN_SECONDS_PER_MONTH` in `deploy/cloudflare-worker/wrangler.toml`;
-[ADR-012](../architecture/DECISIONS.md#adr-012-limit-the-month-at-the-edge-by-the-time-the-origins-work)).
+Google Cloud has no switch that stops spending at an amount. These limits of the project
+bound it:
 
-- That is two thirds of the free 90,000 seconds of the service with the model. It counts
-  questions and tool calls, from asking the service to the end of its answer.
-- Starts without a caller, the scrapes of Grafana, `/health` and the checks that a release makes
-  before it gets traffic are not counted. The remaining third is for them.
-- Then the backup model answers callers without a key, and others get a 503 of the type
-  `monthly_limit`. Cached answers still work. The count starts again with Google's billing
-  month, at midnight Pacific Time.
-- The Uptime workflow then fails at its generation, which is how you hear of it. So does the edge
-  smoke test of a release, after everything is deployed.
+| Limit | Live value | Where | What it stops |
+| --- | --- | --- | --- |
+| Work per month | 60,000 s, of 90,000 s that are free | `ORIGIN_SECONDS_PER_MONTH` in `deploy/cloudflare-worker/wrangler.toml` | Questions and tool calls to Cloud Run, for the rest of the month |
+| Instances of the model service | 1 (default 2) | Repository variable `CLOUD_RUN_MAX_INSTANCES` | More billable instances at the same time |
+| Instances of the tools service | 1 | `deploy/cloudrun/tools.yaml` | The same |
+
+The budget alert is not a limit. It sends an email at 50% and at 100% of `BUDGET_USD`
+(default 5) and stops nothing. At the other vendors only their own free plans limit the use.
+
+**How the limit per month works**
+([ADR-012](../architecture/DECISIONS.md#adr-012-limit-the-month-at-the-edge-by-the-time-the-origins-work)):
+
+- The edge adds up the time from sending a question or a tool call to the end of its answer,
+  with at least 100 ms for each.
+- It does not see starts without a caller, scrapes of the metrics, `/health`, the uptime
+  check and the checks of a release. The remaining 30,000 s are for those.
+- At the limit, cached answers still work and the backup model answers callers without a
+  key. Everybody else gets a 503 of the type `monthly_limit`.
+- The Uptime workflow and the edge smoke test of a release then fail. That is how you hear
+  of it.
+- The count starts again with Google's billing month, at midnight Pacific Time (UTC-8).
 - It needs Upstash. While Redis fails, nothing is counted and nobody is stopped.
-- To see the count, read the key `work:<YYYY-MM>` (milliseconds) in the data browser of the
-  Upstash console.
+- `0` turns the limit off.
 
-**`maxScale` caps what is left.**
+What to do when it is reached is in the
+[incident response](INCIDENT_RESPONSE.md#monthly-limit).
 
-- Cloud Run never runs more than `CLOUD_RUN_MAX_INSTANCES` instances (default 2,
-  rendered into `deploy/cloudrun/service.yaml`). The live deployment sets it to 1,
-  because it runs as a public demo that serves requests without a key.
-- The GCP budget created by `deploy/gcp/bootstrap.sh` only notifies:
-  - default `BUDGET_USD=5`;
-  - emails at 50% and 100%;
-  - it never stops spending.
-- Nothing caps spend on the other vendors except their own free-plan behaviour.
+## Free allowances
 
-## Free-tier limits that matter
+"When used up" says whether it costs money or stops the service.
 
-| Service | Free allowance | What uses it here | When exceeded |
-|---|---|---|---|
-| Cloud Run, request-based billing | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests per month per billing account [vendor, re-check]; a small monthly outbound data allowance [vendor, re-check] | Every request that reaches the origin: API calls, the uptime check every 5 minutes, `/health` from open UI tabs, and instance start-up (model download and load) | Billed per unit beyond the allowance. [The arithmetic](#cloud-run-what-consumes-the-allowance) is below. |
-| Cloudflare Workers, Free plan | 100,000 requests per day, 10 ms CPU per invocation [vendor, re-check]. Requests that Workers Static Assets serves (the web UI files) are free and do not count [vendor, re-check]. Workers Logs has a daily event allowance and a few days of retention [vendor, re-check]. | Every API call, `/health` and `/ready` call, and edge-generated 401, 404, 413 or 429 counts as one Worker request | Not billed on the Free plan. Further requests fail until the daily reset [vendor, re-check], and the whole edge goes down with them: API and probe. |
-| Cloudflare Workers AI | 10,000 neurons per day for the account [vendor, re-check]. An answer of the backup model with 600 tokens in and 300 out takes about 63, so that is about 150 answers. | `BACKUP_MODEL`, only while no origin can be reached. Other projects on the account share the allowance. | Not billed on the Workers Free plan: calls fail until 00:00 UTC, and the client gets the error of the origin |
-| Artifact Registry | 0.5 GB of storage per month [vendor, re-check] | One amd64 image per Release. The cleanup policy keeps the two most recent versions and deletes older ones after a day. | Billed per GB-month above 0.5 GB |
-| Secret Manager | 6 active secret versions and 10,000 access operations per month [vendor, re-check] | 5 secrets (`origin-shared-secret`, `api-key`, `metrics-token`, `database-url`, `sentry-dsn`). Every rotation adds versions. Each new Cloud Run instance reads all 5 at start; each Release reads them to compare. | Billed per version and per 10,000 operations above the allowance |
-| Cloud Logging and Monitoring | A monthly log-ingestion allowance per project; Google Cloud's own metrics are free [vendor, re-check] | One JSON line per request plus Cloud Run's request log | Billed per GiB ingested above the allowance |
-| Cloud Billing budgets | Free | One budget | |
-| GitHub Actions | Standard GitHub-hosted runners, including the `ubuntu-24.04-arm` runner used by Release, are free for public repositories [vendor, re-check] | CI, Security, CodeQL, Docs, Model eval gate (about 40 minutes when a change can affect answers), Release (amd64 and arm64 builds, Worker deploy and k6 smoke test), Train (polls the Kaggle kernel, up to 330 minutes per run), and Uptime (6 runs a day) | Free while the repository is public; see [Watching spend](#watching-spend) |
-| GitHub Container Registry | Free for public packages [vendor, re-check] | Multi-arch images, tagged `sha-<12>` and `latest` | Private packages count against account storage [vendor, re-check] |
-| Hugging Face Hub | Free public model repositories [vendor, re-check] | GGUF download at a cold start when the copy in the GitHub release fails; Release downloads a new model's GGUF once to make that copy | Not billed. Availability and download limits are outside our control (see [BACKUP_AND_RECOVERY.md](BACKUP_AND_RECOVERY.md)). |
-| Kaggle | A weekly GPU quota, not officially published (about 30 hours per week is commonly cited) [vendor, re-check] | Training, about 1.5 hours per run with both evaluations and the export | The kernel stops |
+| Service | Free allowance | What uses it | When used up |
+| --- | --- | --- | --- |
+| Cloud Run | 180,000 vCPU-seconds, 360,000 GiB-seconds and 2 million requests a month, per billing account | [See below](#what-uses-the-cloud-run-allowance) | Costs money |
+| Artifact Registry | 0.5 GB | One amd64 image per Release. The two newest stay | Costs money |
+| Secret Manager | 6 active versions and 10,000 accesses a month | 5 secrets. Each new version counts until it is destroyed. Starts and Releases read them | Costs money |
+| Cloud Logging | A monthly amount per project | One line per request, and the request log of Cloud Run | Costs money |
+| Cloudflare Workers | 100,000 requests a day, 10 ms CPU each. Files of the web UI are free | Every API call, `/health`, `/ready`, and refusals of the edge | Requests fail until the next day |
+| Workers AI | 10,000 neurons a day for the whole account, about 150 answers of the backup model (600 tokens in and 300 out take about 63) | The backup model, and other projects on the account | The backup model fails until 00:00 UTC |
+| Upstash Redis | About 500,000 commands a month | 0 to 9 commands per request ([table](../../deploy/cloudflare-worker/README.md#limits-of-the-free-plans)) | No cache and no monthly limit, and each Worker instance counts its own rate limit |
+| Neon Postgres | About 0.5 GB, and a monthly compute time. Sleeps when idle | Lookups of keys, usage and ratings. The pool keeps no idle connection open | Without the database, database keys fail. The static key works |
+| Grafana Cloud | 10,000 series, 50 GB of logs, 14 days of history | The 21 metric families of the model service | No effect on the service |
+| Sentry | A number of events, and one cron monitor | Errors, and the uptime check. Tracing is off | No effect on the service |
+| GitHub Actions | Free for public repositories | All workflows | See [Watching spend](#watching-spend) for a private one |
+| GitHub Container Registry | Free for public packages | The images of each Release | |
+| Hugging Face Hub | Free for public models | A start whose copy of the weights in the GitHub release fails | |
+| Kaggle | A weekly GPU quota, about 30 hours, which Kaggle does not publish | Training, and writing of training rows | The run stops |
 
-Optional services. Upstash Redis, Neon Postgres, Grafana Cloud and Sentry are connected, on
-their free plans.
+Upstash is likely to be the first to run out: at about 5 commands a request, 500,000
+commands are 100,000 requests in a month, while the Worker may take 100,000 in a day.
 
-| Service | Free allowance | Usage pattern in this repository |
-|---|---|---|
-| Upstash Redis | A monthly command allowance (`docs/DEPLOYMENT.md` cites about 500,000 commands per month) [vendor, re-check] | 0 to 9 commands per Worker request (table in `deploy/cloudflare-worker/README.md`). A cached answer takes at most 64 KB, a streamed one at most 256 KB, and expires after `CACHE_TTL_SECONDS` (one day). An HTTP error from Upstash, such as a quota error, makes the Worker fall back to the in-memory limiter, with no cache. |
-| Neon Postgres | A storage limit per project (about 0.5 GB) and a monthly compute allowance; compute scales to zero when idle [vendor, re-check] | Key lookups (cached 60 s per instance), usage and feedback inserts. The connection pool keeps no idle connections (`min_size=0`), so an idle origin does not keep the database awake. |
-| Sentry | Developer plan event quota [vendor, re-check] | Errors only, not the 503 of a service that starts; tracing is off (`SENTRY_TRACES_SAMPLE_RATE` defaults to 0). Every plan has one cron monitor [vendor, re-check], and the uptime check uses it |
-| Grafana Cloud | Active-series, log and retention limits (`docs/DEPLOYMENT.md` cites 10k series, 50 GB logs, 14-day retention) [vendor, re-check] | 20 metric families in `metrics.py`, each with a few bounded labels |
+### What uses the Cloud Run allowance
 
-## Cloud Run: what consumes the allowance
+With request-based billing, an instance costs while it starts, while it shuts down, and
+while it works on at least one request, rounded up to 100 ms. An idle instance costs
+nothing. Requests that overlap on one instance are billed once.
 
-The configuration (`deploy/cloudrun/service.yaml`) is:
+| Service | Size | Free time if it were alone | Busy for a whole month of 30 days |
+| --- | --- | --- | --- |
+| Model service | 2 vCPU, 4 GiB | 90,000 s, 25 hours a month | 29 times the allowance. With two instances 58 times |
+| Tools service | 1 vCPU, 1 GiB | 180,000 s, 50 hours a month | 14 times the allowance |
 
-| Setting | Value |
-|---|---|
-| CPU and memory per instance | 2 vCPU, 4 GiB |
-| Billing | Request-based (`run.googleapis.com/cpu-throttling: "true"`) |
-| `minScale` | 0 |
-| `maxScale` | 2 by default; 1 on the live deployment (`CLOUD_RUN_MAX_INSTANCES`) |
-| `containerConcurrency` | 8 |
-| `MAX_CONCURRENCY` | 1 |
-| `MAX_QUEUE` | 3 |
+Both take from the same allowance. For the model service its two parts, vCPU and memory, run
+out together.
 
-**What request-based billing charges for** [vendor, re-check]:
+What one request takes:
 
-- time during which an instance is processing at least one request, rounded up to
-  100 ms;
-- instance start-up and shutdown time.
+| Request | Time | Share of the allowance |
+| --- | --- | --- |
+| Median answer, 102 tokens ([measured 2026-12-29](../audit/PERFORMANCE_BASELINE.md#the-deployed-model)) | 7.7 s | 15 vCPU-seconds |
+| Longest answer of that test, 196 tokens | 17.6 s | 35 vCPU-seconds |
+| The longest that the settings allow | 60 s (`GENERATION_TIMEOUT_S`) | 120 vCPU-seconds |
+| 10,000 tool calls of 0.5 s | 5,000 s | 3% |
 
-An idle instance is not billed. Requests that overlap on one instance are billed once,
-for wall-clock time. An instance working through its queue costs the same as one long
-request.
+On a slow day the same answers take about twice as long. A start comes on top: the instance
+downloads and checks 1 GB of weights. The log lines `Verified sha256 of` and `Model ready`
+give the times of each start.
 
-Derived from the allowance:
+What runs all the time, in 30 days:
 
-| Quantity | Arithmetic | Result |
-|---|---|---|
-| Billable instance time covered by the vCPU allowance | 180,000 vCPU-s / 2 vCPU | 90,000 s, about **25 hours** per month |
-| Billable instance time covered by the memory allowance | 360,000 GiB-s / 4 GiB | 90,000 s, about 25 hours per month |
-| Limiting allowance | | vCPU-seconds and GiB-seconds run out together (about 25 hours) |
-| Worst case at `maxScale 2`, both instances busy for a 30-day month | 2 x 2 vCPU x 2,592,000 s | 10,368,000 vCPU-s, about **58 times** the free vCPU allowance |
-| Worst case at `maxScale 1` (the live setting) | 1 x 2 vCPU x 2,592,000 s, and 1 x 4 GiB x 2,592,000 s | 5,184,000 vCPU-s and 10,368,000 GiB-s, each about 29 times the free allowance |
+| Traffic | Requests | Share of the allowance |
+| --- | --- | --- |
+| Uptime check of the edge, every 5 minutes | 8,640 runs | 1% for the model service, 0.5% for the tools service |
+| Uptime workflow, every 4 hours | 180 answers of 16 tokens, about 5 s each | 1% |
+| Scrape by Grafana, if it runs every minute | 43,200 | 5% |
+| One tab of the web UI that stays visible, every 30 s | 86,400, and 172,800 commands at Upstash | 10% |
 
-Per-request examples come from ten live answers of the deployed model
-([../audit/PERFORMANCE_BASELINE.md](../audit/PERFORMANCE_BASELINE.md#the-deployed-model)). On
-a slower day the same answers take about twice as long.
+These are calculated with the minimum of 100 ms, not measured.
 
-| Request | Measured duration | vCPU-seconds if alone on the instance |
-|---|---|---|
-| The median answer, 102 tokens | 7.7 s | about 15 |
-| The longest one, 196 tokens | 17.6 s | about 35 |
+## Guardrails
 
-Other inputs:
-
-- **Cold starts.** Every cold start is billable. It includes downloading and hashing
-  the 1 GB GGUF and loading it. The log lines `Verified sha256 of ... in N s` and
-  `Model ready ... in N s` give the time for each start.
-- **Probe traffic.** It is cheap per request but continuous:
-  - the uptime check runs 8,640 times in 30 days and sends three short requests, two of
-    them at the same time to the service with the model. At the 100 ms that are billed at
-    least, that is about 1% of the allowance for that service and half of that for the tools;
-  - the Uptime workflow asks for 180 answers of 16 tokens in 30 days, about 5 s each, which is
-    1% too;
-  - each UI tab left open sends one `/health` every 30 seconds, about 86,400 calls
-    per 30 days.
-
-  Together they are far below 2 million requests. Each call can also keep an instance warm or
-  start one. The uptime check is meant to: an idle instance costs nothing, a start does.
-
-**The tools for coding agents** run in a service of their own (`deploy/cloudrun/tools.yaml`)
-with 1 vCPU and 1 GiB, and take from the same allowance:
-
-- a call of half a second costs half a vCPU-second, so 10,000 calls a month take about 3% of
-  the free vCPU-seconds;
-- the worst case, its one instance busy for a 30-day month, is 2,592,000 vCPU-seconds, about 14
-  times the free allowance, on top of that of the service with the model. The edge's limit of
-  60 calls a minute per caller and `maxScale 1` bound it.
-
-**Long generations.** A non-streaming request with a large `max_new_tokens`
-(lowered to 384 on Cloud Run) generates for at most `GENERATION_TIMEOUT_S` (60 s
-there). The edge waits 150 s, longer than queue plus generation, so that time always
-produces an answer rather than a 504.
-
-**Abandoned generations.** A generation whose client has gone stops within about two
-seconds, streamed or not, because the origin is served over HTTP/2. Over HTTP/1.1, Cloud
-Run does not report a client's disconnect to the container, and an abandoned request
-would run, and bill, to the end of its budget
-([ADR-009](../architecture/DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)).
-
-## Guardrails in this repository
-
-| Guardrail | Where | What it protects |
-|---|---|---|
-| `maxScale` from `CLOUD_RUN_MAX_INSTANCES` (default 2) | `service.yaml`, `release.yml` | Hard cap on parallel billable instances |
-| `minScale 0` and request-based billing | `service.yaml` | No charge while idle |
-| One generation per instance, a queue of 3, and `containerConcurrency 8` | `service.yaml` | Excess load is refused quickly (429 or 503) instead of piling up billable work |
-| `QUEUE_TIMEOUT_S=60`, `GENERATION_TIMEOUT_S=60` (sum under the edge's 150 s) | `service.yaml`, `config.py`, `wrangler.toml` | Bound how long one request can hold an instance |
-| `ORIGIN_SECONDS_PER_MONTH` | `budget.ts`, `wrangler.toml` | Stops questions and tool calls when two thirds of the free month are used |
-| Budget alert at 50% and 100% of `BUDGET_USD` (default 5 USD) | `deploy/gcp/bootstrap.sh` | Early warning only |
-| Edge returns 404 for unknown paths and `/metrics` | `deploy/cloudflare-worker/src/routes.ts` | Scanners never wake a scaled-to-zero origin |
-| Edge returns 401 when no key is sent, with `PUBLIC_DEMO=false` | `deploy/cloudflare-worker/src/index.ts` | Keyless traffic never reaches Cloud Run. The live demo is public, so there the per-IP limit and `maxScale 1` bound it instead. |
-| 64 KiB body cap at the edge and the origin | `body.ts`, `limits.py` | Large bodies are refused before parsing |
-| Per-key and per-IP rate limits | `ratelimit.ts` | Bounds a single client. Shared across isolates through Upstash; per isolate only if Upstash fails. |
-| Questions that are clearly not about FastAPI get a fixed reply | `scope.py` (`OFF_TOPIC_BELOW`) | No generation for them |
-| Prompt token check before admission | `engines/base.py` (`fit`) | Over-long prompts get a 400 without taking a queue slot |
-| Weights not baked into the image (`BAKE_MODEL=false`) | `Dockerfile`, Release does not set it | The 1 GB GGUF alone exceeds Artifact Registry's 0.5 GB free storage |
-| Artifact Registry cleanup policy: keep 2 versions, delete older after a day | `deploy/gcp/bootstrap.sh` | Keeps image storage near the free allowance |
-| Secret Manager version added only when a value changed | `release.yml`, "Sync secrets" | Rotations, not deploys, create versions |
-| The uptime check generates nothing, and the Uptime workflow runs every 4 hours | `uptime.ts`, `uptime.yml` | An answer of 16 tokens every 5 minutes would take about 43,000 of the 60,000 seconds of `ORIGIN_SECONDS_PER_MONTH` |
-| Build artifacts kept for 1 day | `release.yml` (`retention-days: 1`) | Minimal artifact storage |
+| Guardrail | Where | Effect |
+| --- | --- | --- |
+| No instance without traffic, billing per request | `service.yaml`, `tools.yaml` | Idle time is free |
+| One generation at a time, a queue of 3 | `service.yaml` | Too much load is refused, not stored up |
+| 60 s in the queue and 60 s for an answer, less than the 150 s of the edge | `service.yaml`, `wrangler.toml` | One request cannot hold an instance for long |
+| A generation stops when its client has gone | HTTP/2 to the container ([ADR-009](../architecture/DECISIONS.md#adr-009-serve-the-origin-over-http2-so-that-client-disconnects-reach-the-app)) | Nobody pays for an answer that no one reads |
+| 404 for unknown paths and `/metrics`, 401 for a missing key unless the demo is public | `routes.ts`, `index.ts` | Scanners do not start an instance |
+| [Rate limits](../API.md) per key and per address | `ratelimit.ts` | One caller cannot use up the month |
+| 64 KiB per request body, and a check of the prompt length before the queue | `body.ts`, `limits.py`, `engines/base.py` | No work for requests that must fail |
+| Fixed reply to questions that are clearly not about FastAPI | `scope.py` | No generation |
+| Cache of answers for a day | `wrangler.toml` | A repeated question costs nothing at the origin |
+| The uptime check generates nothing | `uptime.ts` | An answer of 16 tokens every 5 minutes would take about 43,000 s a month |
+| Weights are not in the image | `BAKE_MODEL=false` in `Dockerfile` | The 1 GB file alone is over the 0.5 GB of Artifact Registry |
+| Only the two newest images stay, older ones go after a day | Cleanup policy in `bootstrap.sh` | Storage stays small |
+| A secret gets a new version only when its value changed | `release.yml` | Releases do not add versions |
 
 ## Watching spend
 
-**GCP billing.**
+**Cloud Run and the total.** In the Google Cloud console:
 
-1. Find the billing account and list its budgets:
+1. Billing, Reports: filter by the project, group by service.
+2. Cloud Monitoring: chart `run.googleapis.com/container/billable_instance_time` for both
+   services. That is the time that uses the allowance.
+3. Compare it with the count of the edge: the key `work:<YYYY-MM>` in the data browser of
+   the Upstash console, in milliseconds. If the billed time is far higher, something else
+   than questions keeps the instances busy.
 
-   ```bash
-   BA="$(gcloud billing projects describe "$CLOUDSDK_CORE_PROJECT" --format='value(billingAccountName)')"
-   gcloud billing budgets list --billing-account "${BA#billingAccounts/}"
-   unset BA
-   ```
+**The budget.** There must be exactly one. `bootstrap.sh` goes on when its creation fails,
+and a second run can add another.
 
-   `bootstrap.sh` creates the budget with `|| true`. Re-running it can add a second
-   budget with the same name, or fail silently. Confirm that exactly one exists.
-2. In the Cloud console, open Billing, then Reports. Filter by the project and group by
-   service.
-3. In Cloud Monitoring, chart the Cloud Run metric
-   `run.googleapis.com/container/billable_instance_time` for the service. Billable
-   instance time is [what consumes the
-   allowance](#cloud-run-what-consumes-the-allowance).
+```bash
+BA="$(gcloud billing projects describe "$CLOUDSDK_CORE_PROJECT" --format='value(billingAccountName)')"
+gcloud billing budgets list --billing-account "${BA#billingAccounts/}"
+unset BA
+```
 
-**Artifact Registry.**
-`gcloud artifacts repositories describe fastapi-assistant --location us-central1`
-reports the repository size. Compare it with 0.5 GB.
+**Stored images.** The size should be near 0.5 GB or below.
 
-**Secret Manager.** Count enabled versions per secret
-([RUNBOOK.md](RUNBOOK.md#clean-up-old-secret-manager-versions) explains how to clean
-up):
+```bash
+gcloud artifacts repositories describe fastapi-assistant --location us-central1
+```
+
+**Secret versions.** The sum of enabled versions should be 6 or less. If not,
+[clean up](RUNBOOK.md#clean-up-old-secret-manager-versions).
 
 ```bash
 for s in origin-shared-secret api-key metrics-token database-url sentry-dsn; do
@@ -215,47 +161,40 @@ for s in origin-shared-secret api-key metrics-token database-url sentry-dsn; do
 done
 ```
 
-**Cloudflare.** In the dashboard, Workers & Pages, `fastapi-assistant-edge`, Metrics
-shows daily requests, errors and CPU time. Compare daily requests with 100,000.
+**Other vendors.**
 
-**GitHub Actions.** Free while the repository is public. If it ever becomes private:
-
-- Actions minutes are metered, with each job rounded up to a minute [vendor, re-check];
-- the Uptime workflow alone uses at least 180 minutes per 30 days.
+- Cloudflare: Workers & Pages, `fastapi-assistant-edge`, Metrics. Compare the requests per
+  day with 100,000.
+- Upstash: the commands of the month, in its console.
+- GitHub Actions: only if the repository becomes private. Minutes are then metered and each
+  job is rounded up to a minute, so the Uptime workflow alone takes at least 180 a month.
 
 ## When a budget alert fires
 
-1. **50% alert.** Find the cause:
-   - which service (billing report);
-   - when (billable instance time);
-   - who (Worker logs: one path or identity type dominating, `upstream_normalized`
-     bursts).
-
-   Expected causes include a deliberate test, a cold-start pattern, or storage over
-   0.5 GB.
-2. **100% alert, or a 50% alert with no explanation and usage still rising.** Contain
-   first:
-   - cap at one instance, or remove public invocation
-     ([INCIDENT_RESPONSE.md](INCIDENT_RESPONSE.md#containment-switches));
-   - then fix the cause: rotate a leaked key, lower edge rate limits, or delete images
-     and secret versions.
-3. Record what happened. If the budget amount no longer fits, raise `BUDGET_USD`
-   deliberately. That is an owner decision.
+1. **At 100%, or at 50% while the use still rises and you do not know why: contain first.**
+   [Cap at one instance, or stop all traffic to Cloud
+   Run](INCIDENT_RESPONSE.md#containment-switches).
+2. Find the cause:
+    - which service, in the billing report;
+    - when, in the billable instance time;
+    - who, in the [Worker logs](RUNBOOK.md#logs): one path or one kind of caller that stands
+      out.
+3. Remove it: revoke or rotate a leaked key, lower the rate limits of the edge, delete
+   images or secret versions. A test that you ran yourself needs nothing.
+4. Write down what happened. To raise `BUDGET_USD` or `ORIGIN_SECONDS_PER_MONTH` is a
+   decision of the owner.
 
 ## Changes that cost money
 
-Each of these needs owner approval, because it moves usage beyond the free tiers or
-raises the worst case.
+Each of these leaves the free plans or raises the worst case, so the owner decides.
 
-| Change | Benefit | Cost effect |
-|---|---|---|
-| `minScale 1` | No cold start for the first instance | One instance kept running, and billed, while idle |
-| `maxScale` above 2 | More parallel generations during bursts. The burst 429s measured on 2026-11-13 came from Cloud Run scaling out (see PERFORMANCE_BASELINE.md). | Raises [the worst case](#cloud-run-what-consumes-the-allowance) linearly |
-| Bake weights into the image (`BAKE_MODEL=true`, needs a Release change) | Faster cold starts; no download at start | Image storage above 0.5 GB |
-| More CPU or memory per instance | Faster generation per request | Fewer free billable hours (the 25-hour figure shrinks) |
-| Workers Paid plan | Removes the 100,000-requests-per-day ceiling | Monthly plan fee |
-| Paid Upstash, Neon, Sentry or Grafana tiers | Higher quotas | Monthly fees |
-| GPU inference (`ENGINE_BACKEND=remote` against a GPU server) | Much higher throughput | A GPU server; not a free tier |
-
-The backup origins (audit F-11) are not deployed. The Oracle VM is free within its own limits;
-the Hugging Face Docker Space needs a paid plan.
+| Change | Gain | Cost |
+| --- | --- | --- |
+| `minScale: "1"` | No wait for a start | One instance is billed all the time |
+| A higher `CLOUD_RUN_MAX_INSTANCES` | More answers at the same time | The worst case grows with each instance |
+| A higher `ORIGIN_SECONDS_PER_MONTH` | More answers in a month | Near 90,000 s nothing is left for starts and scrapes. Above it, each second is billed |
+| Weights in the image (`BAKE_MODEL=true`, and a change of `release.yml`) | No download at a start | Storage over the 0.5 GB |
+| More CPU or memory | Faster answers | Fewer free hours |
+| Workers Paid plan | No limit of 100,000 requests a day | A monthly fee. That calls over the free amount of Workers AI are not billed is known for the Free plan only |
+| Paid plan at Upstash, Neon, Sentry or Grafana | Higher quotas | A monthly fee |
+| A GPU server (`ENGINE_BACKEND=remote`) | Many more answers | The server |

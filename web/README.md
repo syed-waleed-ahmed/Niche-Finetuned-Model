@@ -1,159 +1,113 @@
 # Web UI
 
-The browser workspace of the FastAPI Niche Assistant: React 19, TypeScript and Vite, no
-UI framework and no server of its own. It is a chat for FastAPI questions that also shows
-how each answer was made: streamed tokens, the documentation passages behind it, token
-usage and latency, the edge cache and rate-limit headers, back-pressure (429/503 with
-`Retry-After`), and the request as code for either of the two API styles.
+The browser interface of the FastAPI Niche Assistant: a chat for FastAPI questions that also
+shows how each answer was made. This page is for whoever runs, changes or deploys it. It is
+built with React 19, TypeScript and Vite, without a UI framework, and has no server of its
+own.
 
 ## Run it
 
-```bash
-npm install
-npm run dev          # http://localhost:5173
-```
-
-The dev server proxies `/generate`, `/v1`, `/health`, `/ready`, `/docs`, `/redoc` and
-`/openapi.json` to `http://localhost:8000` (override with `VITE_DEV_API_TARGET`), so
-start the API first, for example:
+CI uses Node.js 22. Start the service first, in the root of the repository:
 
 ```bash
 API_KEY=dev fastapi-assistant serve
 ```
 
-Then choose "Enter API key" and paste `dev`.
+Then start the development server in `web/`:
 
 ```bash
-npm run typecheck    # tsc --noEmit
-npm test             # vitest (jsdom), including tests of the whole App with a mocked fetch
+npm ci
+npm run dev          # http://localhost:5173
+```
+
+Choose "Enter API key" on the page and paste `dev`.
+
+The development server passes the paths of the API on to `http://localhost:8000`. Set
+`VITE_DEV_API_TARGET` for another address. The list of paths is in `vite.config.ts`.
+
+Before you open a pull request:
+
+```bash
+npm run typecheck
+npm test             # Vitest in jsdom, also the whole page with a stand-in for fetch
 npm run build        # writes dist/
 ```
 
+`npm run build` also writes `public/THIRD_PARTY_NOTICES.txt` from the licenses of the
+packages.
+
 ## What it does
 
-- **A new chat.** The state of the model from `/health` (version, fine-tuned or base
-  model, ready or starting), how the server can be used, and example questions, each
-  beside the title of the FastAPI documentation page that covers it. The examples are
-  the exported constant `EXAMPLES` in `src/examples.ts`.
-- **Backup model.** When the service cannot be reached, the edge may let another model answer
-  (`X-Served-By: backup`). The answer then says so and cannot be rated.
-- **Access.** `/health` may report `access`: `"public"` (no key needed, rate-limited
-  per IP at the edge) or `"key"`. A server that needs a key and has none saved says so,
-  and a question asked anyway opens the settings at the key field instead of being
-  sent. Older servers omit the field and are treated as `"key"`.
-- **Chats.** Kept in `localStorage`, one key per chat
-  (`fastapi-assistant.chat.v1.<id>`), and followed by other tabs of the same browser.
-  They can be searched (titles, questions and answers), renamed, exported as Markdown
-  and deleted (with Undo), or cleared at once in the settings. Past 100 chats or
-  2 million characters the oldest go first, and a notice says so. Which chat is open is
-  remembered per tab, in `sessionStorage`. The API key is stored with the settings and
-  never in a chat, an export or a snippet.
-- **Questions.** The last question can be edited or asked again. Both add a version, so
-  the earlier wording and answer stay available. At temperature 0 it would
-  mostly be the same text again, so "Regenerate" samples at 0.7 and says so in the details.
-- **Answers.** Streamed Markdown with a caret where the next token will appear, code
-  blocks whose header names the path operations they declare (`POST /items/`, read from
-  the `@app.post(...)` decorators), the passages the model was given as numbered links,
-  copy, and a rating with an optional comment for answers that ended normally.
-- **The check of the code.** What `api_check` found is listed under the answer once it is
-  complete: what does not exist, up to three similar names that do, and an import line to
-  copy where only one can be meant. If only imports are missing it is a hint, otherwise a
-  warning. An answer without a finding gets no mention, because most of those are still not
-  fully right. The announcement for screen readers and the Markdown export say the same
-  (`src/state/apiCheck.ts`). Older servers do not send the field, and nothing is shown.
-- **Details.** Beside the chat, for the answer it was opened on: the sources with their
-  scores, the numbers of the run (model, settings, tokens, time to first token, speed,
-  finish reason, edge cache, request id) and the same request as curl, Python or
-  JavaScript. A row whose value the server did not report is left out.
-- **When something goes wrong.** Each outcome says what happened and offers what helps:
-  a 429 or 503 counts down its `Retry-After` and asks again by itself, a 401 leads to
-  the key, an answer that reached its token limit can be asked again with a higher one,
-  and offline, a broken stream, a refused question and a server that is starting are
-  told apart (`src/state/outcome.ts`).
-- **Keyboard.** `Enter` sends, `Shift+Enter` starts a new line, `Ctrl+K` searches the
-  chats, `Alt+N` starts a new one, `Escape` stops the answer or closes what is open, and
-  `?` lists them (`Cmd` and `Option` on a Mac).
-- **Theme.** System, light or dark, stored as `fastapi-assistant.theme.v1` and applied
-  as `data-theme` on `<html>`; "system" follows `prefers-color-scheme`. The colours are
-  CSS custom properties in `src/styles/tokens.css`: pine green for the brand and for
-  code blocks, which look the same in both themes, and pink for what is chosen. A test
-  (`test/colours.test.ts`) checks that every text colour is readable on its background.
-- **Type.** Red Hat Text for the interface and the answers, Red Hat Mono only for
-  code, endpoints, header names and identifiers. Both are variable fonts from
-  Fontsource, bundled by Vite and served from this origin.
-- **Layout.** Three columns: chats, chat and details. Below 1200px the details are a
-  drawer, below 900px the chats are one too. Drawers and dialogs are native `<dialog>`
-  elements, which keep the focus inside and give it back.
-- **Accessibility.** Text meets WCAG AA contrast in both themes, controls have labels
-  and visible focus rings, and touch targets are at least 40px. One polite live region
-  announces when an answer starts and ends rather than every token. Animations stop
-  under `prefers-reduced-motion`.
+- **Chats** are kept in the browser (`localStorage`), up to 100 chats or 2 million
+  characters. Past that the oldest go first, and a notice says so. They can be searched,
+  renamed, exported as Markdown and deleted.
+- **Answers** are streamed. An answer shows its sources, what to correct in its code
+  (`api_check`), and a rating.
+- **Questions** can be edited and asked again. The earlier versions stay. "Regenerate"
+  samples at temperature 0.7 if the setting is 0, because the same text would come back
+  otherwise.
+- **Details** of an answer are its sources with their scores, its tokens, times and cache
+  status, and the same request as curl, Python or JavaScript.
+- **Access** follows `access` in `/health`: a server that needs a key gets no question
+  before one is entered.
+- **Failures** say what happened and what helps. After a 429 or 503 the page waits for
+  `Retry-After` and asks again by itself, up to 3 attempts, or 6 while the model is
+  starting. It does not repeat a question after the monthly limit (`monthly_limit`).
+- **Backup model:** an answer with `X-Served-By: backup` says so and cannot be rated.
+- **Keyboard:** `?` lists the shortcuts.
 
-The Content-Security-Policy in `public/_headers` allows no external or inline scripts
-and styles and fonts only from this site, so the fonts are bundled rather than loaded
-from a font service, the icons are inline SVG, and the theme is applied from `main.tsx`
-before the first render rather than from an inline script.
+Rules that a change has to keep:
 
-## How it is deployed
+- The API key is stored with the settings (`fastapi-assistant.settings.v1`) and appears in
+  no chat, export or code snippet.
+- An answer that was checked without a finding gets no mention of it, because it can still
+  be wrong.
+- Every text colour meets WCAG AA contrast in both themes. `test/colours.test.ts` checks the
+  pairs, and a new use of a colour needs a new entry there.
+- The Content-Security-Policy in `public/_headers` allows scripts, styles and fonts only
+  from this site, and no inline scripts. So fonts are bundled, icons are inline SVG, and
+  `main.tsx` applies the theme.
 
-`deploy/cloudflare-worker/wrangler.toml` declares `dist/` as Workers Static Assets.
-Requests that match a built file (`/`, `/assets/*`, `/favicon.svg`) are served by
-Cloudflare without running the Worker; every other path falls through to the Worker, so
-the API and its 404 rule are unchanged. UI and API share one hostname, which is why the
-UI needs no CORS configuration and can read the edge's `X-Cache` and `X-RateLimit-*`
-headers. The release workflow runs `npm ci && npm run build` here before
-`wrangler deploy` on every release, so a merge to `main` that changes the UI goes live
-with the next Release run. A manual `wrangler deploy`
-([RUNBOOK.md](../docs/operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback))
-is only for local testing or an emergency. `wrangler dev` also needs `dist/` to exist.
+## Deployment
 
-Do not add a file to `public/` named after an API path (`generate`, `v1`, `health`,
-`ready`, `docs`, `redoc`, `openapi.json`, `metrics`): it would shadow the API. A unit
-test checks this.
+The edge Worker serves `dist/` as static assets on the hostname of the API
+(`deploy/cloudflare-worker/wrangler.toml`). Cloudflare answers a request that matches a
+file, and every other path reaches the Worker. Because both share one hostname, the page
+needs no CORS and can read headers such as `X-Cache`.
 
-Settings allow an explicit API base URL for pointing a local UI at another host.
-In that case only responses that come from the origin carry CORS headers; responses
-generated at the edge (401, 429, cache hits) do not, and the browser reports them as
-network errors.
+The Release workflow builds and deploys the page with the Worker, so a change goes live with
+the next run on `main`. For a deployment by hand, see the
+[runbook](../docs/operations/RUNBOOK.md#deploy-the-worker-by-hand-emergency-fallback).
 
-## Layout
+- **Names in `public/`:** a file with the name of an API path, such as `health`, `docs`,
+  `mcp` or `metrics`, would hide that path. `test/public-paths.test.ts` checks this for most
+  of them.
+- **Example questions:** after a deployment, Release runs `scripts/warm-cache.ts`. It sends
+  the questions of `src/examples.ts` through the edge, with the request bodies of
+  `src/api/requests.ts`, so that the cache has their answers. Both files import nothing but
+  types, so that the script can use them.
+- **Another API address:** the settings take the base URL of another server. Its origin
+  sends CORS headers, but answers of the edge itself (401, 429) have none, and the browser
+  reports them as network errors.
+
+## Source layout
 
 ```text
 src/
-  App.tsx            puts the panels, the dialogs and the shortcuts together
-  examples.ts        EXAMPLES, the questions offered in a new chat; the release job also
-                     asks them to fill the edge cache (scripts/warm-cache.ts)
-  links.ts           the docs site and the GitHub repository
-  api/types.ts       request/response types mirroring schemas.py
-  api/requests.ts    generateRequest and chatRequest: the exact bodies this page sends
-  api/sse.ts         dependency-free SSE parser (fetch + ReadableStream; EventSource cannot POST)
-  api/client.ts      askNative (/generate), askChat (/v1/chat/completions), feedback, health,
-                     ApiError with status/Retry-After/request id; one AnswerEvent stream for both APIs
-  api/check.ts       reads the `api_check` of an answer
-  api/snippets.ts    curl / Python / JavaScript snippet builders
-  state/             pure functions: chat (model and reducer: chats, exchanges, versions),
-                     chatStorage (limits, damaged entries, migration), chatList (groups and
-                     search), outcome (what to say when an answer did not end normally),
-                     apiCheck (what to say about its code), run (the rows of the details),
-                     export, settings (bounded to the API's limits), access, theme, layout,
-                     storage
-  hooks/             useChats (ask, stop, retry on 429/503, versions, rating), useHealth
-                     (30 s poll, paused when hidden), useFollow (scrolling with the text),
-                     useShortcuts, useAnnouncement, useRefocus and smaller ones
-  components/        Rail and ChatRow (the chat list), TopBar, Transcript with Question and
-                     AnswerView (AnswerNotice, BackupNotice, CheckNotice, Sources, Feedback, Markdown),
-                     Composer, Inspector (the details), EmptyState, ServiceState, RetryBanner,
-                     SettingsDialog, ShortcutsDialog, ConfirmDialog, and the shared Dialog,
-                     Menu, Tabs, Toast, Progress, Keys, CopyButton, ExternalLink, Icons
-  styles/            tokens, base and controls, then one file per part of the page
-test/                unit tests for api/ and state/; component tests of the whole App with a
-                     mocked fetch (asking, versions, chats, access, settings, shortcuts)
+  main.tsx      entry: fonts, theme, first render
+  App.tsx       puts panels, dialogs and shortcuts together
+  examples.ts   the questions offered in a new chat
+  links.ts      addresses of the documentation and the repository
+  api/          requests, responses and their types, the SSE parser, code snippets
+  state/        pure functions: chats and their storage, settings, failures, export, theme
+  hooks/        useChats (ask, stop, retry, versions, rating), useHealth (asks every 30 s),
+                and smaller ones
+  components/   the chat list, the conversation, the details and the dialogs
+  styles/       tokens.css with the colours, then one file per part of the page
+public/         favicon and the response headers of the static files
+scripts/        license notices, and the questions that fill the cache
+test/           tests of api/ and state/, and of the whole page
 ```
 
-`generateRequest` and `EXAMPLES` import nothing but types, so a script can build the
-same request as this page, for example to fill the edge cache with the example answers.
-
-Pinned dependencies: react, react-dom, react-markdown, remark-gfm, rehype-highlight,
-highlight.js (only the languages the model emits are registered), and the fonts
-@fontsource-variable/red-hat-text and @fontsource-variable/red-hat-mono. Dev: vite,
-@vitejs/plugin-react, typescript, vitest, jsdom, Testing Library.
+`src/api/types.ts` mirrors `src/fastapi_assistant/schemas.py`, and the limits in
+`src/state/settings.ts` are those of the API. Change them together.

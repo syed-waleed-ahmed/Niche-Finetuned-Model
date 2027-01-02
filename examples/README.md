@@ -1,39 +1,63 @@
 # Examples
 
-Each example reads the endpoint and key from the environment, so no key ever lands in
-code or shell history:
-
-```bash
-export ASSISTANT_URL=https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev
-export ASSISTANT_API_KEY=fa_...   # or http://localhost:8000 and your local API_KEY
-```
-
-A server in public demo mode, like the live demo above, needs no key.
-`fetch_stream.mjs` then runs with `ASSISTANT_API_KEY` unset; the other examples always
-ask for one.
+Small clients for the two APIs of the service, in Python, JavaScript and curl. Use them to
+try a server, or as a start for your own client.
 
 | File | What it shows | Needs |
-|---|---|---|
-| [openai_sdk.py](openai_sdk.py) | The official OpenAI SDK against `/v1`: models, a blocking chat completion, and a streamed one | `pip install "openai>=1.40"` |
-| [native_stream.py](native_stream.py) | The native `/generate` API with retrieval, cited sources, and SSE parsing | `pip install httpx` |
-| [curl.sh](curl.sh) | Health, the model list and both answer APIs with curl, including streaming (`-N`) and an error | bash, curl |
-| [fetch_stream.mjs](fetch_stream.mjs) | JavaScript with the built-in `fetch`: a streamed `/v1/chat/completions` answer, parsing server-sent events by hand, and a plain message for `401`, `413`, `429` and `503` | Node.js 22 (no packages); the same code runs in a browser |
+| --- | --- | --- |
+| [openai_sdk.py](openai_sdk.py) | The official OpenAI SDK against `/v1`: the model list, an answer in one piece, and a streamed one | `pip install "openai>=1.40"` |
+| [native_stream.py](native_stream.py) | `/generate` with documentation in the prompt: the answer with its sources, then the same question as a stream of `token`, `done` and `error` events | `pip install httpx` |
+| [fetch_stream.mjs](fetch_stream.mjs) | A streamed `/v1/chat/completions` answer with the built-in `fetch`, and a plain message for 401, 413, 429 and 503 | Node.js 22, no packages |
+| [curl.sh](curl.sh) | Health, both APIs with and without streaming, the model list, and the 401 of a call without a key | bash, curl |
 
-All four are exercised in CI by `tests/test_examples.py`. The test runs each example
-against a real local server (backed by a fake engine), so a change to the API contract
-that breaks an example fails the build.
+## Settings
 
-## Limits worth knowing
+Every example reads two environment variables, so that no key is written into code:
 
-| Condition | Response |
-|---|---|
-| Missing or invalid key | `401` |
-| Body over 64 KiB | `413` |
-| Prompt longer than the model's context window | `400` with `code: context_length_exceeded` |
-| Over the per-minute rate limit at the edge | `429` with `Retry-After` |
-| Generation queue full | `429` with `Retry-After` |
-| Queue wait timed out, or model still loading | `503` with `Retry-After` |
-| Origin did not answer in time | `504` |
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `ASSISTANT_URL` | `http://localhost:8000` | Address of the server |
+| `ASSISTANT_API_KEY` | none | API key. Only `fetch_stream.mjs` runs without it, the others stop with a message |
 
-The served model is small (1.5B parameters). Treat its answers as drafts and check them
-against the cited documentation sources.
+## Run them
+
+Against a server on your own machine, started with `API_KEY=dev fastapi-assistant serve`:
+
+```bash
+export ASSISTANT_API_KEY=dev
+python examples/openai_sdk.py "How do I declare a path parameter?"
+python examples/native_stream.py "What does Depends() do?"
+node examples/fetch_stream.mjs "How do I return a 201 from a POST endpoint?"
+bash examples/curl.sh
+```
+
+Without a question, the Python and JavaScript examples ask one of their own.
+`native_stream.py` prints sources only if the server has a documentation index, which
+`fastapi-assistant rag build` creates.
+
+Against the public demo, which needs no key:
+
+```bash
+unset ASSISTANT_API_KEY
+export ASSISTANT_URL=https://fastapi-assistant-edge.fastapi-assistant-edge.workers.dev
+node examples/fetch_stream.mjs
+```
+
+A made-up key does not work there either: the demo refuses a wrong key.
+
+Status codes, `Retry-After` and rate limits are in the [API
+reference](../docs/API.md#errors). The model is small, so check its answers against the
+FastAPI documentation before you use them.
+
+## Tests
+
+`tests/test_examples.py` runs each example in CI against a local server with a stand-in for
+the model, so a change of the API that breaks an example fails the build. With the
+development setup of [CONTRIBUTING.md](../CONTRIBUTING.md), run it yourself:
+
+```bash
+pytest tests/test_examples.py
+```
+
+The test of `curl.sh` is skipped on Windows, and those of `fetch_stream.mjs` without Node.js
+18 or later.

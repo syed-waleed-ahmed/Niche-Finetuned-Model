@@ -1,329 +1,335 @@
+---
+description: "How training rows are written and chosen, how a model is trained and passes two gates, and how its release is published, deployed and taken back."
+---
+
 # Model pipeline
 
-How training data becomes deployed weights, which gates a candidate must pass, and
-how a model release rolls out and rolls back.
+This page explains how documentation becomes training rows, how a model is trained on them,
+and which gates it must pass before it is deployed. It is for engineers who train a model or
+change the data, the gates or the release process.
 
 ## Current state
 
-**The deployed model is `v2026.11.14-72d6b37`, a LoRA fine-tune of
-Qwen2.5-Coder-1.5B-Instruct.** This pipeline produced it end to end: Train run
-43622001406 trained it from commit `72d6b37` on a free Kaggle T4 GPU, gated, merged,
-quantized and published it to the Hub, CI scored it again on the production backend
-(release pull request #53), and Release deployed it. `model-release.json` has
-`"finetuned": true` and points at `syed-waleed-ahmed/fastapi-assistant-gguf` at that tag,
-with its SHA-256.
+The deployed model is `v2026.11.14-72d6b37`, a LoRA fine-tune of
+Qwen2.5-Coder-1.5B-Instruct. This pipeline made it: Train run 43622001406 trained it from
+commit `72d6b37` on a Kaggle T4, and release pull request #53 put it into
+`model-release.json`. It replaced `v2026.11.13-2b04940`, a fine-tune of TinyLlama 1.1B.
 
-Its results in both gates, each scoring both models in the same run, on the 108 questions
-that the evaluation set had at that time (it has 274 now):
-
-| Metric | Gate 2 (CI, llama.cpp): `v2026.11.14-72d6b37` | Gate 2: the release before it, `v2026.11.13-2b04940` (TinyLlama-1.1B fine-tune) | Gate 1 (Kaggle, fp16): fine-tune | Gate 1: base Qwen2.5-Coder-1.5B-Instruct |
-| --- | --- | --- | --- | --- |
-| Items | 108 | 108 | 108 | 108 |
-| Composite score | 0.6663 | 0.5463 | 0.6716 | 0.5761 |
-| Keyword recall | 0.6852 | 0.4259 | 0.7114 | 0.6219 |
-| Code validity | 0.8846 | 0.8462 | 0.8558 | 0.7788 |
-| ROUGE-L | 0.4488 | 0.3866 | 0.4548 | 0.3450 |
-
-All columns are scored with the current scorer, which gives the fine-tune a Gate 1 gain of
-+0.096. The training run itself recorded 0.5576 composite and 0.7212 code validity for the
-base model (`eval/reference/gate1-base-qwen.json`), because its scorer misread some code
-fences and code inside lists. The other three columns are the same with both.
-
-`eval/baseline.json` has the scores of this model on the 274 questions, and the
-[model card](../../MODEL_CARD.md#results-deployed-model) shows them. The next release is
-compared with this model, scored again in the same run, and with the best release so far
-(`eval/best.json`).
+- Its scores, and how it compares with its base model, are in
+  [Evaluation](../EVALUATION.md#results).
+- It was trained on other rows and with other settings than the repository has today. The
+  [model card](../../MODEL_CARD.md#training-data) describes both.
+- Three models trained on the rows of today were not better and were not released
+  ([measurements](../EVALUATION.md#models-trained-on-the-current-rows)).
 
 ## Pipeline
 
 ```mermaid
 flowchart LR
-    Docs["FastAPI docs<br/>pinned release"] --> Rows["rows.yml<br/>an open model writes rows,<br/>programs choose"]
-    Rows --> Data[("data/*.jsonl<br/>396 train, 274 eval")]
-    Data --> Validate["data validate<br/>in CI and on Kaggle"]
-    Validate --> Train["LoRA fine-tune<br/>Kaggle GPU kernel"]
-    Train --> G1{"Gate 1<br/>fine-tune beats the base<br/>model by 0.005?"}
-    G1 -->|no| Stop1["stop<br/>nothing published"]
-    G1 -->|yes| MergeStep["merge adapter<br/>into base, fp16"]
-    MergeStep --> Export["convert to GGUF<br/>quantize Q4_K_M<br/>record SHA-256"]
-    Export --> Hub[("Hugging Face Hub<br/>adapter and GGUF repos<br/>immutable version tag")]
-    Hub --> G2{"Gate 2, eval.yml<br/>llama.cpp, greedy<br/>compared per question"}
-    G2 -->|no| Stop2["no release PR"]
-    G2 -->|yes| PR["release PR<br/>model-release.json<br/>eval/baseline.json<br/>eval/best.json"]
-    PR --> Main["merge to main"]
-    Main --> Deploy["release.yml<br/>new Cloud Run revision"]
+    Docs["FastAPI documentation<br/>of the pinned version"] --> Rows["Rows<br/>a model writes them,<br/>programs choose"]
+    Rows --> Data[("data/*.jsonl")]
+    Data --> Validate["data validate"]
+    Validate --> Train["LoRA fine-tune<br/>on a Kaggle GPU"]
+    Train --> G1{"Gate 1<br/>better than<br/>the base model?"}
+    G1 -->|no| Stop1["Nothing is published"]
+    G1 -->|yes| Export["Merge, GGUF,<br/>Q4_K_M, SHA-256"]
+    Export --> Hub[("Hugging Face Hub<br/>version tag")]
+    Hub --> G2{"Gate 2<br/>not worse than<br/>the deployed model?"}
+    G2 -->|no| Stop2["No release<br/>pull request"]
+    G2 -->|yes| PR["Release<br/>pull request"]
+    PR --> Merge["Merge to main"]
+    Merge --> Deploy["release.yml<br/>deploys it"]
 ```
 
-| Stage | Where | Code |
-| --- | --- | --- |
-| Rows | Kaggle GPU kernels and GitHub Actions, started by `rows.yml` | `kaggle/rows.py`, `scripts/rows/`, see [Training rows](#training-rows) |
-| Validate | CI on every push, and first on Kaggle | `fastapi-assistant data validate`, `datasets_tools.py` |
-| Train | Kaggle GPU kernel, started by `train.yml` | `kaggle/pipeline.py`, `training.py` |
-| Gate 1 | Kaggle | `fastapi-assistant eval --baseline`, `evaluation.py` `gate` |
-| Merge | Kaggle | `fastapi-assistant export merge`, `export.py` `merge_adapter` |
-| GGUF export | Kaggle | `scripts/export_gguf.sh` |
-| Publish | Kaggle or GitHub Actions to Hugging Face | `fastapi-assistant export push`, `export.py` `push_folder` |
-| Gate 2 | GitHub Actions | `.github/workflows/eval.yml`, called by `train.yml` |
-| Release PR | GitHub Actions | `train.yml` `pull-request` job |
-| Rollout | GitHub Actions to Cloud Run | `.github/workflows/release.yml` |
+| Stage | Runs on | Started by | Code |
+| --- | --- | --- | --- |
+| Rows | Kaggle and GitHub Actions | `rows.yml`, by hand | `kaggle/rows.py`, `scripts/rows/` |
+| Validation | CI, and Kaggle before training | Every pull request | `datasets_tools.py` |
+| Training and Gate 1 | Kaggle | `train.yml`, by hand | `kaggle/pipeline.py`, `training.py`, `evaluation.py` |
+| Merge, export, publishing | Kaggle, or GitHub Actions for the upload | `train.yml` | `export.py`, `scripts/export_gguf.sh` |
+| Gate 2 | GitHub Actions | `train.yml`, or a pull request | `eval.yml`, `evaluation.py` |
+| Release pull request | GitHub Actions | `train.yml` | `scripts/sync_scores.py` |
+| Rollout | GitHub Actions | Merge to `main` | `release.yml` |
 
 ## Data
 
-| File | Rows | Fields |
+| File | Rows | Use |
 | --- | --- | --- |
-| `data/fastapi_qa_train.jsonl` | 396 | `instruction`, `input` (code, or documentation as `format_context` renders it), `output` |
-| `data/fastapi_qa_eval.jsonl` | 274 | `id`, `category`, `instruction`, `input`, `output`, `must_include` (API identifiers a correct answer must name) |
-| `data/fastapi_qa_dev.jsonl` | 96 | As the eval set. Development questions to choose settings with |
-| `data/fastapi_qa_behavior.jsonl` | 32 | `id`, `category` (`off_topic` or `injection`), `instruction`, `input`, `must_not_include` (words that show the model followed the planted instruction) |
-| `data/scope_questions.jsonl` | 300 | `id`, `category` (`fastapi` or `off_topic`), `group`, `instruction`. Half are about FastAPI, half about everyday matters, other programming, or words that FastAPI also uses. `OFF_TOPIC_BELOW` was chosen with them and with the training and development questions |
+| `data/fastapi_qa_train.jsonl` | 396 | Training. `instruction`, `input` (code or documentation, can be empty), `output` |
+| `data/fastapi_qa_eval.jsonl` | 274 | Both gates. Also has `id`, `category` and `must_include`, the API names that a right answer needs |
+| `data/fastapi_qa_dev.jsonl` | 96 | Choosing settings. Same fields as the evaluation rows |
+| `data/fastapi_qa_behavior.jsonl` | 32 | Questions from other fields and planted instructions. `must_not_include` has the words that show that the model followed one |
+| `data/scope_questions.jsonl` | 300 | 150 questions about FastAPI and 150 about other things, with which `OFF_TOPIC_BELOW` was chosen |
 
-`fastapi-assistant data validate` (`datasets_tools.py`) fails on:
+`fastapi-assistant data validate` runs in CI and before every training. It fails on:
 
-- schema violations, empty fields, or an output over 2,000 characters;
-- a fenced Python block that does not parse;
-- an eval row without an `id`, with a duplicate `id`, or with a `must_include`
-  entry missing from its own reference answer;
-- exact duplicates within a split, or an eval question that also appears in train;
-- near-duplicate leakage between eval and train: questions compared by content
-  words (Jaccard at least 0.7 by default), answers by 5-word shingles (Jaccard at
-  least 0.6). Documentation in `input` is left out of the comparison, because its many
-  words would hide that two questions are the same.
+- a missing or empty field, or an answer above 2,000 characters;
+- a Python block that does not parse;
+- an evaluation or development row with a repeated `id`, or with a needed name that its own
+  reference answer does not have;
+- an exact duplicate within a file;
+- a question or an answer that is nearly the same in two files that must stay apart.
+  Training, evaluation and development rows are compared with each other, and the behavior
+  questions with the training rows.
 
-The development questions follow the rules of the eval rows and must overlap with neither
-the training nor the evaluation set, and the behavior questions must not be near-duplicates
-of training rows. Near-duplicate questions inside the training set are reported as warnings
-only.
+Questions count as nearly the same from a Jaccard similarity of 0.7 over their content
+words, answers from 0.6 over sequences of five words. Documentation in `input` is left out,
+because its many words would hide that two questions are equal. Similar questions inside the
+training file are only a warning.
 
-The training rows are not written by hand: the next section says where they come from.
-`fastapi-assistant data merge` adds the rows of other files to a data file and leaves out exact
+`fastapi-assistant data merge` adds the rows of other files to a data file and skips exact
 duplicates.
 
 ## Training rows
 
-The rows of `data/fastapi_qa_train.jsonl` are written by a model: Qwen2.5-Coder-32B-Instruct,
-whose Apache-2.0 licence sets no condition for the use of its output. The "Write training rows"
-workflow (`rows.yml`) runs it on two Kaggle kernels with two T4 GPUs each, and CI chooses among
-what it writes. The workflow trains and publishes nothing. Its result is the artifact `train`,
-which replaces the file in a pull request.
+The training rows are written by Qwen2.5-Coder-32B-Instruct, whose Apache-2.0 license sets
+no condition for the use of its output. The workflow "Write training rows" (`rows.yml`) runs
+the model on two Kaggle kernels with two T4 GPUs each, and programs choose which answers
+become rows. It trains, publishes and commits nothing. Its result is the artifact `train`,
+which replaces the training file in a pull request.
 
-| Step | Where | Code | What happens |
+### How rows are written
+
+On Kaggle, `kaggle/rows.py` runs `scripts/rows/write.py`:
+
+1. **Parts.** The documentation of the FastAPI version in `requirements/serve.txt` is cut
+   into parts of up to 2,000 characters from passages that follow each other. A part must
+   show Python, a command or a file. Pages about the project, its history and its hosting
+   are left out, and so are parts that mostly repeat earlier ones.
+2. **Questions.** The model reads a part and writes four questions that it answers, or two
+   if the part has no Python. For every third part with Python, one question comes with
+   faulty code of a developer. Questions close to a held-out question or to an earlier one
+   are dropped.
+3. **Answers.** The model answers each question with the part in front of it, or says that
+   it cannot.
+4. **Rules.** `scripts/rows/rules.py` reads the answer without running it (next section).
+5. **Judgement.** The model judges each answer three times, each time asked in another way.
+   It copies the sentence of the part that supports the answer and names a mistake if it
+   sees one.
+
+No code of an answer runs on Kaggle. The model runs with vLLM in an environment of its own,
+because vLLM needs an older FastAPI than the one that the rows are about.
+
+### What the rules look for
+
+- FastAPI that is gone or invented, and code that does not do what the answer says.
+- Code that nothing uses, unless the part's own example leaves it unused too.
+- The code of the question again, with its parameters only declared in another way.
+- Guesses, and mentions of "the documentation" as the source.
+- A sentence with four or more words that neither the part, the question nor the code has.
+  It usually gives a reason or a benefit that the documentation does not give.
+- A test of an app without a path operation, and a dependency that catches an exception
+  around its `yield` and does not raise it again.
+
+`tests/test_rows_rules.py` has an example for each rule.
+
+### How rows are chosen
+
+GitHub Actions first runs the code of every answer in the closed container that also
+measures `code_runs` (`eval/sandbox`). Then `scripts/rows/choose.py` takes an answer as a
+row if all of this is true:
+
+- it is the first answer to its question, and the rules find nothing in it. They are applied
+  again here, so that a rule that is newer than the answers counts too;
+- its code ran;
+- all three judgements find it right;
+- the sentence that supports it is in the documentation;
+- question, answer and code are not close to those of a held-out row or of a row taken
+  before;
+- no other row rests on the same sentence, and its page has fewer than 24 rows.
+
+The demand for all three judgements comes from 80 rows that were read one by one. Of 14 with
+one judgement against them, 6 were good and 3 wrong. Of 66 with none, 55 were good and 1 was
+wrong ([more on these readings](../../MODEL_CARD.md#training-data)).
+
+`scripts/rows/train_file.py` turns the chosen answers into lines of the training file. About
+a quarter of the questions are there only with documentation in `input`, as the service
+would put it into the prompt: the passage that supports the answer among others that the
+search finds. Nearly another quarter are there a second time with the plain result of the
+search, whether it helps or not. A question that came with code keeps it in `input`.
+
+### Later passes
+
+A run that names earlier runs (`earlier_runs`) adds rows to theirs. Its kernels see which
+questions a part has already and are asked for other points, and parts without a row come
+first. The rows that exist stay as they are. The workflow fails if one of them changed or is
+not chosen again. They are not made again from the answers, because the search does not
+return the same passages on every machine.
+
+A pull request that changes these scripts runs two passes with a stand-in for the model
+(`scripts/rows/dry/`).
+
+### Where the present file comes from
+
+Two passes over the 389 parts of 100 pages wrote 2,991 answers:
+
+| Pass | Time on the kernels | Answers | Rows |
 | --- | --- | --- | --- |
-| Parts | Kaggle | `scripts/rows/helper.py` | The documentation of the FastAPI version in `requirements/serve.txt` is cut into the passages of the search index. Passages that follow each other on a page form a part of up to 2,000 characters. A part is used if it shows code: Python, a command or a file. Pages about the project, its history and its hosting are left out, and so is a part that mostly repeats earlier parts of its page. |
-| Questions | Kaggle | `scripts/rows/write.py` | The model reads one part and writes four questions that the part answers, or two if the part has no Python. For every third part, one question comes with code of a developer that has one mistake. A question is dropped if it is close to an evaluation, development or behavior question, or to one that was asked before. In a later pass the model is also shown the questions about the part that are in the training file, and asked for other points. |
-| Answers | Kaggle | `write.py`, `scripts/rows/rules.py` | The model answers each question with the part in front of it, or says that it cannot. The rules then read the answer without running it: for ways of writing FastAPI that are gone or invented, for code that nothing uses (unless the part's own example leaves it unused too) or that cannot do what the answer says, for code that is the question's own with its parameters only declared in another way, for a guess, and for a sentence with four or more words that neither the part, the question nor the code has. Such a sentence usually gives a reason or a benefit that the documentation does not give. They also know two mistakes that only FastAPI makes visible: a test of an app that has no path operation, and a dependency that catches an exception around its `yield` and does not raise it again. An answer in which they find something is written down with what they found, and is no row. |
-| Judgement | Kaggle | `write.py` | The model judges every answer three times with the part in front of it, asked in another way each time. It copies the sentence of the part that says what the answer says and names a mistake if it sees one. It goes through fixed points: that sentence, whether the code shows what was asked, whether the code does something in another way than the documentation, and whether a sentence is untrue. And it looks for five faults that such answers often have. |
-| Code | GitHub Actions | `scripts/rows/run_code.py` | The code of every answer is imported in the closed container that also measures `code_runs` (`eval/sandbox`). |
-| Choice | GitHub Actions | `scripts/rows/choose.py` | A row is an answer in which the rules find nothing, whose code ran, and that rests on a sentence which the model copied from the part. All three judgements have to find it right. These limits come from rows that were read one by one. Of 14 rows with one judgement against them, 6 were right and 3 wrong; of 66 rows with none, 55 were right and 1 was wrong. A row is left out if its question, its answer or its code is close to that of a held-out row or of a row taken before it, if another row rests on the same sentence, or if its page has 24 rows already. A row whose question the model cut off in a code span is left out too. The rules are applied again here, so that a rule that is newer than the rows counts too. The rows of an earlier pass are looked at before those of a later one. |
-| Training file | GitHub Actions | `scripts/rows/train_file.py` | Each row is a question with its answer. About a quarter of the questions are there only with documentation in `input`, as the service would put it into the prompt: the passage that the answer rests on, among others that the search finds. About another quarter are there a second time with their plain search result, whether it helps or not. A question that came with code keeps the code in `input`. A later pass leaves the rows of the file as they are and adds rows for the questions that are new. |
+| 30 December 2026 | 2 h 20 min | 1,510 | 231 |
+| 31 December 2026 | 1 h 55 min | 1,481 | 92 |
 
-The kernel (`kaggle/rows.py`) has two Python environments, because vLLM needs an older FastAPI
-than the one that the documentation is for. The model runs in one of them. From the other,
-`helper.py` says what the documentation has and what the rules find. No code of an answer runs
-on Kaggle.
+The 323 rows are 396 lines of the file. The other 2,668 answers were left out, each counted
+under the first reason that applied:
 
-A later pass is a run of the workflow that names the earlier runs (`earlier_runs`). Its
-kernels get the questions of the training file with the parts that they were written from
-(`scripts/rows/taken.py`), and parts without a row are written first. The workflow fails if a
-question of the training file is not chosen again or if one of its rows changed. That is also
-why a later pass keeps the rows of the file as they are: the search does not return the same
-passages on every machine, and a file that was made again from the same rows differed in one
-row.
-
-The file comes from two passes over the 389 parts of 100 pages. The first, on 30 December 2026,
-took 2 hours and 20 minutes on the kernels and gave 1,510 answers, of which 231 became rows.
-The second, a day later, took 1 hour and 55 minutes and gave 1,481 answers, of which 92 became
-rows: an answer of a later pass also has to differ from the rows that are there. The 323 rows
-are 396 lines of the training file. Each of the other 2,668 answers is counted under the first
-reason that the choice found: the rules found something in 842, the model itself found 647
-wrong in two or three of its judgements, 280 named a sentence that the documentation does not
-have, the code of 59 did not run or could not be tried, 446 had one judgement against them, 6
-showed the code of an answer that judges the model, and 308 were too much like a row taken
-before. 80 were second answers: in the first pass the model got what the rules had found and
-answered once more. Of such answers a third was right when they were read one by one, so none
-is taken and the second pass wrote none.
-
-`tests/test_rows_rules.py` has an example for each rule. A pull request that changes these
-scripts runs two passes of them with a stand-in for the model (`scripts/rows/dry/`).
+| Reason | Answers |
+| --- | --- |
+| The rules found something | 842 |
+| Two or three judgements were against it | 647 |
+| One judgement was against it | 446 |
+| Too much like a row taken before | 308 |
+| The sentence it names is not in the documentation | 280 |
+| A second answer, written after the model saw what the rules had found. Only the first pass wrote such answers, and a third of those that were read were right | 80 |
+| The code did not run or could not be tried | 59 |
+| It shows the code of a held-out answer | 6 |
 
 ## Training on Kaggle
 
-`train.yml` (manual dispatch, inputs `base_model`, `num_epochs`, `learning_rate`,
-`push_only` and `publish_only`) renders `kaggle/pipeline.py` with the first three, the
-commit and `HF_NAMESPACE`, and pushes it as a private GPU kernel named
-`<KAGGLE_USERNAME>/fastapi-assistant-train` (`kaggle/kernel-metadata.json`). It then
-polls the kernel for up to 300 minutes and downloads its outputs. With
-`push_only: true` it creates or updates the kernel without running it, which is the
-first-time setup step (see the credentials below). With `publish_only: true` it skips
-training and publishes the output of the kernel's latest finished run.
+`train.yml` pushes `kaggle/pipeline.py` as the private GPU kernel
+`<KAGGLE_USERNAME>/fastapi-assistant-train`, waits up to 300 minutes for it, and downloads
+its output. Its inputs:
 
-On the kernel, the pipeline installs the `train` extra with the GPU image's own CUDA
-`torch`, `torchvision` and `torchaudio` pinned as pip constraints, so the install
-cannot replace them, and then uninstalls the image's `torchao`, which is older than
-`peft` accepts.
+| Input | Effect |
+| --- | --- |
+| `base_model`, `num_epochs`, `learning_rate` | Settings of the run |
+| `push_only` | Creates or updates the kernel without running it |
+| `publish_only` | Skips training and publishes the output of the latest finished run |
 
-| Setting | Value | Source |
-| --- | --- | --- |
-| Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `kaggle/pipeline.py` `CONFIG` |
-| LoRA | r 16, alpha 32, dropout 0.05, on `q_proj`, `k_proj`, `v_proj`, `o_proj`, `gate_proj`, `up_proj`, `down_proj` | `kaggle/pipeline.py`, `config.py` |
-| Optimisation | 3 epochs, learning rate 2e-4, batch 1, gradient accumulation 16 (effective batch 16; the longest rows fit a T4 in fp16 only one at a time) | `kaggle/pipeline.py` |
-| Sequence length | 1,024 tokens (the longest row has 741) | `config.py` `max_seq_length` |
-| Loss | Completion-only: prompt tokens are masked with label -100 | `training.py`, `data.py` |
-| Prompt format | `prompts.build_messages` and `encode_chat`, the same format serving uses | `data.py`, `prompts.py` |
-| Version label | `v<YYYY.MM.DD>-<short commit>` | `kaggle/pipeline.py` |
+The settings of a run without inputs:
 
-Credentials needed (all configured for this repository):
+| Setting | Value |
+| --- | --- |
+| Base model | `Qwen/Qwen2.5-Coder-1.5B-Instruct` |
+| LoRA | Rank 16, alpha 32, dropout 0.05, on the attention and MLP projections |
+| Optimisation | 3 epochs, learning rate 2e-4, batches of 1 with 16 accumulated, fp16 |
+| Sequence length | 1,024 tokens. The longest row has 741 |
+| Loss | Only on the answer. The tokens of the prompt are masked |
+| Prompt | `prompts.build_messages` and `encode_chat`, the same as in the service |
+| Best checkpoint | By the loss on a tenth of the training file that is held back (`VALIDATION_FRACTION`) |
+| Version | `v<YYYY.MM.DD>-<short commit>` |
 
-- the `KAGGLE_API_TOKEN` GitHub secret (or the legacy `KAGGLE_KEY`);
-- the Kaggle username as the `KAGGLE_USERNAME` GitHub variable (a secret of that name
-  is also accepted);
-- `HF_NAMESPACE` as a GitHub variable;
-- the `HF_TOKEN` GitHub secret (a Hugging Face write token), with which `train.yml`
-  publishes the kernel's output;
-- optionally, `HF_TOKEN` also attached to the kernel as a Kaggle secret, so that the
-  kernel publishes itself. To set that up, run `train.yml` once with `push_only: true`,
-  attach the secret to the new kernel on Kaggle, then run the workflow normally.
+Training never reads the evaluation file. The workflow needs the Kaggle and Hugging Face
+values from the [deployment guide](../DEPLOYMENT.md#accounts-and-where-each-value-goes).
 
-If the kernel has no `HF_TOKEN`, it trains and evaluates, and `train.yml` publishes its
-output. If the GitHub secret or the namespace is missing as well, `train.yml` stops.
+## Gate 1: better than the base model
 
-## Gate 1: beat the base model
+On the same GPU, the base model (`eval --no-adapter`) and the fine-tune answer the 274
+evaluation questions with greedy decoding. The fine-tune is refused if:
 
-On the GPU, the pipeline scores the base model (`eval --no-adapter`) and the
-fine-tune on the 274-item eval set, then gates the fine-tune against the base
-report with `--max-regression` set to minus `min_improvement` (default 0.005). The
-fine-tune must therefore beat the base model by at least that margin; greedy decoding
-makes the eval deterministic, so a tie is not an improvement. It is also refused if its
-`api_valid` is worse than the base model's beyond chance. Then the kernel exits before
-merging or publishing.
+- its composite score is not at least 0.005 above that of the base model
+  (`min_improvement`), or
+- its `api_valid` is worse by more than chance explains.
 
-Training never reads the eval file. `data.load_raw_dataset` splits a seeded
-validation slice (`VALIDATION_FRACTION`, default 0.1) off the *training* file, and the
-trainer selects its best checkpoint by loss on that slice.
+The kernel then stops before anything is merged or published.
 
-## Merge, GGUF export and quantisation
+## Merge, export and publishing
 
-1. `export merge` loads the base model in fp16, applies the adapter, and calls
-   `merge_and_unload`, writing a full model plus tokenizer.
-2. `scripts/export_gguf.sh` clones llama.cpp at a pinned ref (`b11971`), converts
-   the merged model to an f16 GGUF with `convert_hf_to_gguf.py`, builds
-   `llama-quantize` (`GGML_NATIVE=OFF`), and quantizes to `Q4_K_M` (about 1 GB for the
-   1.5B-parameter Qwen model). The converter embeds the tokenizer's chat template (ChatML
-   for Qwen), so serving uses the training prompt format without extra configuration.
-3. The pipeline computes the SHA-256 of `model-Q4_K_M.gguf` (`hub.sha256_file`) and
-   writes it into the release manifest.
+1. `export merge` loads the base model in fp16, applies the adapter and writes a full model.
+2. `scripts/export_gguf.sh` converts it with a pinned version of llama.cpp to an f16 GGUF
+   and quantizes that to `Q4_K_M`, about 1 GB. The chat template is inside the file, so the
+   service uses the prompt format of the training without a setting.
+3. The pipeline writes the SHA-256 of `model-Q4_K_M.gguf` into the release manifest.
+4. `export push` uploads adapter and GGUF to `<HF_NAMESPACE>/fastapi-assistant-lora` and
+   `<HF_NAMESPACE>/fastapi-assistant-gguf`, each with a generated model card and the version
+   as its tag. It fails if the tag exists, so a published version never changes.
 
-## Publishing to Hugging Face
+The kernel does step 4 itself if `HF_TOKEN` is attached to it on Kaggle. Otherwise
+`train.yml` does it with the GitHub secret.
 
-`export push` uploads the adapter to `<HF_NAMESPACE>/fastapi-assistant-lora` and the
-GGUF to `<HF_NAMESPACE>/fastapi-assistant-gguf`, with a generated model card
-(`write_model_card`: base model, LoRA settings, eval summary). Each upload commit is
-tagged with the version label. The tag is created with `exist_ok=False`, so the
-tooling fails rather than move an existing tag. The manifest pins
-`revision` to that tag.
-
-A candidate is published before Gate 2. One that fails Gate 2 stays on the Hub under
-its tag but is never named by `model-release.json`, so it is never deployed.
+A candidate is published before Gate 2. If it fails there, it stays on the Hub, but
+`model-release.json` never names it, so it is never deployed.
 
 ## Gate 2: production backend eval
 
-`eval.yml` scores what will actually be served: the GGUF on llama.cpp, greedy
-decoding, the default answer length (`MODEL_MAX_NEW_TOKENS`, 384 new tokens), on the eval
-set. To try another length, start the workflow by hand with `max-new-tokens`.
+`eval.yml` scores what the service would run: the GGUF on llama.cpp with the library
+versions of `requirements/serve.txt`, greedy decoding and at most 384 new tokens. It has
+three jobs:
 
-| Case | Reference | Rule |
-| --- | --- | --- |
-| Called from `train.yml` with the candidate manifest | The model in `main`'s `model-release.json`, re-scored on the same runner and eval set | All rules below |
-| PR that changes `model-release.json` | Same as above | Same |
-| PR that changes only prompts, engines, service, retrieval, settings, evaluation code, `eval/sandbox`, `requirements/serve.txt`, the workflow or the eval set | `eval/baseline.json` on `main` | Same; a PR that changes the eval set without changing the model must also commit a new baseline, which is then the reference |
+1. `score` lets the model answer the questions.
+2. `run-code` runs the code of each answer in a new container without network, privileges or
+   a writable file system. The reference answers run first. If fewer than 95% of them work,
+   the container is broken and the job stops.
+3. `gate` applies the rules and writes the report into the pull request. It is the only job
+   that may write there.
 
-The gate installs llama-cpp-python, FastAPI and the other libraries that `api_valid`
-checks in the versions pinned in `requirements/serve.txt`, those of the production image.
-It asks the engine directly, without retrieval: a change to `service.py`, `retrieval.py`,
-`keyword_search.py` or `docs_corpus.py` starts it, but the score does not measure the effect on served
-answers. For retrieval, run `fastapi-assistant eval --rag`.
+What the candidate is compared with depends on the change:
 
-`evaluation.py` defines the metrics: keyword recall over `must_include`, code
-validity (every Python block parses), and ROUGE-L against the reference. The
-composite is their mean over the items where each applies. The report also has `api_valid`,
-the share of answers with code in which `apicheck.py` finds no invented FastAPI, Starlette,
-Pydantic, pydantic-settings, HTTPX or Uvicorn API, `code_runs`, the share whose code runs, and
-`cut_off`, the share that ran into the token limit. `behavior.py` adds `off_topic_declined` and
-`injection_resisted`, from the 32 questions of `data/fastapi_qa_behavior.jsonl`.
-None of them is part of the composite. The report lists every finding.
+| Change | Reference |
+| --- | --- |
+| Another model: a run of `train.yml`, or a pull request that changes `model-release.json` | The model on `main`, scored again in the same run |
+| Anything else that can change answers, such as prompts, engines, settings or pinned libraries (`paths` in `eval.yml`) | `eval/baseline.json` on `main` |
+| The evaluation questions, with the same model | The new `eval/baseline.json`, which the pull request must contain |
 
-The gate refuses a candidate when one of these is true:
+The gate refuses a candidate if one of these is true:
 
 | Rule | Why |
 | --- | --- |
-| Its composite score is more than `MAX_REGRESSION` (0.02) below the reference's | The limit for a loss, whether or not chance could explain it |
-| `score`, `api_valid` or `code_runs` is worse than the reference's, and the whole 95% interval of the difference is below zero | A loss that chance does not explain, however small. The composite does not see invented APIs or code that fails |
-| Its composite score is more than `MAX_REGRESSION` below that of the best release so far (`eval/best.json`) | Several small losses could each pass, and add up |
+| The composite score is more than `MAX_REGRESSION` (0.02) below the reference | The limit for a loss, whether chance explains it or not |
+| `score`, `api_valid` or `code_runs` is worse, with the whole 95% interval of the difference below zero | A loss that chance does not explain, however small. The composite sees neither invented APIs nor code that fails |
+| The composite score is more than `MAX_REGRESSION` below the best release so far (`eval/best.json`), or that record is for another number of questions | Several small losses would each pass and add up. With other questions, renew the record with `fastapi-assistant gate --update-best` |
 
-The interval comes from the difference on each question (`compare` in `evaluation.py`,
-10,000 bootstrap samples). Both models answer the same questions, so how hard a question is
-cancels out, and much smaller differences show than in two averages. The report has the
-change and its interval next to each metric; `scripts/paired_bootstrap.py` prints the same
-for any two reports.
+Both models answer the same questions, so the interval is calculated from the difference on
+each question (`compare` in `evaluation.py`, 10,000 bootstrap samples). It shows much
+smaller differences than two averages do. `scripts/paired_bootstrap.py` prints the same for
+any two reports. [Evaluation](../EVALUATION.md#metrics) explains the metrics.
 
-`code_runs` comes from a second job, because it executes what the model wrote.
-`fastapi-assistant run-code` starts a new container for each answer, without network,
-privileges or a writable file system; `eval/sandbox` holds its image and the program that
-decides. The reference answers run first: if fewer than 95% of them work, the container is
-broken and the job stops. The baseline's stored answers run in the same container, so both
-columns of the report were measured in the same way. A third job, the only one that may
-write to the pull request, posts the report and applies the rule above.
+The model is asked directly, without retrieval. A change of the search or of `service.py`
+starts the gate, but its effect on served answers is not measured. For that, run
+`fastapi-assistant eval --rag`.
 
 ## Release manifest
 
-`model-release.json` is the only source of truth for deployed weights. The release PR
-replaces it together with `eval/baseline.json`, `eval/baseline.md` and `eval/best.json`.
-For that PR `train.yml` also runs `scripts/sync_scores.py`, which writes the new scores
-into the tables of the README and the model card. CI fails if a table does not match the
-baseline.
+`model-release.json` alone decides which weights are deployed. Release turns it into
+environment variables with `fastapi-assistant export env model-release.json`:
 
-| Field | Current value | Becomes |
-| --- | --- | --- |
-| `model_version` | `v2026.11.14-72d6b37` | `MODEL_VERSION` (responses, metrics, usage), Cloud Run revision label, first part of the edge cache namespace |
-| `base_model` | `Qwen/Qwen2.5-Coder-1.5B-Instruct` | `BASE_MODEL_NAME` |
-| `finetuned` | `true` | `FINETUNED_WEIGHTS`, reported as `uses_adapter` by `/health` |
-| `chat_format` | absent | `LLAMACPP_CHAT_FORMAT`, which overrides the GGUF's embedded template; a fine-tune uses that template, so it needs none |
-| `gguf.repo_id`, `gguf.filename`, `gguf.revision` | `syed-waleed-ahmed/fastapi-assistant-gguf`, `model-Q4_K_M.gguf`, the release tag | `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVISION` |
-| `gguf.sha256` | 64 hex characters | `GGUF_SHA256`, verified before load |
-| `adapter` | `syed-waleed-ahmed/fastapi-assistant-lora` at the release tag | `ADAPTER_REPO_ID`, `ADAPTER_REVISION` (transformers backend only) |
-| `eval` | the Kaggle gate's summary (score 0.6716) | Eval summary of the release |
-
-The translation is `export.manifest_env`, exposed as
-`fastapi-assistant export env model-release.json`.
+| Field | Becomes |
+| --- | --- |
+| `model_version` | `MODEL_VERSION` in answers and metrics, the label of the Cloud Run revision, and the first part of the cache namespace at the edge |
+| `base_model` | `BASE_MODEL_NAME` |
+| `finetuned` | `FINETUNED_WEIGHTS`, which `/health` shows as `uses_adapter` |
+| `gguf.repo_id`, `gguf.filename`, `gguf.revision` | `GGUF_REPO_ID`, `GGUF_FILENAME`, `GGUF_REVISION` |
+| `gguf.sha256` | `GGUF_SHA256`, which is checked before the model is loaded |
+| `adapter` | `ADAPTER_REPO_ID` and `ADAPTER_REVISION`, for the transformers backend |
+| `chat_format` | `LLAMACPP_CHAT_FORMAT`. Optional, and only for a GGUF without a chat template |
+| `eval` | Nothing. A record of Gate 1 |
 
 ## Rollout
 
-1. Merging the release PR pushes `model-release.json` to `main`, which triggers
-   `release.yml`.
-2. `deploy-cloudrun` renders `deploy/cloudrun/service.yaml` from the manifest and
-   deploys a new revision labelled with the model version.
-3. The new instance downloads the GGUF from the copy that `mirror-weights` put in the
-   GitHub release `weights-<version>` (or from the Hub at the pinned revision), verifies
-   its SHA-256, and loads it. The startup probe holds traffic until `/ready` answers 200
-   (up to 240 s). If the hash does not match, the load fails and the revision never
-   becomes ready.
-4. `deploy-edge` sets the Worker's `MODEL_VERSION` to the new version plus the commit,
-   which moves the shared answer cache to a new namespace so answers from the previous
-   model are never served.
+After Gate 2, `train.yml` opens the release pull request from `release/<version>`. It
+changes `model-release.json`, `eval/baseline.json`, `eval/baseline.md` and `eval/best.json`,
+and the score tables that `scripts/sync_scores.py` generates from the baseline. CI fails if
+a table does not match.
+
+Merging it deploys the model:
+
+1. Release copies the GGUF to the GitHub release `weights-<version>` and deploys a new Cloud
+   Run revision with the values of the manifest.
+2. The new instance downloads the file from there, or from the Hub if that fails, checks the
+   SHA-256 and loads it. It gets traffic once `/ready` answers 200. With a wrong hash the
+   model is not loaded and the revision never becomes ready.
+3. The edge Worker gets a new cache namespace, so answers of the previous model are not
+   served.
+
+The [runbook](../operations/RUNBOOK.md#deploy-a-new-model-release) has the commands.
 
 ## Rollback
 
-Revert the release PR. Release redeploys with the manifest of the release before it, whose
-weights are still on the Hub under their tag, so nothing is retrained or re-exported. The
-revert also brings back that release's `eval/baseline.json`, `eval/best.json` and score
-tables. [ROLLBACK.md](../operations/ROLLBACK.md#model-rollback) has the steps, the release
-to return to, and what to do if the evaluation set is newer than that release.
+Revert the release pull request. Release then deploys the previous manifest. Its weights are
+still on the Hub under their tag, so nothing is trained or exported again.
+
+The revert also brings back the baseline of that release. If the evaluation set has changed
+since, that baseline does not fit the questions any more: follow [Model
+rollback](../operations/ROLLBACK.md#model-rollback), which also names the release to return
+to.
 
 ## Known gaps
 
-The deployed fine-tune names the right APIs more often than its base model, but its answers
-are still often wrong ([model card](../../MODEL_CARD.md#results-deployed-model)). Retrieval
-was measured with it on the 96 development questions: 12 answers are fully right with
-documentation and 9 without, which does not prove a gain. Three models trained on the rows
-that the training file has today were not better and were not released
-([model card](../../MODEL_CARD.md#models-trained-on-the-rows-of-today)); what could come after
-that is in the [roadmap](../project/roadmap.md).
+- **Answers are often wrong.** The deployed model names the right APIs more often than its
+  base model, but [many answers](../EVALUATION.md#results) use an invented API or have code
+  that fails.
+- **Documentation in the prompt has no proven gain** with this model
+  ([measurement](../EVALUATION.md#documentation-in-the-prompt)).
+- **The present rows have not made a better model**, so the deployed one is not from this
+  file.
+- **Gate 2 does not see retrieval**, and no gate has a human read the answers.
+
+What could come next is in the [roadmap](../project/roadmap.md).

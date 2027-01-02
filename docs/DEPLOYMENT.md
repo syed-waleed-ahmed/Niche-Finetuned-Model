@@ -1,246 +1,323 @@
-# Deployment and operations
+---
+description: "Step by step to a deployment of your own on Cloud Run and Cloudflare: accounts, secrets, database, first release, edge, checks, and the optional parts."
+---
 
-How to take the repository from `git clone` to a running, monitored, multi-origin
-deployment using only free tiers, and how to operate it. Every platform step is
-optional and independent: the release pipeline skips any platform whose variables
-are not set, so you can adopt them one at a time.
+# Deployment guide
 
-## Free-tier budget
+This guide takes you from a fork of the repository to a running copy of the service. Follow
+it from top to bottom. The result has an origin with the model on Google Cloud Run and an
+edge Worker with the web UI on Cloudflare in front of it.
 
-Allowances as published in November 2026; check each provider before relying on them.
+You need no training for it: `model-release.json` names a public model. How the parts work
+together is in [Deployment architecture](architecture/DEPLOYMENT_ARCHITECTURE.md). To run
+the service on your own computer, follow the [README](../README.md) instead.
 
-| Need | Service | Free allowance | What this project uses |
-| --- | --- | --- | --- |
-| Training GPU | Kaggle | about 30 GPU hours/week (not officially published) | about 1 hour per training run |
-| Weights registry | Hugging Face Hub | free public repos | adapter (about 74 MB) + GGUF (about 1 GB) per release |
-| Primary origin | Google Cloud Run | 180k vCPU-s, 360k GiB-s, 2M requests per month (request-based billing) | CPU time per uncached answer (no monthly answer count is claimed without a load test; see audit/PERFORMANCE_BASELINE.md) |
-| Image storage | Artifact Registry | 0.5 GB | one amd64 image (cleanup policy keeps two) |
-| Backup model | Cloudflare Workers AI | 10,000 neurons a day, about 150 answers | only while no origin can be reached |
-| Backup origin | Oracle Cloud Always Free | Ampere A1: 2 OCPU / 12 GB total | one VM |
-| Edge | Cloudflare Workers | 100k requests/day, 10 ms CPU per request | 1 to 2 ms CPU for a cached answer or one that is only passed on; storing a streamed answer adds one read of it at its end |
-| Cache and rate limits | Upstash Redis | about 500k commands/month | 0 to 9 commands per request |
-| Database | Neon Postgres | 0.5-1 GB storage, compute scales to zero | keys, usage, feedback, optional pgvector index |
-| Metrics and logs | Grafana Cloud | 10k active series, 50 GB logs, 14-day retention | about 150 series |
-| Errors | Sentry | developer plan | optional |
-| CI/CD | GitHub Actions + GHCR | free for public repositories | build, eval, deploy, uptime |
+**Cost.** At low traffic everything fits into free plans. Google still asks for a billing
+account, and nothing there stops you at the free amount except the limits described in [Cost
+management](operations/COST_MANAGEMENT.md#the-hard-limits). Read them before you open the
+service to others.
 
-### Capacity
+## Before you start
 
-**Measured** (see [audit/PERFORMANCE_BASELINE.md](audit/PERFORMANCE_BASELINE.md)):
+Install these tools: `git`, `gh`, `gcloud`, Node 22, Python 3.11 or newer, and bash (Git
+Bash on Windows).
 
-- one 2-vCPU Cloud Run instance generates 8 to 15 tokens/s with the deployed Qwen model,
-  one generation at a time;
-- an uncached answer of about 100 tokens takes about 8 s, and the longest one, of 384 tokens,
-  26 to 50 s;
-- a burst that forces a cold scale-out can see some requests refused with 429 and a
-  retry hint while the next instance loads the model.
+1. Fork the repository, clone your fork, and enable the workflows on its **Actions** page.
+   Keep the fork public: GitHub's runners are free then, and Cloud Run downloads the weights
+   from one of its releases without a login.
+2. Sign in, and make your fork the repository that `gh` works on:
 
-**Not claimed:** no daily or concurrent-user figure until a controlled load test is run.
+    ```bash
+    gh auth login
+    gh repo set-default <owner>/<name>
+    ```
 
-**Scaling:** the cache, extra origins and back-pressure keep behaviour predictable, and
-scaling up is a configuration change ([Scaling beyond free
-tiers](#scaling-beyond-free-tiers)).
+3. Install the project and the tools of the Worker:
+
+    ```bash
+    python -m venv .venv
+    source .venv/bin/activate            # Windows: source .venv/Scripts/activate
+    pip install -e ".[postgres]"
+    (cd deploy/cloudflare-worker && npm ci)
+    ```
 
 ## Accounts and where each value goes
 
-| Value | Where it comes from | Where it goes |
+You need accounts at GitHub, Google Cloud and Cloudflare. The others are optional.
+"Variable" and "secret" mean the repository variables and secrets of GitHub Actions. Secrets
+go only there. Release copies them to Google Secret Manager and to the Worker ([secrets
+flow](architecture/DEPLOYMENT_ARCHITECTURE.md#secrets-flow)).
+
+| Value | From | Goes to |
 | --- | --- | --- |
-| `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | printed by `deploy/gcp/bootstrap.sh` | GitHub variables |
-| `CLOUD_RUN_MAX_INSTANCES` | your choice (default 2; the hard cost cap) | GitHub variable |
-| `PUBLIC_DEMO` | `true` to let visitors use the service without a key (default `false`) | GitHub variable |
-| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard | GitHub variable |
-| `CLOUDFLARE_API_TOKEN` | Cloudflare: API token with "Edit Cloudflare Workers" | GitHub secret |
-| `EDGE_ORIGINS` | Cloud Run URL, then backup URLs, comma-separated | GitHub variable |
-| `EDGE_URL` | the deployed Worker URL | GitHub variable |
-| `ORIGIN_SHARED_SECRET` | generated by `scripts/setup_secrets.sh` | Worker secret + GitHub secret (Release copies it to Secret Manager); VM `.env`, Space secret |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Upstash console, REST API section | GitHub secrets |
-| `DATABASE_URL` | Neon connection string (`sslmode=require`) | Secret Manager `database-url`, VM `.env` |
-| `METRICS_TOKEN` | generated by `scripts/setup_secrets.sh` (saved to `~/.config/fastapi-assistant/metrics_token`) | GitHub secret, Grafana scrape job, VM `.env` |
-| `SENTRY_DSN` | Sentry project settings | Secret Manager `sentry-dsn`, Worker secret, VM `.env` |
-| `SMOKE_API_KEY` | issued by `scripts/setup_secrets.sh` | GitHub secret |
-| `HF_NAMESPACE` | your Hugging Face user or org | GitHub variable |
-| `HF_TOKEN` | Hugging Face token with write access | GitHub secret (the Train workflow publishes with it); optionally also a Kaggle secret attached to the `fastapi-assistant-train` kernel, so the kernel publishes itself (run the Train workflow once with `push_only: true` to create the kernel) |
-| `KAGGLE_API_TOKEN` (or the legacy `KAGGLE_KEY`) | Kaggle account settings, API | GitHub secret |
-| `KAGGLE_USERNAME` | your Kaggle username | GitHub variable (a secret of the same name is also accepted) |
+| `GCP_PROJECT_ID`, `GCP_REGION`, `GCP_WIF_PROVIDER`, `GCP_DEPLOY_SA` | Printed by `deploy/gcp/bootstrap.sh` | Variables |
+| `CLOUD_RUN_MAX_INSTANCES` | Your choice, default 2 | Variable |
+| `ORIGIN_SHARED_SECRET`, `API_KEY`, `METRICS_TOKEN` | Generated by `scripts/setup_secrets.sh` | Secrets, set by the script |
+| `SMOKE_API_KEY` | The same script: your API key, or a database key | Secret, set by the script |
+| `CLOUDFLARE_ACCOUNT_ID` | Cloudflare dashboard | Variable |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare, an API token from the template "Edit Cloudflare Workers" | Secret |
+| `EDGE_ORIGINS` | The URL of the Cloud Run service `fastapi-assistant`, then those of backup origins, with commas between them | Variable |
+| `EDGE_URL` | The URL of the deployed Worker | Variable |
+| `PUBLIC_DEMO` | `true` to let callers without a key in, default `false` | Variable |
+| `DATABASE_URL` (optional) | Neon, connection string with `sslmode=require` | Secret, set by the script |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` (optional) | Upstash console, REST section of the database | Secrets, set by the script |
+| `SENTRY_DSN` (optional) | Sentry, settings of the project | Secret |
+| `HF_NAMESPACE` (training) | Your user or organisation on Hugging Face | Variable |
+| `HF_TOKEN` (training) | Hugging Face, a token with write access | Secret |
+| `KAGGLE_USERNAME` (training) | Kaggle | Variable. A secret of this name works too |
+| `KAGGLE_API_TOKEN` (training) | Kaggle, settings of the account. The older `KAGGLE_KEY` works too | Secret |
 
-### Secrets in one command
+A backup origin has the same secrets in its own configuration ([Backup
+origin](#backup-origin)).
 
-Secret values never go into scripts, workflow logs, or chat. After `gh auth login`
-and `wrangler login` (in `deploy/cloudflare-worker`), run from the repository root:
+## Google Cloud
+
+1. Create a project and link a billing account to it. The ids of your billing accounts:
+
+    ```bash
+    gcloud auth login
+    gcloud billing accounts list
+    ```
+
+2. Run the setup script. It can be repeated safely:
+
+    ```bash
+    PROJECT_ID=<project> BILLING_ACCOUNT=<account> GITHUB_REPO=<owner>/<name> \
+      REGION=us-central1 bash deploy/gcp/bootstrap.sh
+    ```
+
+    It enables the APIs, and creates the image store, two service accounts, the login for
+    GitHub Actions, empty secrets, and a budget of 5 US dollars that sends an email at 50%
+    and 100% (`BUDGET_USD` changes the amount). Only the `main` branch of your fork can log
+    in.
+
+3. Store the four values that it prints:
+
+    ```bash
+    gh variable set GCP_PROJECT_ID --body <value>
+    gh variable set GCP_REGION --body <value>
+    gh variable set GCP_WIF_PROVIDER --body <value>
+    gh variable set GCP_DEPLOY_SA --body <value>
+    gh variable set CLOUD_RUN_MAX_INSTANCES --body 1    # the hard limit of the cost
+    ```
+
+## Database
+
+Optional. Without a database the service knows one key, `API_KEY`, and stores neither usage
+nor ratings. With one, every user can have a key of their own.
+
+Create a project at Neon and copy its connection string. The script of the next step asks
+for it, creates the tables and issues a key for the tests. Later you issue keys with
+`fastapi-assistant keys create <name>`
+([runbook](operations/RUNBOOK.md#issue-and-revoke-database-keys)).
+
+## Secrets
+
+1. For the shared rate limits, the answer cache and the monthly limit, create a Redis
+   database at Upstash and keep its REST URL and token ready. This is optional too.
+2. Sign in to Cloudflare, then run the script from the root of the repository:
+
+    ```bash
+    (cd deploy/cloudflare-worker && node ./node_modules/wrangler/bin/wrangler.js login)
+    REPO=<owner>/<name> bash scripts/setup_secrets.sh
+    ```
+
+Always set `REPO`. Without it the script writes to the original repository, where you have
+no access.
+
+The script generates the origin secret, the metrics token and your API key, and asks for the
+values of Upstash and Neon without showing them. Press Enter to skip one. It prints the API
+key once: store it. The metrics token is also in
+`~/.config/fastapi-assistant/metrics_token`.
+
+Every full run generates new secrets, which locks a running deployment until the next
+release. To add Upstash or Neon later, use the mode that changes nothing else, then run
+Release:
 
 ```bash
-bash scripts/setup_secrets.sh
+REPO=<owner>/<name> bash scripts/setup_secrets.sh --storage-only
 ```
 
-It generates the origin secret, the metrics token, and your API key (printed once),
-then optionally asks (hidden input) for the Upstash REST URL/token and the Neon
-`DATABASE_URL`. Press Enter to skip either: the service then runs with your static
-key and no edge cache. Values go to the Worker and GitHub's encrypted secrets; with a
-database it also applies migrations and issues a smoke-test key. On every deploy,
-Release copies the GitHub secrets into Google Secret Manager for Cloud Run, adding a
-version only when a value changed.
+## First release
 
-A full run generates new secrets every time, so do not re-run it on a working
-deployment just to add Upstash or Neon: it would rotate the origin secret and your
-API key. Use the storage-only mode instead, then run Release:
+Start the Release workflow and watch it:
 
 ```bash
-bash scripts/setup_secrets.sh --storage-only
+gh workflow run release.yml --ref main
+gh run watch
 ```
 
-It asks only for the Upstash and Neon values, sets them as GitHub secrets (Release
-uploads the Upstash pair to the Worker and `DATABASE_URL` to Secret Manager), and
-rotates nothing. It needs `gh auth login` only.
+It builds the image, scans it, copies the weights into a release of your fork, and deploys
+the model service and the tools service to Cloud Run. The Cloudflare jobs are skipped until
+`CLOUDFLARE_ACCOUNT_ID` is set. The job "Deploy Cloud Run" ends when both services are
+ready.
 
-## Database (Neon)
+The model service refuses direct callers with a 403. Only `/health` and `/ready` are open,
+and `/metrics` with its token.
 
-1. Create a Neon project and copy the pooled connection string.
-2. Apply migrations and issue your first key:
-
-   ```bash
-   export DATABASE_URL='postgresql://...neon.tech/neondb?sslmode=require'
-   fastapi-assistant db migrate
-   fastapi-assistant keys create my-laptop      # printed once; store it
-   ```
-3. Optional, for shared retrieval across replicas:
-   `RAG_BACKEND=pgvector fastapi-assistant rag build --target pgvector`.
-   The default is a local index baked into the image, which needs no database.
-
-## Primary origin (Cloud Run)
-
-1. Create a project with billing enabled (the free tier still requires a billing
-   account), then run:
-
-   ```bash
-   PROJECT_ID=... BILLING_ACCOUNT=... GITHUB_REPO=owner/Niche-Finetuned-Model \
-     bash deploy/gcp/bootstrap.sh
-   ```
-2. Add the printed values as GitHub variables, then push to `main` or run the
-   Release workflow. It builds the image, copies the amd64 variant into Artifact
-   Registry, renders `deploy/cloudrun/service.yaml` from `model-release.json`, and
-   deploys. The job ends by polling `/ready` on the new revision.
-3. Direct requests to the Cloud Run URL get 403: only the Worker (which sends the
-   origin secret) can use it. `/health` and `/ready` stay open for probes.
+Every later push to `main` runs this workflow again and deploys, unless it changes only
+documentation, `eval/` or `tests/load/`.
 
 ## Edge (Cloudflare Worker and Upstash)
 
-1. Create an Upstash Redis database; copy the REST URL and token.
-2. Set the Cloudflare and Upstash values from [Accounts and where each value
-   goes](#accounts-and-where-each-value-goes), with `EDGE_ORIGINS` set to the Cloud Run
-   URL. Run Release; the Worker deploys as `fastapi-assistant-edge`.
-3. Set `EDGE_URL` to the Worker URL and `SMOKE_API_KEY` to a key from the
-   [database](#database-neon). From now on every release ends with a k6 smoke test
-   through the edge, and `uptime.yml` asks it for a short answer every 4 hours. The Worker
-   itself checks the services every 5 minutes
-   ([RUNBOOK.md](operations/RUNBOOK.md#the-uptime-check)).
+1. Point the edge at the origin, and let Release deploy to your Cloudflare account. If you
+   chose another region, name it here:
 
-Check it:
+    ```bash
+    gh variable set EDGE_ORIGINS --body "$(gcloud run services describe fastapi-assistant \
+      --region us-central1 --format='value(status.url)')"
+    gh variable set CLOUDFLARE_ACCOUNT_ID --body <account id>
+    gh secret set CLOUDFLARE_API_TOKEN        # paste the token at the prompt
+    ```
+
+2. Run Release again. The job "Deploy Cloudflare Worker" deploys `fastapi-assistant-edge`
+   with the web UI and prints its URL.
+3. Store that URL:
+
+    ```bash
+    gh variable set EDGE_URL --body https://fastapi-assistant-edge.<subdomain>.workers.dev
+    ```
+
+With `EDGE_URL`, every release ends with a short load test through the edge, and the
+workflow "Uptime" asks for an answer every 4 hours. The Worker itself checks the services
+every 5 minutes.
+
+Without Upstash each isolate of the Worker counts requests for itself, so the rate limits
+are weaker. There is then no answer cache, and **the monthly limit of the computing time
+does not work**.
+
+### Access without a key
+
+By default every caller needs a key, and the web UI asks for one. To let everybody in:
 
 ```bash
-curl -s "$EDGE_URL/generate" -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
-  -d '{"question":"How do I declare a path parameter?"}' -D - -o /dev/null | grep -i -E 'x-cache|x-served-by|x-ratelimit'
+gh variable set PUBLIC_DEMO --body true
+gh workflow run release.yml --ref main
 ```
 
-The second identical call returns `X-Cache: HIT` in milliseconds.
+Callers without a key are then limited per IP address, and a wrong key is still refused.
+Their requests cost as much as any other, so add Upstash first and keep
+`CLOUD_RUN_MAX_INSTANCES` at 1. To close the service again, set the variable to `false` and
+run Release.
 
-The same deploy publishes the web UI: Release builds `web/` and Wrangler uploads
-`web/dist` as static assets, so `$EDGE_URL/` opens the web UI while every API
-path still reaches the Worker.
+## Check that it works
 
-By default visitors need a key: create one with `fastapi-assistant keys create demo`
-and share it. To open the service to anyone, set the repository variable
-`PUBLIC_DEMO=true` and run Release. Release then deploys the Worker with
-`REQUIRE_API_KEY=false` and the origin with `PUBLIC_DEMO=true`:
+```bash
+export EDGE_URL=https://fastapi-assistant-edge.<subdomain>.workers.dev
+export KEY=<your API key>
 
-- requests without a key are served, limited per IP by `RATE_LIMIT_PER_MINUTE_ANON`
-  (10 a minute per isolate, or across isolates with Upstash);
-- the owner key and per-user keys still work, and a wrong key is still rejected;
-- `GET /health` reports `"access": "public"`, and the web UI tells visitors no key is
-  needed.
+curl -sS "$EDGE_URL/health"
+curl -sS "$EDGE_URL/generate" -H "X-API-Key: $KEY" -H "Content-Type: application/json" \
+  -d '{"question": "How do I declare a path parameter?"}' -D - -o /dev/null \
+  | grep -i -E "^HTTP|x-cache|x-served-by"
+```
 
-Keyless traffic is billed like any other. Keep `CLOUD_RUN_MAX_INSTANCES` low (the live
-demo runs with 1) so the worst case stays bounded, and keep the budget alert that
-`bootstrap.sh` creates ([Primary origin (Cloud Run)](#primary-origin-cloud-run)). To
-close the demo, set `PUBLIC_DEMO=false` and run Release again.
+- `/health` shows the `model_version` of `model-release.json`. After a pause the first call
+  takes longer, because an instance has to start and download the model.
+- The second command shows the status 200 and `X-Served-By: origin-0`. Run it twice: with
+  Upstash the second answer has `X-Cache: HIT`.
+- `$EDGE_URL` in a browser opens the web UI. Put your API key into its settings.
+- `gh workflow run uptime.yml` passes.
 
-## Backup origin (Oracle VM)
+The [runbook](operations/RUNBOOK.md#checking-the-edge-and-the-origin) has the complete list
+of checks.
 
-1. Create an Ampere A1 instance (Ubuntu 24.04, 2 OCPU / 12 GB) with
-   `deploy/vm/cloud-init.yaml` as user data. No inbound ports are needed.
-2. In Cloudflare Zero Trust, create a tunnel and route a hostname (for example
-   `origin-vm.example.com`) to `http://app:8080`.
-3. On the VM: `cp /opt/fastapi-assistant/.env.example /opt/fastapi-assistant/.env`,
-   fill it in, then `sudo systemctl start fastapi-assistant`.
-4. Append `https://origin-vm.example.com` to `EDGE_ORIGINS` and re-run Release.
+| Problem in the first setup | Cause or remedy |
+| --- | --- |
+| Release: `GitHub secret for ... is missing` | The script of [Secrets](#secrets) has not run, or ran without `REPO` |
+| Release: `No access to the secret ...` | Run `PROJECT_ID=<project> bash deploy/gcp/secret_access.sh`, wait a few minutes, and run Release again |
+| Release: the login to Google fails | It runs on another branch than `main`, or `GITHUB_REPO` was not your fork |
+| The edge answers 502 "No origin configured" | `EDGE_ORIGINS` was empty when Release deployed the Worker. Set it and run Release |
+| The edge answers 403 | The Worker and Cloud Run have different origin secrets. Run Release |
 
-Oracle may reclaim Always Free instances that stay nearly idle for a week, and A1
-capacity is often unavailable in popular regions; treat this origin as best effort.
-An optional third origin is a Hugging Face Docker Space (`deploy/hf-space/`), which needs a
-paid Hugging Face plan.
+Other errors are in [Incident response](operations/INCIDENT_RESPONSE.md#a-release-fails).
 
 ## Observability
 
-- Grafana Cloud: for Cloud Run, add a "Metrics Endpoint" scrape job for
-  `https://<cloud-run-url>/metrics` with bearer token `METRICS_TOKEN`. The VM ships
-  its own metrics and logs through Alloy. Import `deploy/grafana/dashboard.json`
-  and load `deploy/grafana/alerts.yaml`, either as data-source-managed rules
-  (`mimirtool rules load deploy/grafana/alerts.yaml`) or, as the live stack does, as
-  Grafana-managed rules (each expression as query A, plus a threshold that fires
-  whenever A returns a series), so they use Grafana's contact points. A healthy rule
-  returns no series, so set each rule's "No data" handling to Normal and its "Error"
-  handling to Keep Last State; the defaults send a `DatasourceNoData` email for every
-  quiet rule. Add an email contact point as the default notification policy. The live
-  stack batches mail to at most about one email a day: the default policy groups every
-  alert together (no group-by labels), with a group interval and a repeat interval of
-  24h.
-- Cloud Run's own request, latency, and instance metrics are free in Cloud
-  Monitoring and can be added to Grafana as a Google Cloud Monitoring data source.
-- Sentry receives what the service logs as an error, and the result of the edge's uptime check,
-  once `SENTRY_DSN` is set.
+**Sentry** gets the errors of the services and the result of the uptime check of the Worker.
+Set the secret and run Release:
 
-## Releasing a new model
+```bash
+gh secret set SENTRY_DSN
+```
 
-1. Renew the data, if the documentation or the rules for rows have changed: run the "Write
-   training rows" workflow. An open model writes rows from the FastAPI documentation on two
-   free Kaggle kernels, which takes about two and a half hours, and CI chooses among them
-   ([model pipeline](architecture/MODEL_PIPELINE.md#training-rows)). Put its `train` artifact
-   in the place of `data/fastapi_qa_train.jsonl` in a pull request, where
-   `fastapi-assistant data validate` runs.
-2. Run the "Train on Kaggle" workflow. It trains on a free GPU, requires the
-   fine-tune to beat the base model, exports and publishes the GGUF, re-scores it
-   with the production backend, and opens a PR that updates `model-release.json`,
-   `eval/baseline.json`, `eval/best.json` and the score tables. Opening that PR needs the repository setting
-   Settings > Actions > General > "Allow GitHub Actions to create and approve pull
-   requests"; without it the workflow still pushes the `release/<version>` branch and
-   prints a link to open the PR by hand. The kernel publishes to the Hub itself when
-   `HF_TOKEN` is attached to it on Kaggle; otherwise the workflow publishes with the
-   `HF_TOKEN` GitHub secret. If a run trained the model but failed afterwards, run the
-   workflow with `publish_only: true` to reuse that run's output instead of training
-   again.
-3. Review the eval table in the PR and merge. Release redeploys Cloud Run and the
-   Worker; the edge job also moves the Worker's cache namespace (`MODEL_VERSION`).
-   The edge job runs only when `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` are
-   set (both are set for this repository); without them, redeploy the Worker by hand
-   with `--var ORIGINS:<origins> --var MODEL_VERSION:<new version>-<commit>`.
+**Grafana Cloud** shows the metrics and sends alerts:
 
-## Runbook
+1. Add a scrape job of the type "Metrics Endpoint" for `<URL of the model service>/metrics`,
+   with the metrics token as its bearer token. Leave the tools service out, because every
+   scrape would start it.
+2. Import `deploy/grafana/dashboard.json`.
+3. Load the alert rules with `mimirtool rules load deploy/grafana/alerts.yaml`, or create
+   them as Grafana-managed rules, which can use Grafana's contact points: each expression
+   becomes query A, with a threshold that fires whenever A returns a series.
+4. For Grafana-managed rules, set "No data" to Normal and "Error" to Keep Last State. A
+   healthy rule returns no series, and with the defaults each one would send an email about
+   that.
+5. Add an email address as contact point of the default notification policy.
 
-| Situation | Action |
-| --- | --- |
-| Bad model in production | Revert the release PR (restores the previous `model-release.json`); Release redeploys. Weights are immutable tags, so rollback never re-trains. |
-| Leaked API key | `fastapi-assistant keys revoke fa_AbC123`. Origins stop accepting it within `KEY_CACHE_TTL_S` (60 s), or, if Postgres is unreachable at that moment, `KEY_CACHE_STALE_S` (300 s) later; cached edge answers stop within `KEY_VERIFIED_TTL_SECONDS` (300 s). |
-| Sustained 429s (`AssistantSaturated`) | Raise `CLOUD_RUN_MAX_INSTANCES` (costs money beyond the free tier), add an origin, or lower `RATE_LIMIT_PER_MINUTE`. |
-| Model never becomes ready | Check the logs for the download or load error (`load_state: failed`); verify the revision in `model-release.json` exists on the Hub. |
-| Deploy fails with `failed the configured startup probe checks` | Look for `The GGUF mirror failed` and `Rate limited. Waiting N s` in the revision's logs. The Hub limits downloads per IP address, and Cloud Run's are shared. Check that Release's "Mirror the weights" job published the `weights-<model version>` release, then re-run Release. |
-| Rotate the origin secret | Run `bash scripts/setup_secrets.sh` (updates the GitHub secret and the Worker secret together), update the VM `.env` if one exists, then re-run Release, which copies the GitHub value into Secret Manager. Do not edit Secret Manager directly: the next Release overwrites it. Brief 403s are possible while origin and edge disagree. |
-| Release stops with `No access to the secret` | Run `PROJECT_ID=... bash deploy/gcp/secret_access.sh`, which grants the deployer and the service their access to each secret, wait a few minutes and re-run Release. |
-| Unexpected bill | `maxScale` is the hard cap; the budget alert only notifies. Set `CLOUD_RUN_MAX_INSTANCES=1` and re-run Release. |
-| Postgres outage | Static `API_KEY` traffic keeps working; per-user keys fail closed. Usage writes are dropped and logged. |
+## Backup origin
 
-## Scaling beyond free tiers
+Optional. The edge asks the origins of `EDGE_ORIGINS` in their order, so a second one
+answers when Cloud Run does not. The Worker also has a [backup
+model](architecture/REQUEST_LIFECYCLE.md#backup-model) for a public deployment, which needs
+no setup.
 
-In order: raise `maxScale` (no code change); add origins behind the Worker; move
-inference to a GPU server running vLLM or TGI with the merged model and set
-`ENGINE_BACKEND=remote` and `REMOTE_BASE_URL` (the service keeps auth, admission,
-metrics, and the API); and fine-tune a larger base model by setting `base_model`
-when running the Kaggle workflow. The eval gate decides whether a larger model ships.
+The files for a backup origin name the image and the files of the original repository.
+Replace them with those of your fork: `IMAGE` in `deploy/vm/.env.example`, the addresses in
+`deploy/vm/cloud-init.yaml`, and `FROM` in `deploy/hf-space/Dockerfile`. Your image on GHCR
+must be public, because both pull it without a login.
+
+**A VM**, for example an Ampere VM of Oracle Cloud (Always Free):
+
+1. Create it with Ubuntu 24.04 and `deploy/vm/cloud-init.yaml` as user data. It needs no
+   open ports.
+2. In Cloudflare Zero Trust create a tunnel, and route a host name to `http://app:8080`.
+3. On the VM, copy `/opt/fastapi-assistant/.env.example` to `/opt/fastapi-assistant/.env`
+   and fill it in: the token of the tunnel, the secrets with the same values as elsewhere,
+   the output of `fastapi-assistant export env model-release.json` for the model, and the
+   values of Grafana Cloud, to which the VM sends its metrics and logs. Add
+   `PUBLIC_DEMO=true` if your service is public, and the time limits of Cloud Run, so that
+   the origin answers before the edge gives up:
+
+    ```dotenv
+    QUEUE_TIMEOUT_S=60
+    GENERATION_TIMEOUT_S=60
+    ```
+
+4. Start it with `sudo systemctl start fastapi-assistant`.
+5. Append `https://<host name>` to `EDGE_ORIGINS` and run Release.
+
+Oracle may take back a free VM that is almost idle for a week. After a release of a new
+model, update the model values in `.env`.
+
+**A Hugging Face Space** needs a paid plan of Hugging Face. Its steps are in
+`deploy/hf-space/README.md`.
+
+## Train your own model
+
+Optional. Add the values marked "training" in the
+[table](#accounts-and-where-each-value-goes), then:
+
+1. Allow the workflow to open pull requests: **Settings > Actions > General > Allow GitHub
+   Actions to create and approve pull requests**. Create the label `model-release`, which
+   the workflow puts on them.
+2. Run the workflow "Train on Kaggle". It trains, publishes the model in your namespace,
+   compares it with the deployed one, and opens a pull request.
+3. Read the evaluation in the pull request and merge it. Release deploys the model.
+
+If a run trained the model but failed after that, start it again with `publish_only: true`.
+The model cards that the pipeline writes link to the addresses in
+`src/fastapi_assistant/export.py` (`PROJECT_URL`, `DEMO_URL`, `DOCS_URL`): change them in a
+fork. Everything about data, training and the two gates is in [Model
+pipeline](architecture/MODEL_PIPELINE.md).
+
+## What comes next
+
+- Daily work, such as checks, logs, keys and rotation: [Runbook](operations/RUNBOOK.md).
+- Something is broken: [Incident response](operations/INCIDENT_RESPONSE.md) and
+  [Rollback](operations/ROLLBACK.md).
+- Limits of the free plans, and what costs money: [Cost
+  management](operations/COST_MANAGEMENT.md).
+- More load: [Scaling path](ARCHITECTURE.md#scaling-path).
+- The documentation site: set **Settings > Pages > Source** to "GitHub Actions", and the
+  workflow "Docs" publishes it from `main`.

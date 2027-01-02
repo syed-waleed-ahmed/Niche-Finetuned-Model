@@ -68,7 +68,7 @@ body:
     attributes:
       label: Version or commit
       description: Package version (`pip show fastapi-assistant`), git commit, or image tag.
-      placeholder: "2.6.0, commit abc1234, or ghcr.io/...:sha-..."
+      placeholder: "2.6.1, commit abc1234, or ghcr.io/...:sha-..."
     validations:
       required: true
   - type: input

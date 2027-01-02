@@ -15,6 +15,8 @@ which had replaced the base TinyLlama (`base-tinyllama-q4km`) in #33. See
 
 ## [Unreleased]
 
+## [2.6.1] - 2027-01-02
+
 ### Fixed
 
 - A caller that sends a body over `MAX_REQUEST_BYTES` straight to the service, without the edge,
@@ -966,7 +968,8 @@ question-answer pairs, an interactive CLI (`main.py`), and the resulting adapter
 committed under `outputs/` (a 2-step training run). A Gradio `app.py` for Hugging Face
 hosting was added and removed the same day.
 
-[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.0...HEAD
+[Unreleased]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.1...HEAD
+[2.6.1]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.6.0...v2.6.1
 [2.6.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.5.0...v2.6.0
 [2.5.0]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.8...v2.5.0
 [2.4.8]: https://github.com/syed-waleed-ahmed/Niche-Finetuned-Model/compare/v2.4.7...v2.4.8

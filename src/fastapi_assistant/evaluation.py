@@ -9,12 +9,15 @@ any correct answer has to mention). For each item the model's answer is scored o
 * ``rouge_l`` — ROUGE-L F1 against the reference (lexical overlap).
 
 The composite ``score`` is the mean of keyword recall, code validity, and ROUGE-L
-over the items where each applies. Three more are reported and leave the score alone:
+over the items where each applies. Four more are reported and leave the score alone:
 
 * ``api_valid`` — 1 when the check in :mod:`.apicheck` finds nothing wrong with the use of
   FastAPI and its companions, else 0; only for answers with Python code that parses.
 * ``code_runs`` — whether the code runs. This module never runs it: :mod:`.sandbox` does,
   in closed containers, and adds the result to the report.
+* ``no_code`` — whether the answer has no Python block at all, where the reference has
+  one. ``code_valid`` is 0 for it, as for code that does not parse. A block that was cut
+  off counts as code here.
 * ``cut_off`` — whether the answer ran into the token limit.
 
 :func:`gate` compares a report with a baseline
@@ -36,7 +39,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from .apicheck import check_code, library_versions
-from .code_blocks import extract_code_blocks
+from .code_blocks import extract_code_blocks, has_python_block
 from .engines.base import Engine, GenerationParams
 from .prompts import build_messages
 from .retrieval import Retriever, format_context
@@ -70,6 +73,7 @@ class ItemResult:
     code_runs: float | None = None  # these two are filled in by sandbox.score_report
     run_problem: str = ""
     cut_off: float | None = None  # not known when a stored answer is scored again
+    no_code: float | None = None
 
 
 def load_eval_items(path: Path, limit: int | None = None) -> list[EvalItem]:
@@ -159,6 +163,7 @@ def score_answer(item: EvalItem, answer: str) -> ItemResult:
         missing=missing,
         api_valid=float(not api.problems) if api.blocks else None,
         api_problems=api.problems,
+        no_code=float(not has_python_block(answer)) if reference_has_code else None,
     )
 
 
@@ -181,6 +186,7 @@ def summarize(results: list[ItemResult], meta: dict) -> dict:
             "score": mean([r.score for r in results]),
             "keyword_recall": mean([r.keyword_recall for r in results]),
             "code_valid": mean([r.code_valid for r in results]),
+            "no_code": mean([r.no_code for r in results]),
             "api_valid": mean([r.api_valid for r in results]),
             "code_runs": mean([r.code_runs for r in results]),
             "rouge_l": mean([r.rouge_l for r in results]),
@@ -384,6 +390,7 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         "score",
         "keyword_recall",
         "code_valid",
+        "no_code",
         "api_valid",
         "code_runs",
         "rouge_l",
@@ -412,6 +419,9 @@ def render_markdown(report: dict, baseline: dict | None = None) -> str:
         )
         base_text = "-" if base is None else base
         lines.append(f"| {name} | {cat['items']} | {score} | {base_text} | {change} |")
+    without = [i["id"] for i in report.get("items", []) if i.get("no_code")]
+    if without:
+        lines += ["", f"Answers without Python code: {', '.join(without)}"]
     wrong = [i for i in report.get("items", []) if i.get("api_problems")]
     if wrong:
         lines += ["", "| item | wrong use of a library |", "| --- | --- |"]

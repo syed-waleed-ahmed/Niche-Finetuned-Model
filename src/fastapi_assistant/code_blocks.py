@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 
 _FENCE = re.compile(r"^[ \t]*(`{3,})[ \t]*([^\n]*)$", re.MULTILINE)
@@ -21,14 +22,8 @@ def _unindent(line: str, width: int) -> str:
     return line[min(blanks, width) :]
 
 
-def python_blocks(text: str) -> list[CodeBlock]:
-    """The Python (or untagged) code blocks of a Markdown text, as a reader sees them.
-
-    A block inside a list is indented together with its fence. Markdown removes that
-    indentation, so it is not part of the code. A block without an end is left out: the
-    answer was cut off there.
-    """
-    blocks: list[CodeBlock] = []
+def _scan(text: str) -> Iterator[tuple[CodeBlock, bool]]:
+    """Each Python (or untagged) code block, and whether it has an end."""
     fence_len = 0
     indent = 0
     language = ""
@@ -47,11 +42,27 @@ def python_blocks(text: str) -> list[CodeBlock]:
             code = "".join(pending)
             tagged = language in _PYTHON_TAGS
             if (tagged or not language) and code.strip():
-                blocks.append(CodeBlock(code, tagged))
+                yield CodeBlock(code, tagged), True
             fence_len = 0
             continue
         pending.append(_unindent(line, indent))
-    return blocks
+    if fence_len and (language in _PYTHON_TAGS or not language):
+        yield CodeBlock("".join(pending), language in _PYTHON_TAGS), False
+
+
+def python_blocks(text: str) -> list[CodeBlock]:
+    """The Python (or untagged) code blocks of a Markdown text, as a reader sees them.
+
+    A block inside a list is indented together with its fence. Markdown removes that
+    indentation, so it is not part of the code. A block without an end is left out: the
+    answer was cut off there.
+    """
+    return [block for block, ended in _scan(text) if ended]
+
+
+def has_python_block(text: str) -> bool:
+    """Whether the text has a Python (or untagged) code block, with or without an end."""
+    return any(True for _ in _scan(text))
 
 
 def extract_code_blocks(text: str) -> list[str]:

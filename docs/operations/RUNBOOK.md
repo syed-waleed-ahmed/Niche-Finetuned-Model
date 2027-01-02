@@ -422,6 +422,7 @@ green. Choose a quiet hour, unless a secret has leaked.
     ```
 
     The new run takes some seconds to appear in the list.
+
 5. Run the [session setup](#session-setup) again for the new values, then
    [the checks](#checking-the-edge-and-the-origin). Check 4 must give 200.
 6. Put the new metrics token into the scrape job in Grafana Cloud. Until then its scrapes

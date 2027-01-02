@@ -51,6 +51,7 @@ every suspected leak as SEV1 until it is ruled out.
 
     Did somebody run `scripts/setup_secrets.sh`? It changes the Worker at once, and the
     origin only with the next Release.
+
 4. **Read the logs of one failed request.** Take its `x-request-id`:
     - Worker: `wr tail --format json --search <id>`, or the Cloudflare dashboard for a past
       one. Look at `status`, `upstream_failures`, `upstream_normalized`, `over_monthly_limit`

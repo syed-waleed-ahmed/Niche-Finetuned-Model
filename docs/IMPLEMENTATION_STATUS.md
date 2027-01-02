@@ -49,6 +49,6 @@ service is deployed, so the live service can be ahead of the last
 | Part | What it needs |
 | --- | --- |
 | Backup origin with the same model on a VM ([`deploy/vm/`](../deploy/vm/)) | A small virtual machine |
-| Backup origin as a Hugging Face Space ([`deploy/hf-space/`](../deploy/hf-space/)) | A paid plan: the free quota allows about 8 answers a day |
+| Backup origin as a Hugging Face Space ([`deploy/hf-space/`](../deploy/hf-space/)) | A paid plan of Hugging Face |
 
 The service works without them.

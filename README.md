@@ -21,18 +21,19 @@ The model is a LoRA fine-tune of Qwen2.5-Coder-1.5B-Instruct, quantized to a fil
 that runs on two CPU cores. Around it are an API that the OpenAI SDKs can use, a web UI, and
 a release process that lets a new model through only if it passes two evaluation gates.
 
-> [!IMPORTANT] This is a 1.5B model and it is often wrong. More than one in five of its
-> answers with code use an API that does not exist. The service checks the code of every
-> answer and names such mistakes, but an answer without a finding can still be wrong. Check
-> the code before you use it.
+> [!IMPORTANT]
+> This is a 1.5B model and it is often wrong. More than one in five of its answers with code
+> use an API that does not exist. The service checks the code of every answer and names such
+> mistakes, but an answer without a finding can still be wrong. Check the code before you
+> use it.
 
 ## Features
 
 - **Two APIs.** A native `POST /generate`, and `POST /v1/chat/completions` for OpenAI
   clients. Both can stream.
 - **A check of every answer.** The code is compared with the installed FastAPI, Starlette,
-  Pydantic, HTTPX and Uvicorn, without running it. The response names what does not exist
-  and what is similar.
+  Pydantic, pydantic-settings, HTTPX and Uvicorn, without running it. The response names
+  what does not exist and what is similar.
 - **Documentation search.** Passages from the official documentation can go into the prompt
   and come back as sources.
 - **Tools for coding agents.** The documentation search and the code check are also an [MCP

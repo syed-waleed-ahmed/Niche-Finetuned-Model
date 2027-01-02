@@ -281,7 +281,7 @@ curl -sS "$CLOUD_RUN_URL/metrics" -H "Authorization: Bearer $METRICS_TOKEN" | gr
 | `assistant_queue_wait_seconds` | histogram | Near 0 when idle | A 95th percentile above 20 s. At 60 s a request gets a 503 |
 | `assistant_time_to_first_token_seconds` | histogram, `endpoint` | [1 to 6 s](../audit/PERFORMANCE_BASELINE.md#the-deployed-model), streams only, without the wait in the queue | Longer with short prompts |
 | `assistant_generation_duration_seconds` | histogram, `endpoint`, `stream` | Grows with the length of the answer | Near 60 s (`GENERATION_TIMEOUT_S`) |
-| `assistant_generation_tokens_per_second` | histogram | [8 to 15](../audit/PERFORMANCE_BASELINE.md#the-deployed-model) | A mean below 4 |
+| `assistant_generation_tokens_per_second` | histogram | [7.6 to 15](../audit/PERFORMANCE_BASELINE.md#the-deployed-model) on average | A mean below 4 |
 | `assistant_generation_finish_total` | `reason` | `stop`, some `length` | Any `timeout`. Many `cancelled`: clients leave before the end |
 | `assistant_generation_errors_total` | | 0 | Any increase: find `Generation failed` in the log |
 | `assistant_admission_rejections_total` | `reason`: `queue_full`, `wait_too_long`, `queue_timeout`, `caller_gone` | 0 | A lasting rate. `caller_gone` is a client that left the queue |

@@ -58,6 +58,10 @@ def main(first_path: str, second_path: str, rescore: bool = False) -> None:
             f"  {metric:<15} n={len(deltas):<4} difference {fmean(deltas):+.4f}  ({means})"
             f"  95% CI [{low:+.4f}, {high:+.4f}]  better {better}, worse {worse}"
         )
+    without = [[rows[i].get("no_code") for i in ids] for rows in (first, second)]
+    if any(value is not None for values in without for value in values):
+        counts = [int(sum(value or 0 for value in values)) for values in without]
+        print(f"  answers without Python code: {counts[0]} against {counts[1]}")
 
 
 if __name__ == "__main__":

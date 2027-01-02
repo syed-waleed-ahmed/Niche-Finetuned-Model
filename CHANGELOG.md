@@ -10,6 +10,12 @@ card](MODEL_CARD.md#previous-releases).
 
 ## [Unreleased]
 
+### Added
+
+- The evaluation report has `no_code`, the share of the answers without any Python block
+  where the reference has one, and names these answers. `code_valid` counts them together
+  with code that does not parse. No score and no rule of the release gate changes (#209).
+
 ### Changed
 
 - All documents are written anew. The [API reference](docs/API.md), the

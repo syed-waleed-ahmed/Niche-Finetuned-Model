@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from fastapi_assistant.code_blocks import has_python_block
 from fastapi_assistant.engines.base import StreamEvent
 from fastapi_assistant.evaluation import (
     EvalItem,
@@ -321,3 +322,57 @@ def test_report_names_invented_apis_and_cut_off_answers():
     markdown = render_markdown(report, {"summary": {"score": 0.5}, "by_category": {}})
     assert "| api_valid | 0.0 | - |" in markdown
     assert "| a | fastapi.RedirectResponse does not exist |" in markdown
+
+
+@pytest.mark.parametrize(
+    ("answer", "has_code"),
+    [
+        ("prose only", False),
+        ("```bash\npip install fastapi\n```", False),
+        ("```bash\npip install", False),
+        ("```python\n```", False),
+        ("```python\nx = 1\n```", True),
+        ("```\nx = 1\n```", True),
+        ("```python\nx = 1", True),  # cut off in its code
+        ("```python", True),
+        ("```bash\nls\n```\n\n```py\nx =", True),
+    ],
+)
+def test_a_block_that_was_cut_off_is_still_a_python_block(answer, has_code):
+    assert has_python_block(answer) is has_code
+
+
+def test_answers_without_code_are_counted_apart_from_code_that_does_not_parse():
+    item = EvalItem(id="a", instruction="q", output=REFERENCE)
+    prose, broken, cut_off = (
+        score_answer(item, answer)
+        for answer in ("prose only", "```python\ndef broken(:\n```", "```python\nx = 1")
+    )
+    assert [r.code_valid for r in (prose, broken, cut_off)] == [0.0, 0.0, 0.0]
+    assert [r.no_code for r in (prose, broken, cut_off)] == [1.0, 0.0, 0.0]
+    # Where the reference has no code, an answer without code misses nothing.
+    assert score_answer(EvalItem(id="b", instruction="q", output="Yes."), "No.").no_code is None
+
+
+def test_report_names_the_answers_without_code():
+    questions = [
+        EvalItem(id="a", instruction="q1", output=REFERENCE),
+        EvalItem(id="b", instruction="q2", output="Yes."),
+    ]
+    report = run_eval(FakeEngine(), questions)
+    assert report["summary"]["no_code"] == 1.0
+    lines = render_markdown(report).splitlines()
+    assert "| no_code | 1.0 | - | - |" in lines
+    assert "Answers without Python code: a" in lines
+
+
+def test_the_stored_answers_of_gate_1_without_code():
+    """Three of each model. The answers that end inside a code block are not among them."""
+    root = Path(__file__).resolve().parents[1]
+    questions = {i.id: i for i in load_eval_items(root / "data" / "fastapi_qa_eval.jsonl")}
+    for name, failed in (("finetune", 15), ("base", 23)):
+        path = root / "eval" / "reference" / f"gate1-{name}-qwen.json"
+        rows = json.loads(path.read_text(encoding="utf-8"))["items"]
+        results = [score_answer(questions[row["id"]], row["answer"]) for row in rows]
+        assert sum(r.code_valid == 0.0 for r in results) == failed
+        assert sum(r.no_code == 1.0 for r in results) == 3

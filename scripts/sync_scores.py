@@ -44,6 +44,7 @@ ROWS = (
     ("score", "Composite score (`score`)", ".4f"),
     ("keyword_recall", "Keyword recall (`keyword_recall`)", ".4f"),
     ("code_valid", "Code validity (`code_valid`)", ".4f"),
+    ("no_code", "Answers without Python code (`no_code`)", ".4f"),
     ("api_valid", "API validity (`api_valid`)", ".4f"),
     ("code_runs", "Code that runs (`code_runs`)", ".4f"),
     ("rouge_l", "ROUGE-L (`rouge_l`)", ".4f"),

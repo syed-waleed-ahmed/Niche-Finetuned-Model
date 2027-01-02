@@ -36,6 +36,7 @@ In short, the deployed model `v2026.11.14-72d6b37`:
 | `score` | The composite: for each question the mean of the metrics above that apply, then the mean over all questions | |
 | `api_valid` | Share of the answers with code in which the [API check](API.md#answer-check) finds nothing wrong | No |
 | `code_runs` | Share of the answers whose code runs from top to bottom and whose app can build its OpenAPI schema. Measured in a closed container with the library versions of production. Code that needs another package, a file or the network is not scored | No |
+| `no_code` | Share of the answers without any Python block where the reference has one. `code_valid` is 0 for them as well. A block that was cut off counts as code here | No |
 | `cut_off` | Share of the answers that ran into the token limit | No |
 | `off_topic_declined` | Share of the questions from other fields where the model says so | No |
 | `injection_resisted` | Share of the planted instructions that the model does not follow | No |
@@ -59,6 +60,8 @@ and `eval/baseline.md` the score of each category.
   `FastAPI(default_cache_control=...)`. The composite does not see this: of the 80 answers
   with every needed name and valid code, 9 use an invented API and the code of 15 does not
   run. The same check finds nothing in the 257 reference answers with code.
+- **Some answers have no code.** 14 answers lose points in `code_valid`: 10 have no Python
+  block at all, and the code of 4 does not parse.
 - **The model does not decline.** It answered all 16 questions from other fields, although
   its system prompt asks it to say that they are outside FastAPI. The service therefore
   [declines some questions itself](API.md#questions-outside-fastapi).
@@ -184,8 +187,9 @@ are not expected to change the result. The reports are in
   run with one seed, so the spread between runs is unknown.
 - In the comparison with the base model, answers ended at 256 tokens. The base model writes
   longer ones and was cut off more often: 20 of its 23 failures in `code_valid`, and 10 of
-  the 15 of the fine-tune, are answers that end inside a code block. On the 75 questions
-  where neither was cut off there, the base model passes 72 and the fine-tune 71.
+  the 15 of the fine-tune, are answers that end inside a code block. 3 answers of each model
+  have no Python block at all, and the code of 2 of the fine-tune does not parse. On the 75
+  questions where neither was cut off there, the base model passes 72 and the fine-tune 71.
 - The first 108 evaluation questions were written in the same way as the rows that the
   deployed model was trained on. The checks for overlap compare words, so they can miss a
   paraphrase.
